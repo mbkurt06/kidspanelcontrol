@@ -29,17 +29,6 @@ export default function Rules() {
     nav(`/rules/profile/${data.id}`);
   }
 
-  async function newFocus() {
-    const { data, error } = await supabase
-      .from("focus_profiles")
-      .insert({ family_id: fam.familyId, name: "Yeni odak", icon: "🎯", sort_order: fam.focusProfiles.length })
-      .select("id")
-      .single();
-    if (error) return setErr(errorText(error));
-    await fam.reload();
-    nav(`/rules/focus/${data.id}`);
-  }
-
   async function newMode() {
     const { data, error } = await supabase
       .from("modes")
@@ -171,27 +160,8 @@ export default function Rules() {
       </details>
 
       <details className="card section-collapse-card">
-        <summary className="section-collapse-head"><span>Odak profilleri <Info>Sayaç çalışırken telefonda nelerin açık kalacağını belirler. Kuralların üstüne yalnızca ek kısıt koyar.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>
+        <summary className="section-collapse-head"><span>⏱ Etkinlikler <Info>Çocuğun sayaç başlatırken seçtiği etkinlikler (Ödev, Kitap okuma…). Sayaç telefonu kısıtlamaz.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>
         <div className="stack">
-          <div className="row between"><span className="muted small">Sayaç ve etkinlik profilleri</span><button className="btn small" onClick={newFocus}><Icon name="plus" size={16} /> Yeni</button></div>
-          {fam.focusProfiles.map((f) => (
-          <Link to={`/rules/focus/${f.id}`} className="card link-card" key={f.id}>
-            <span style={{ fontSize: 22 }}>{f.icon ?? "🎯"}</span>
-            <div className="grow">
-              <b>{f.name}</b>
-              <div className="muted small">
-                {f.allowed_groups.length + f.allowed_packages.length
-                  ? `${f.allowed_groups.length} grup, ${f.allowed_packages.length} uygulama açık`
-                  : "hiçbir uygulama açık değil"}
-                {f.allowed_screens.length ? ` · ${f.allowed_screens.length} Orbit menüsü` : ""}
-                {" · "}
-                {f.messages_allowed ? "mesaj açık" : "mesaj kapalı"}
-                {f.calls_allowed ? "" : " · arama kapalı"}
-              </div>
-            </div>
-            <Icon name="chevron" size={18} />
-          </Link>
-          ))}
           <Link to="/rules/activities" className="card link-card">
           <div className="grow">
             <b>Etkinlikler</b>

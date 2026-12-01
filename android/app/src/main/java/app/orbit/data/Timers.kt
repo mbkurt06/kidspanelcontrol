@@ -66,17 +66,9 @@ object Timers {
     private fun JSONObject.s(k: String): String? = if (isNull(k) || !has(k)) null else optString(k).ifBlank { null }
     private fun JSONObject.i(k: String): Int? = if (isNull(k) || !has(k)) null else optInt(k)
 
-    fun profiles(b: JSONObject? = bundle()): Map<String, FocusProfile> {
-        val a = b?.optJSONArray("focus_profiles") ?: return emptyMap()
-        return (0 until a.length()).map { a.getJSONObject(it) }.associate { o ->
-            o.getString("id") to FocusProfile(
-                o.getString("id"), o.optString("name"), o.s("icon"),
-                strings(o.optJSONArray("allowed_groups")).toSet(), strings(o.optJSONArray("allowed_packages")).toSet(),
-                o.optBoolean("messages_allowed", true), o.optBoolean("calls_allowed", true),
-                strings(o.optJSONArray("allowed_screens")).toSet(),
-            )
-        }
-    }
+    /** Odak profilleri kaldırıldı: sayaç telefonu kısıtlamaz (eski sayaçlardaki odak da yok sayılır) */
+    @Suppress("UNUSED_PARAMETER")
+    fun profiles(b: JSONObject? = null): Map<String, FocusProfile> = emptyMap()
 
     fun activities(b: JSONObject? = bundle()): List<ActivityDef> {
         val a = b?.optJSONArray("activities") ?: return emptyList()

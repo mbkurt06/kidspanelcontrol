@@ -859,14 +859,6 @@ export default function TaskEdit() {
             onChange={(v) => set("restricted_allowed", v)}
           />
         )}
-        <label className="field">
-          <span>Orbit menüsü</span>
-          <select value={f.orbit_focus_profile_id} onChange={(e) => set("orbit_focus_profile_id", e.target.value)}>
-            <option value="">Kısıtlama yok</option>
-            {fam.focusProfiles.map((p) => <option key={p.id} value={p.id}>{p.icon ?? "🎯"} {p.name}</option>)}
-          </select>
-        </label>
-        {!fam.focusProfiles.length && <p className="muted tiny">Orbit menü kısıtı için önce Kurallar → Odak profilleri bölümünden profil oluştur.</p>}
       </div>
 
       <div className="card">

@@ -220,17 +220,6 @@ export function ActivitiesPage() {
               <Icon name="trash" size={18} />
             </button>
           </div>
-          <label className="field">
-            <span>Varsayılan odak profili</span>
-            <select value={a.default_focus_id ?? ""} onChange={(e) => patch(a, { default_focus_id: e.target.value || null })}>
-              <option value="">Serbest (kısıtlama yok)</option>
-              {fam.focusProfiles.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.icon} {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <div className="row gap-s wrap" style={{ alignItems: "center" }}>
             <span className="small">Ödül: her</span>
             <input className="mini" type="number" min={1} placeholder="—" defaultValue={a.reward_every ?? ""} key={`e${a.reward_every}`} onBlur={(e) => patch(a, { reward_every: e.target.value ? Number(e.target.value) : null })} aria-label="Her kaç dakika" />

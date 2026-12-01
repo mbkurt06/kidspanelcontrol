@@ -55,7 +55,6 @@ function LiveTimer({ childId }: { childId: string }) {
 
   if (!s) return null;
   const left = timerRemaining(s);
-  const focus = fam.focusProfiles.find((f) => f.id === s.focus_id);
 
   async function patch(v: Partial<TimerSession>) {
     setErr("");
@@ -74,7 +73,6 @@ function LiveTimer({ childId }: { childId: string }) {
           <h2 style={{ margin: 0 }}>{s.title}</h2>
           <div className="muted small">
             {s.started_by === "parent" ? "sen başlattın" : "kendisi başlattı"} · {STATUS[s.status]}
-            {focus ? ` · ${focus.icon ?? "🎯"} ${focus.name}` : " · serbest"}
           </div>
         </div>
         <b style={{ fontSize: 28 }}>{clockText(left ?? timerElapsed(s))}</b>
@@ -122,7 +120,6 @@ function StartTimer({ childId }: { childId: string }) {
   const [title, setTitle] = useState("");
   const [hours, setHours] = useState(0);
   const [minutePart, setMinutePart] = useState(30);
-  const [focus, setFocus] = useState<string>("");
   const [allowStop, setAllowStop] = useState<AllowStop>(d.allow_stop);
   const [pauseMode, setPauseMode] = useState<PauseMode>(d.pause_mode);
   const [pauseMax, setPauseMax] = useState(String(d.pause_max_minutes ?? 5));
@@ -130,10 +127,6 @@ function StartTimer({ childId }: { childId: string }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
-  useEffect(() => {
-    const a = fam.activities.find((x) => x.id === activity);
-    if (a) setFocus(a.default_focus_id ?? "");
-  }, [activity, fam.activities]);
 
   if (fam.timers[childId]) return null;
   if (!open)
@@ -155,7 +148,7 @@ function StartTimer({ childId }: { childId: string }) {
       icon: a?.icon ?? "⏱",
       kind: m > 0 ? "countdown" : "stopwatch",
       planned_seconds: m > 0 ? m * 60 : null,
-      focus_id: focus || null,
+      focus_id: null,
       started_by: "parent",
       allow_stop: allowStop,
       pause_mode: pauseMode,
@@ -203,34 +196,11 @@ function StartTimer({ childId }: { childId: string }) {
           {hours === 0 && minutePart === 0 && <span className="muted small">⏱ Kronometre</span>}
         </div>
       </div>
-      <div className="extra-group">
-        <span className="pop-label">ODAK PROFİLİ</span>
-        <div className="chips">
-          <button type="button" className={`chip-btn ${focus === "" ? "on" : ""}`} onClick={() => setFocus("")}>
-            Serbest
-          </button>
-          {fam.focusProfiles.map((f) => (
-            <button key={f.id} type="button" className={`chip-btn ${focus === f.id ? "on" : ""}`} onClick={() => setFocus(f.id)}>
-              {f.icon} {f.name}
-            </button>
-          ))}
-        </div>
-      </div>
         <div className="extra-group">
           <span className="pop-label">ERKEN BİTİRME</span>
           <div className="chips">
             {([["no", "İzin yok"], ["yes", "İzinli"], ["notify", "İzinli, bana bildir"]] as const).map(([v, l]) => (
               <button key={v} type="button" className={`chip-btn ${allowStop === v ? "on" : ""}`} onClick={() => setAllowStop(v as AllowStop)}>
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="extra-group">
-          <span className="pop-label">ODAK DEĞİŞTİRME</span>
-          <div className="chips">
-            {([["no", "İzin yok"], ["stricter", "Sadece daha sıkıya"], ["free", "Serbest"]] as const).map(([v, l]) => (
-              <button key={v} type="button" className={`chip-btn ${focusChange === v ? "on" : ""}`} onClick={() => setFocusChange(v as FocusChange)}>
                 {l}
               </button>
             ))}

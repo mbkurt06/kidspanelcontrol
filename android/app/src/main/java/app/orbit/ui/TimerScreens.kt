@@ -220,7 +220,7 @@ fun TimerScreen() {
             Title("Ne yapacaksın?")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (a in activities) Chip("${a.icon ?: ""} ${a.name}".trim(), activity == a.id) {
-                activity = a.id; title = a.name; if (canPickFocus) focus = a.defaultFocusId
+                activity = a.id; title = a.name; if (canPickFocus && profiles.isNotEmpty()) focus = a.defaultFocusId
                 }
                 Chip("✍️ Diğer", activity == "other") { activity = "other"; title = "" }
             }

@@ -159,24 +159,6 @@ export default function Rules() {
         </div>
       </details>
 
-      <details className="card section-collapse-card">
-        <summary className="section-collapse-head"><span>⏱ Etkinlikler <Info>Çocuğun sayaç başlatırken seçtiği etkinlikler (Ödev, Kitap okuma…). Sayaç telefonu kısıtlamaz.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>
-        <div className="stack">
-          <Link to="/rules/activities" className="card link-card">
-          <div className="grow">
-            <b>Etkinlikler</b>
-            <div className="row wrap gap-s">
-              {fam.activities.map((a) => (
-                <span className="pill" key={a.id}>
-                  {a.icon} {a.name}
-                </span>
-              ))}
-            </div>
-          </div>
-          <Icon name="chevron" size={18} />
-          </Link>
-        </div>
-      </details>
 
       <details className="card section-collapse-card">
         <summary className="section-collapse-head"><span>Kullanım profilleri <Info>Uyku, ders, dinlenme ve serbest gibi profillerde kiosk, menü, uygulama ve süre davranışını belirler.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>

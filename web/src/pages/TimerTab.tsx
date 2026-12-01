@@ -116,7 +116,7 @@ function StartTimer({ childId }: { childId: string }) {
   const child = fam.children.find((c) => c.id === childId)!;
   const d = { ...DEF, ...(child.timer_defaults ?? {}) };
   const [open, setOpen] = useState(false);
-  const [activity, setActivity] = useState(fam.activities[0]?.id ?? "");
+  const activity = "other";
   const [title, setTitle] = useState("");
   const [hours, setHours] = useState(0);
   const [minutePart, setMinutePart] = useState(30);
@@ -174,17 +174,7 @@ function StartTimer({ childId }: { childId: string }) {
       <div className="row between"><h2>Sayaç başlat</h2><button className="icon-btn" onClick={() => setOpen(false)} aria-label="Kapat">×</button></div>
       <div className="extra-group">
         <span className="pop-label">NE ÇALIŞACAK</span>
-        <div className="chips">
-          {fam.activities.map((a) => (
-            <button key={a.id} type="button" className={`chip-btn ${activity === a.id ? "on" : ""}`} onClick={() => setActivity(a.id)}>
-              {a.icon} {a.name}
-            </button>
-          ))}
-          <button type="button" className={`chip-btn ${activity === "other" ? "on" : ""}`} onClick={() => setActivity("other")}>
-            ✍️ Diğer
-          </button>
-        </div>
-        {activity === "other" && <input className="compact-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ne çalışacak?" />}
+        <input className="compact-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ne çalışacak? (isteğe bağlı)" />
       </div>
       <div className="extra-group">
         <span className="pop-label">

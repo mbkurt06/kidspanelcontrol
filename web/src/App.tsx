@@ -9,7 +9,6 @@ import ChildPage from "./pages/ChildPage";
 import Rules from "./pages/Rules";
 import ProfileEdit from "./pages/ProfileEdit";
 import Groups from "./pages/Groups";
-import { ActivitiesPage } from "./pages/Focus";
 import ModeEdit from "./pages/ModeEdit";
 import OrbitProfileEdit from "./pages/OrbitProfileEdit";
 import Events from "./pages/Events";
@@ -282,7 +281,7 @@ function ShellContent() {
           <Route path="/rules/orbit/:id" element={<OrbitProfileEdit />} />
           <Route path="/rules/groups" element={<Groups />} />
           <Route path="/rules/focus/:id" element={<Navigate to="/rules" replace />} />
-          <Route path="/rules/activities" element={<ActivitiesPage />} />
+          <Route path="/rules/activities" element={<Navigate to="/rules" replace />} />
           <Route path="/rules/lock" element={<Navigate to="/rules" replace />} />
           <Route path="/rules/music" element={<Navigate to="/child-settings" replace />} />
           <Route path="/rules/time" element={<Navigate to="/rules" replace />} />

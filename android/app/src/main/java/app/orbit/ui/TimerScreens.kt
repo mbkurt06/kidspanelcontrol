@@ -217,14 +217,9 @@ fun TimerScreen() {
         var minutes by remember { mutableStateOf<Int?>(25) }
         var focus by remember { mutableStateOf<String?>(null) }
         Card {
+            // Etkinlikler kaldırıldı: çocuk sadece adını yazar (isteğe bağlı)
             Title("Ne yapacaksın?")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (a in activities) Chip("${a.icon ?: ""} ${a.name}".trim(), activity == a.id) {
-                activity = a.id; title = a.name; if (canPickFocus && profiles.isNotEmpty()) focus = a.defaultFocusId
-                }
-                Chip("✍️ Diğer", activity == "other") { activity = "other"; title = "" }
-            }
-            if (activity == "other") OutlinedTextField(title, { title = it.take(60) }, label = { Text("Adı") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(title, { title = it.take(60) }, label = { Text("Adı (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         Card {
             Title("Süre")
@@ -256,7 +251,7 @@ fun TimerScreen() {
                 creating = false
                 act("Başladı, kolay gelsin! 💪", { Timers.start(sessionTitle, a?.icon, a?.id, minutes, if (canPickFocus) focus else null) }) { optimisticActive = null; cancelRequested = false; finishRequested = false }
             },
-            enabled = !busy && activity != null && title.isNotBlank(),
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(56.dp),
             colors = ButtonDefaults.buttonColors(containerColor = C.accent),
         ) { Text("Başlat", fontSize = 18.sp) }

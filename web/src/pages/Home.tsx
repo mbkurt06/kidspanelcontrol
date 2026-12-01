@@ -895,7 +895,7 @@ function ChildCard({ child }: { child: Child }) {
                   {stateLine.text}
                 </span>
               )}
-              <span className="muted small">Bugün {minutesText(st.used_minutes)} kullandı</span>
+              <span className="muted small">{usedLabel(st.updated_at, staleMin)} {minutesText(st.used_minutes)} kullandı</span>
               {kioskOn && (
                 <button type="button" className="kiosk-chip" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setKioskList(true); }} aria-label="Kilitliyken açık uygulamalar">
                   📱 {kioskItems.length} <span className="muted tiny">kilitte açık</span>
@@ -1609,3 +1609,13 @@ function useCached<T>(key: string, init: T): [T, (v: T | ((p: T) => T)) => void]
   return [v, set];
 }
 
+
+/** Telefon uzun süredir bağlanmadıysa "Bugün" değil son bildirdiği Orbit günü yazılır (gün 05:00'te değişir) */
+function usedLabel(updatedAt: string, staleMin: number): string {
+  if (staleMin <= 15) return "Bugün";
+  const od = (d: Date) => { const x = new Date(d.getTime() - 5 * 3600_000); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+  const diff = Math.round((od(new Date()) - od(new Date(updatedAt))) / 86_400_000);
+  if (diff <= 0) return "Bugün (son bilgi)";
+  if (diff === 1) return "Dün";
+  return `${new Date(updatedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}`;
+}

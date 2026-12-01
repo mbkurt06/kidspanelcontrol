@@ -9,7 +9,7 @@ import { Info } from "../components/Info";
 import { useState } from "react";
 import { createDefaultSections } from "./ProfileEdit";
 import { mins } from "../lib/sections";
-import type { Child, Profile } from "../lib/types";
+import { KIOSK_SCREENS, type Child, type Profile } from "../lib/types";
 import Lock from "./Lock";
 
 export default function Rules() {
@@ -49,6 +49,15 @@ export default function Rules() {
     if (error) return setErr(errorText(error));
     await fam.reload();
     nav(`/rules/mode/${data.id}`);
+  }
+
+  async function newOrbitProfile() {
+    const { data, error } = await supabase.from("orbit_profiles")
+      .insert({ family_id: fam.familyId, name: "Yeni Orbit profili", icon: "🧩", screens: ["tasks", "agenda", "timer", "alarms"], sort_order: fam.orbitProfiles.length })
+      .select("id").single();
+    if (error) return setErr(errorText(error));
+    await fam.reload();
+    nav(`/rules/orbit/${data.id}`);
   }
 
   async function newAppRule() {
@@ -145,6 +154,23 @@ export default function Rules() {
       </details>
 
       <details className="card section-collapse-card">
+        <summary className="section-collapse-head"><span>🧩 Orbit profilleri <Info>Çocuğun Orbit'inde hangi ekranların (Görevler, Müzik, Mesajlar…) açık olacağı. Günlük programdaki bölümlere, kullanım profillerine ve Tam kilit'e atanır; her yerde çocuğa göre farklı seçilebilir. Aynı anda birden çok profil geçerliyse kapalı kazanır.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>
+        <div className="stack">
+          <div className="row between"><span className="muted small">Orbit menü ekranları</span><button className="btn small" onClick={newOrbitProfile}><Icon name="plus" size={16} /> Yeni</button></div>
+          {fam.orbitProfiles.map((p) => (
+            <Link to={`/rules/orbit/${p.id}`} className="card link-card" key={p.id}>
+              <span style={{ fontSize: 22 }}>{p.icon ?? "🧩"}</span>
+              <div className="grow">
+                <b>{p.name}</b>
+                <div className="muted small">{p.screens.length ? p.screens.map((k) => KIOSK_SCREENS.find(([x]) => x === k)?.[1] ?? k).join(" · ") : "Hiçbir ekran açık değil (Günüm hariç)"}</div>
+              </div>
+              <Icon name="chevron" size={18} />
+            </Link>
+          ))}
+        </div>
+      </details>
+
+      <details className="card section-collapse-card">
         <summary className="section-collapse-head"><span>Odak profilleri <Info>Sayaç çalışırken telefonda nelerin açık kalacağını belirler. Kuralların üstüne yalnızca ek kısıt koyar.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>
         <div className="stack">
           <div className="row between"><span className="muted small">Sayaç ve etkinlik profilleri</span><button className="btn small" onClick={newFocus}><Icon name="plus" size={16} /> Yeni</button></div>
@@ -202,7 +228,8 @@ export default function Rules() {
                 {" · "}
                 {m.others_blocked ? "diğerleri kapalı" : "diğerleri normal"}
                 {m.kiosk_enabled ? " · tam kilit" : ""}
-                {m.kiosk_screens?.length ? ` · Orbit'te ${m.kiosk_screens.length} ekran` : ""}
+                {m.app_rules && Object.keys(m.app_rules).length ? ` · ${Object.keys(m.app_rules).length} uygulama kuralı` : ""}
+                {m.orbit_profile_id ? ` · Orbit: ${fam.orbitProfiles.find((o) => o.id === m.orbit_profile_id)?.name ?? "—"}` : m.kiosk_screens?.length ? ` · Orbit'te ${m.kiosk_screens.length} ekran` : ""}
               </div>
             </div>
             <Icon name="chevron" size={18} />

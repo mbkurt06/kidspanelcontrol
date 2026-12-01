@@ -11,6 +11,7 @@ import ProfileEdit from "./pages/ProfileEdit";
 import Groups from "./pages/Groups";
 import { ActivitiesPage, FocusEdit } from "./pages/Focus";
 import ModeEdit from "./pages/ModeEdit";
+import OrbitProfileEdit from "./pages/OrbitProfileEdit";
 import Events from "./pages/Events";
 import { MessagesChat, MessagesList } from "./pages/Messages";
 import { useFamily } from "./lib/family";
@@ -278,6 +279,7 @@ function ShellContent() {
           <Route path="/rules" element={<Rules />} />
           <Route path="/rules/profile/:id" element={<ProfileEdit />} />
           <Route path="/rules/mode/:id" element={<ModeEdit />} />
+          <Route path="/rules/orbit/:id" element={<OrbitProfileEdit />} />
           <Route path="/rules/groups" element={<Groups />} />
           <Route path="/rules/focus/:id" element={<FocusEdit />} />
           <Route path="/rules/activities" element={<ActivitiesPage />} />

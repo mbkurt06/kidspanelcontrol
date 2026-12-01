@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { setDayEnd } from "./util";
-import type { ActivityDef, FocusProfile, TimerSession, AppGroupDef, AppUsageRule, Child, DeviceStatus, GroupLimit, GroupMember, Mode, ModeSlot, OrbitEvent, Profile, Section, SectionRule, TimeRule, FamilySettings } from "./types";
+import type { OrbitProfile, ActivityDef, FocusProfile, TimerSession, AppGroupDef, AppUsageRule, Child, DeviceStatus, GroupLimit, GroupMember, Mode, ModeSlot, OrbitEvent, Profile, Section, SectionRule, TimeRule, FamilySettings } from "./types";
 
 type FamilyData = {
   familyId: string | null;
@@ -17,6 +17,7 @@ type FamilyData = {
   sectionRules: SectionRule[];
   groupLimits: GroupLimit[];
   focusProfiles: FocusProfile[];
+  orbitProfiles: OrbitProfile[];
   activities: ActivityDef[];
   /** çocuk id → çalışan/moladaki sayaç */
   timers: Record<string, TimerSession>;
@@ -49,6 +50,7 @@ export function FamilyProvider({ children: kids }: { children: React.ReactNode }
     sectionRules: [],
     groupLimits: [],
     focusProfiles: [],
+    orbitProfiles: [],
     activities: [],
     timers: {},
     timeRules: [],
@@ -67,7 +69,7 @@ export function FamilyProvider({ children: kids }: { children: React.ReactNode }
 
   const reload = useCallback(async () => {
     supabase.rpc("touch_parent_device").then(() => {});
-    const [fam, ch, pr, mo, sl, st, ev, ap, gr, gm, se, sr, gl, um, fp, ac, ts, tr, ar] = await Promise.all([
+    const [fam, ch, pr, mo, sl, st, ev, ap, gr, gm, se, sr, gl, um, fp, ac, ts, tr, ar, op] = await Promise.all([
       supabase.from("families").select("id,lock_button,lock_button_minutes,pin_unlock_minutes,parent_pin_hash,task_before_photo_min,task_before_photo_max,task_after_photo_min,task_after_photo_max,task_record_camera,proof_retention_days,task_defaults,open_start,open_end").limit(1).maybeSingle(),
       supabase.from("children").select("*").order("sort_order").order("created_at"),
       supabase.from("rule_profiles").select("*").order("created_at"),
@@ -87,6 +89,7 @@ export function FamilyProvider({ children: kids }: { children: React.ReactNode }
       supabase.from("timer_sessions").select("*").in("status", ["running", "paused"]),
       supabase.from("time_rules").select("*").order("start_time"),
       supabase.from("app_usage_rules").select("*").order("name"),
+      supabase.from("orbit_profiles").select("*").order("sort_order").order("created_at"),
     ]);
     const timers: Record<string, TimerSession> = {};
     for (const t of (ts.data ?? []) as TimerSession[]) timers[t.child_id] = t;
@@ -109,6 +112,7 @@ export function FamilyProvider({ children: kids }: { children: React.ReactNode }
       sectionRules: (sr.data ?? []) as SectionRule[],
       groupLimits: (gl.data ?? []) as GroupLimit[],
       focusProfiles: (fp.data ?? []) as FocusProfile[],
+      orbitProfiles: (op.data ?? []) as OrbitProfile[],
       activities: (ac.data ?? []) as ActivityDef[],
       timers,
       timeRules: (tr.data ?? []) as TimeRule[],

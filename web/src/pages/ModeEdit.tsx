@@ -2,15 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
-import { GROUP_LABEL, type AppGroup, type Mode } from "../lib/types";
+import { type Mode, type ModeAppRule, type SecRule } from "../lib/types";
+import { PerChildPick, orbitOptions } from "../components/PerChildPick";
 import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
-import { ScreenPicker } from "../components/RuleEditor";
 import { TimeField } from "../components/DateTime";
-import { KIOSK_SCREENS } from "../lib/types";
 
 type AppOpt = { package: string; label: string };
-type AppList = { id: string; name: string; packages: string[] };
 
 const COLORS = ["#7C5CFF", "#3FA7D6", "#59C3A5", "#6B5CE7", "#FF7A59", "#F2B134", "#E0607E", "#2BB673"];
 
@@ -21,42 +19,39 @@ export default function ModeEdit() {
   const orig = fam.modes.find((m) => m.id === id);
   const [m, setM] = useState<Mode | undefined>(orig);
   const [apps, setApps] = useState<AppOpt[]>([]);
-  const [lists, setLists] = useState<AppList[]>([]);
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState(false);
+  const [appRules, setAppRules] = useState<Record<string, ModeAppRule>>({});
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
-    if (orig && !m) setM(orig);
+    if (orig && !m) { setM(orig); setAppRules(rulesOf(orig)); }
   }, [orig, m]);
+  useEffect(() => { if (m && !Object.keys(appRules).length) setAppRules(rulesOf(m)); }, [m, appRules]);
 
   useEffect(() => {
     (async () => {
-      const [a, l] = await Promise.all([
+      const [a] = await Promise.all([
         supabase.from("child_apps").select("package, label, is_system").eq("installed", true),
-        supabase.from("app_lists").select("*").order("name"),
       ]);
       const seen = new Map<string, AppOpt>();
       for (const r of (a.data ?? []) as (AppOpt & { is_system: boolean })[]) if (!r.is_system && !seen.has(r.package)) seen.set(r.package, { package: r.package, label: r.label });
       setApps([...seen.values()].sort((x, y) => x.label.localeCompare(y.label, "tr")));
-      setLists((l.data ?? []) as AppList[]);
     })();
   }, []);
 
-  const shown = useMemo(
-    () => apps.filter((a) => !q || a.label.toLowerCase().includes(q.toLowerCase())),
-    [apps, q]
-  );
 
   if (!m) return <div className="page"><p className="muted">Durum bulunamadı.</p></div>;
 
-  const toggleGroup = (g: AppGroup) =>
-    setM({ ...m, allowed_groups: m.allowed_groups.includes(g) ? m.allowed_groups.filter((x) => x !== g) : [...m.allowed_groups, g] });
-  const togglePkg = (p: string) =>
-    setM({ ...m, allowed_packages: m.allowed_packages.includes(p) ? m.allowed_packages.filter((x) => x !== p) : [...m.allowed_packages, p] });
 
   async function save() {
     setErr("");
+    // Uygulama kuralları: dokunulduysa ya da hazır olmayan profillerde tablo kaydedilir (eski "izinli gruplar" yerine geçer)
+    const writeRules = touched || !m!.builtin || Object.keys(m!.app_rules ?? {}).length > 0;
+    const r = { ...appRules };
+    if (!r["*"]) r["*"] = { rule: rulesOf(m!)["*"]?.rule ?? "timed" };
+    const ruleFields = writeRules ? { app_rules: r, app_caps: {}, others_blocked: r["*"].rule === "blocked" } : {};
     const { error } = await supabase
       .from("modes")
       .update({
@@ -79,9 +74,12 @@ export default function ModeEdit() {
         priority: m!.priority,
         kiosk_enabled: !!m!.kiosk_enabled,
         // Hepsi seçiliyse kısıtlama yok ([]); tam kilitte boş = varsayılan ekranlar
-        kiosk_screens: !m!.kiosk_screens?.length || KIOSK_SCREENS.every(([id]) => m!.kiosk_screens!.includes(id)) ? [] : m!.kiosk_screens,
+        kiosk_screens: m!.kiosk_screens ?? [],
         kiosk_calls: m!.kiosk_calls ?? "emergency",
         kiosk_message: m!.kiosk_message?.trim() || null,
+        orbit_profile_id: m!.orbit_profile_id ?? null,
+        orbit_by_child: m!.orbit_by_child ?? {},
+        ...ruleFields,
       })
       .eq("id", m!.id);
     if (error) return setErr(errorText(error));
@@ -90,17 +88,6 @@ export default function ModeEdit() {
     fam.reload();
   }
 
-  async function saveList() {
-    const name = prompt("Liste adı (örneğin Oyunlarım)");
-    if (!name) return;
-    const { data, error } = await supabase
-      .from("app_lists")
-      .insert({ family_id: m!.family_id, name, packages: m!.allowed_packages })
-      .select("*")
-      .single();
-    if (error) return setErr(errorText(error));
-    setLists([...lists, data as AppList]);
-  }
 
   async function duplicate() {
     const { id: _id, builtin: _b, ...rest } = m!;
@@ -169,18 +156,17 @@ export default function ModeEdit() {
         </div>
       </div>
 
-      {showKiosk && (
-        <div className="card">
-          <h2>Orbit ekranları <Info>Bu profil sürerken açık kalacak ekranlar; kaldırdıkların bu saatte kapanır (ör. gece Müzik). Çocuğun temel ayarında (çocuk sayfası → Orbit) kapalı olan ekranlar burada seçili olsa da açılmaz: kapalı her zaman kazanır. "Günüm" her zaman açıktır.</Info></h2>
-          <ScreenPicker
-            value={m.kiosk_screens?.length ? m.kiosk_screens : KIOSK_SCREENS.map(([id]) => id)}
-            onChange={(v) => setM({ ...m, kiosk_screens: v })}
-          />
-          <p className="muted tiny">
-            {!m.kiosk_screens?.length || KIOSK_SCREENS.every(([id]) => m.kiosk_screens!.includes(id)) ? "Kısıtlama yok: bütün ekranlar açık." : `${m.kiosk_screens.length} ekran açık, diğerleri bu profil sürerken gizli.`}
-          </p>
-        </div>
-      )}
+      <div className="card">
+        <h2>🧩 Orbit profili <Info>Bu kullanım profili sürerken çocuğun Orbit'inde hangi ekranların açık olacağı (ör. gece Müzik kapalı). Profiller Kurallar → Orbit profilleri'nde. Bölümün de Orbit profili varsa ikisinde de açık olan ekranlar görünür: kapalı kazanır. “Günüm” her zaman açık.</Info></h2>
+        <PerChildPick
+          label="Orbit profili"
+          emptyLabel={m.kiosk_screens?.length ? `Eski seçim (${m.kiosk_screens.length} ekran)` : "Yok (bütün ekranlar)"}
+          options={orbitOptions(fam.orbitProfiles)}
+          value={m.orbit_profile_id ?? null}
+          byChild={m.orbit_by_child ?? {}}
+          onChange={(v, by) => setM({ ...m, orbit_profile_id: v, orbit_by_child: by })}
+        />
+      </div>
 
       {showKiosk && (
         <div className="card">
@@ -272,72 +258,7 @@ export default function ModeEdit() {
       )}
 
       {showApps && (
-        <div className="card">
-          <h2>Açık olanlar <Info>Bir gruba basınca o gruptaki bütün uygulamalar bu profilde açılır (ör. “Kurallara göre”: uygulama ayarında Durum'u “Kurallara göre” olanların hepsi). İstersen aşağıdan tek tek de ekleyebilirsin. “Her zaman açık” uygulamalar zaten hep açık ve süreden düşmez.</Info></h2>
-          <div className="row gap-xs wrap">
-            {(["always_open", "unlimited", "timed"] as AppGroup[]).map((g) => (
-              <button key={g} className={`chip ${m.allowed_groups.includes(g) ? "on" : ""}`} onClick={() => toggleGroup(g)}>
-                {g === "timed" ? "Kurallara göre" : GROUP_LABEL[g]}
-              </button>
-            ))}
-          </div>
-          {(
-            <label className="check">
-              <input type="checkbox" checked={m.others_blocked} onChange={(e) => setM({ ...m, others_blocked: e.target.checked })} />
-              Profil boyunca diğer uygulamalar kapalı
-            </label>
-          )}
-          {m.budget_minutes != null && (m.allowed_groups.length > 0 || m.allowed_packages.length > 0) && (() => {
-            const caps = m.app_caps ?? {};
-            const share = Object.keys(caps).length > 0;
-            const keys = [...m.allowed_groups.filter((g) => g !== "always_open").map((g) => `group:${g}`), ...m.allowed_packages];
-            const label = (k: string) => (k.startsWith("group:") ? (k === "group:timed" ? "Kurallara göre (grup)" : `${GROUP_LABEL[k.slice(6) as AppGroup]} (grup)`) : apps.find((a) => a.package === k)?.label ?? k);
-            return (
-              <div className="stack-s">
-                <span className="pop-label">{m.budget_minutes} DK NASIL KULLANILSIN</span>
-                <label className="check"><input type="radio" checked={!share} onChange={() => setM({ ...m, app_caps: {} })} /> Hepsi ortak: seçili uygulamalar {m.budget_minutes} dakikayı birlikte kullanır</label>
-                <label className="check"><input type="radio" checked={share} onChange={() => setM({ ...m, app_caps: Object.fromEntries(keys.slice(0, 1).map((k) => [k, Math.min(m.budget_minutes!, 5)])) })} /> Paylaştır: her birine en fazla</label>
-                {share && keys.map((k) => (
-                  <div key={k} className="row between" style={{ alignItems: "center", gap: 8, paddingLeft: 28 }}>
-                    <span className="small">{label(k)}</span>
-                    <span className="row gap-xs" style={{ alignItems: "center" }}>
-                      <span className="muted tiny">en fazla</span>
-                      <input className="mini" type="number" min={0} max={m.budget_minutes!} value={caps[k] ?? ""} placeholder="—"
-                        onChange={(e) => { const v = Number(e.target.value); const n = { ...caps }; if (v > 0) n[k] = Math.min(v, m.budget_minutes!); else delete n[k]; setM({ ...m, app_caps: n }); }} />
-                      <span className="muted tiny">dk</span>
-                    </span>
-                  </div>
-                ))}
-                {share && <p className="muted tiny" style={{ margin: 0, paddingLeft: 28 }}>Boş = sınır yok. Toplam yine {m.budget_minutes} dakikayı geçmez.</p>}
-              </div>
-            );
-          })()}
-          {lists.length > 0 && (
-            <div className="row gap-xs wrap">
-              <span className="muted small">Kayıtlı listeler:</span>
-              {lists.map((l) => (
-                <button key={l.id} className="chip small" onClick={() => setM({ ...m, allowed_packages: [...new Set([...m.allowed_packages, ...l.packages])] })}>
-                  + {l.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <input className="search" placeholder="Uygulama ara" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="app-pick">
-            {shown.map((a) => (
-              <label className="check" key={a.package}>
-                <input type="checkbox" checked={m.allowed_packages.includes(a.package)} onChange={() => togglePkg(a.package)} />
-                {a.label}
-              </label>
-            ))}
-            {!apps.length && <p className="muted small">Telefon eşleşince uygulamalar burada görünür.</p>}
-          </div>
-          {m.allowed_packages.length > 0 && (
-            <button className="link" onClick={saveList}>
-              Seçili {m.allowed_packages.length} uygulamayı liste olarak kaydet
-            </button>
-          )}
-        </div>
+        <AppRulesCard m={m} rules={appRules} apps={apps} q={q} setQ={setQ} onChange={(r) => { setAppRules(r); setTouched(true); }} />
       )}
 
       {(
@@ -363,6 +284,85 @@ export default function ModeEdit() {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+const RULE_LABEL: Record<SecRule, string> = { open: "Serbest", timed: "Süreli", blocked: "Kilitli" };
+
+/** Eski ayarlardan (izinli gruplar / uygulamalar) kural tablosu */
+function rulesOf(m: Mode): Record<string, ModeAppRule> {
+  if (m.app_rules && Object.keys(m.app_rules).length) return { ...m.app_rules };
+  const star: SecRule = m.kiosk_enabled || m.others_blocked ? "blocked"
+    : m.builtin === "open" ? "open" : m.builtin === "timed" ? "timed"
+    : m.allowed_groups.includes("timed") || m.counts_toward_daily || m.budget_minutes != null ? "timed" : "open";
+  const r: Record<string, ModeAppRule> = { "*": { rule: star } };
+  for (const p of m.allowed_packages) r[p] = { rule: m.others_blocked && m.budget_minutes == null ? "open" : "timed", max: m.app_caps?.[p] ?? null };
+  return r;
+}
+
+function AppRulesCard({ m, rules, apps, q, setQ, onChange }: {
+  m: Mode; rules: Record<string, ModeAppRule>; apps: { package: string; label: string }[]; q: string; setQ: (v: string) => void;
+  onChange: (r: Record<string, ModeAppRule>) => void;
+}) {
+  const fam = useFamily();
+  const [adding, setAdding] = useState(false);
+  const pkgKeys = Object.keys(rules).filter((k) => k !== "*" && !k.startsWith("grp:"));
+  const groupOf = (pkg: string) => fam.members[pkg];
+  const name = (k: string) => k === "*" ? "Diğer uygulamalar" : k.startsWith("grp:") ? fam.groups.find((g) => `grp:${g.id}` === k)?.name ?? "Grup" : apps.find((a) => a.package === k)?.label ?? k;
+  const set = (k: string, v: ModeAppRule | null) => { const n = { ...rules }; if (v) n[k] = v; else delete n[k]; onChange(n); };
+  const shown = useMemo(() => apps.filter((a) => !rules[a.package] && (!q || a.label.toLowerCase().includes(q.toLowerCase()))).slice(0, 40), [apps, q, rules]);
+  const row = (k: string, indent = false) => {
+    const r = rules[k];
+    return (
+      <div key={k} className={`mode-rule-row ${indent ? "indent" : ""}`}>
+        <span className={k === "*" ? "small" : "small"}>{indent ? "↳ " : ""}{k === "*" ? <i>{name(k)}</i> : name(k)}</span>
+        <span className="row gap-xs" style={{ alignItems: "center" }}>
+          <select value={r?.rule ?? ""} onChange={(e) => set(k, e.target.value ? { rule: e.target.value as SecRule, max: e.target.value === "timed" ? r?.max ?? null : null } : null)}>
+            {k !== "*" && <option value="">— {k.startsWith("grp:") ? "diğerleri gibi" : "grubu gibi"}</option>}
+            {(["open", "timed", "blocked"] as SecRule[]).map((x) => <option key={x} value={x}>{RULE_LABEL[x]}</option>)}
+          </select>
+          {r?.rule === "timed" && (
+            <>
+              <span className="muted tiny">en fazla</span>
+              <input className="mini" type="number" min={0} value={r.max ?? ""} placeholder="—" aria-label="en fazla dk"
+                onChange={(e) => set(k, { rule: "timed", max: Number(e.target.value) > 0 ? Number(e.target.value) : null })} />
+              <span className="muted tiny">dk</span>
+            </>
+          )}
+          {indent && <button className="icon-btn" aria-label="Kaldır" onClick={() => set(k, null)}>✕</button>}
+        </span>
+      </div>
+    );
+  };
+  return (
+    <div className="card">
+      <h2>📱 Uygulamalar <Info>Bu profil sürerken her grubun ya da uygulamanın nasıl çalışacağı. Serbest: açık, süreden düşmez. Süreli: açık, süreden düşer (önce profilin kendi süresi varsa o, sonra normal süre); “en fazla” yazarsan bu profil sürerken o grup / uygulama en fazla o kadar kullanılır. Kilitli: kapalı. Grubun altına eklenen uygulama grubun kuralı yerine kendi kuralını kullanır. Uygulama sayfasındaki “Her zaman açık” ve “Kilitliyken açık” ayarları bunların önüne geçer.</Info></h2>
+      {m.kiosk_enabled && <p className="muted small">Tam kilit açık: telefonda sadece Orbit (ve “Kilitliyken açık” uygulamalar) kalır; bu tablo tam kilit kapalıyken geçerli.</p>}
+      <div className="mode-rules">
+        {fam.groups.map((g) => (
+          <div key={g.id}>
+            {row(`grp:${g.id}`)}
+            {pkgKeys.filter((p) => groupOf(p) === g.id).map((p) => row(p, true))}
+          </div>
+        ))}
+        {pkgKeys.filter((p) => !groupOf(p) || !fam.groups.some((g) => g.id === groupOf(p))).map((p) => row(p, true))}
+        {row("*")}
+      </div>
+      {!adding ? (
+        <button className="link-btn small" onClick={() => setAdding(true)}>＋ Uygulama ekle (istisna)</button>
+      ) : (
+        <div className="stack-s">
+          <input className="search" placeholder="Uygulama ara" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <div className="app-pick">
+            {shown.map((a) => (
+              <button key={a.package} className="chip small" onClick={() => { set(a.package, { rule: "timed", max: null }); setQ(""); setAdding(false); }}>+ {a.label}</button>
+            ))}
+            {!apps.length && <p className="muted small">Telefon eşleşince uygulamalar burada görünür.</p>}
+          </div>
+          <button className="link-btn tiny" onClick={() => setAdding(false)}>Vazgeç</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { type ModeSlot, type Profile, type SecRule, type Section } from "../lib/
 import { DayPicker, WindowsEditor } from "../components/Windows";
 import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
-import { SectionTable } from "../components/SectionTable";
+import { PerChildPick, orbitOptions } from "../components/PerChildPick";
 import { mins, sectionWarnings } from "../lib/sections";
 
 const SECTION_COLORS = ["#4F7CFF", "#2BB673", "#F2B134", "#FF7A59", "#E85D9B", "#3FA7D6", "#6B5CE7"];
@@ -136,16 +136,25 @@ function SectionsEditor({ profile, sections }: { profile: Profile; sections: Sec
               devretsin
             </label>
 
-            <label className="row gap-xs">
-              <span className="muted small">Bu saatlerde:</span>
-              <select value={s.mode_id ?? ""} onChange={(e) => e.target.value && patch(s, { mode_id: e.target.value })}>
-                {!s.mode_id && <option value="">—</option>}
-                {modeOptions.map((m) => (
-                  <option key={m.id} value={m.id}>{m.builtin ? `${m.name} — ${BUILTIN_HINT[m.builtin]}` : `${m.name} (kullanım profili)`}</option>
-                ))}
-              </select>
-              {s.mode_id && <Link className="link small" to={`/rules/mode/${s.mode_id}`}>Profil ayarları ›</Link>}
-            </label>
+          </div>
+          <div className="stack-s section-profiles">
+            <PerChildPick
+              label="Kullanım profili"
+              allowEmpty={false}
+              options={modeOptions.map((m) => ({ id: m.id, label: m.builtin ? `${m.name} — ${BUILTIN_HINT[m.builtin]}` : m.name }))}
+              value={s.mode_id ?? null}
+              byChild={s.mode_by_child ?? {}}
+              onChange={(v, by) => patch(s, { ...(v && v !== s.mode_id ? { mode_id: v } : {}), mode_by_child: by })}
+            />
+            {s.mode_id && <Link className="link small" to={`/rules/mode/${s.mode_id}`}>Kullanım profili ayarları ›</Link>}
+            <PerChildPick
+              label="Orbit profili"
+              emptyLabel="Yok (bütün ekranlar)"
+              options={orbitOptions(fam.orbitProfiles)}
+              value={s.orbit_profile_id ?? null}
+              byChild={s.orbit_by_child ?? {}}
+              onChange={(v, by) => patch(s, { orbit_profile_id: v, orbit_by_child: by })}
+            />
           </div>
         </div>
       ))}
@@ -324,12 +333,8 @@ export default function ProfileEdit() {
       {hasSections ? (
         <>
           <div className="card">
-            <h2>Bölümler <Info>Günü bölümlere ayır; her bölümün kendi süresi ve uygulama kuralları olur.</Info></h2>
+            <h2>Bölümler <Info>Günü bölümlere ayır. Her bölümün kendi süresi olur; uygulamaların nasıl çalışacağını seçtiğin kullanım profili, Orbit'te hangi ekranların açık olacağını Orbit profili belirler. “Çocuğa göre farklı” ile her çocuğa ayrı profil seçebilirsin.</Info></h2>
             <SectionsEditor profile={p} sections={sections} />
-          </div>
-          <div className="card">
-            <h2>Kurallar <Info>Her grubun ve uygulamanın bölümde açık, süreli veya kapalı olacağını seç.</Info></h2>
-            <SectionTable profile={p} sections={sections} />
           </div>
         </>
       ) : (

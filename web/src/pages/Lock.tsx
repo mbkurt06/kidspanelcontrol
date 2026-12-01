@@ -10,6 +10,7 @@ import { type Child, type KioskSettings } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
 import { RuleCard, ScreenPicker, WeekGrid, addRule } from "../components/RuleEditor";
+import { PerChildPick, orbitOptions } from "../components/PerChildPick";
 
 const DEFAULT_KIOSK: KioskSettings = { message: null, screens: ["tasks", "messages", "music", "timer", "alarms"], calls: "emergency" };
 export const kioskOf = (c: Child): KioskSettings => ({ ...DEFAULT_KIOSK, ...(c.kiosk_settings ?? {}) });
@@ -113,8 +114,11 @@ export default function Lock({ embeddedChildId, inline = false }: { embeddedChil
       </details>
 
       <details className="card section-collapse-card">
-        <summary className="section-collapse-head"><span>Kilit ekranı</span><span className="collapse-arrow" aria-hidden="true" /></summary>
-        <div className="stack">{shownChildren.map((c) => <KioskLook key={c.id} child={c} onErr={setErr} />)}</div>
+        <summary className="section-collapse-head"><span>Kilit ekranı (Tam kilit)</span><span className="collapse-arrow" aria-hidden="true" /></summary>
+        <div className="stack">
+          <KioskOrbitPick onErr={setErr} />
+          {shownChildren.map((c) => <KioskLook key={c.id} child={c} onErr={setErr} />)}
+        </div>
       </details>
 
       {!inline && <details className="card section-collapse-card">
@@ -223,6 +227,34 @@ function NowCard({ child, onErr }: { child: Child; onErr: (e: string) => void })
   );
 }
 
+/** Tam kilitte Orbit'te açık ekranlar: Orbit profili (tüm çocuklar / çocuğa göre farklı) */
+function KioskOrbitPick({ onErr }: { onErr: (e: string) => void }) {
+  const fam = useFamily();
+  const vals = fam.children.map((c) => c.kiosk_settings?.orbit_profile_id ?? "");
+  // Genel: en çok seçilen
+  const count = new Map<string, number>();
+  for (const v of vals) count.set(v, (count.get(v) ?? 0) + 1);
+  const general = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  const byChild = Object.fromEntries(fam.children.filter((c) => (c.kiosk_settings?.orbit_profile_id ?? null) !== general && c.kiosk_settings?.orbit_profile_id).map((c) => [c.id, c.kiosk_settings!.orbit_profile_id!]));
+  async function save(v: string | null, by: Record<string, string>) {
+    onErr("");
+    for (const c of fam.children) {
+      const ks = kioskOf(c);
+      const want = by[c.id] ?? v;
+      if ((ks.orbit_profile_id ?? null) === want) continue;
+      const { error } = await supabase.from("children").update({ kiosk_settings: { ...ks, orbit_profile_id: want } }).eq("id", c.id);
+      if (error) onErr(errorText(error));
+    }
+    fam.reload();
+  }
+  return (
+    <div className="card">
+      <b>Orbit profili <Info>Tam kilitteyken çocuğun Orbit'inde açık kalacak ekranlar. Profiller Kurallar → Orbit profilleri'nde. “Yok” seçilirse aşağıda çocuk başına seçilen ekranlar geçerli.</Info></b>
+      <PerChildPick label="Tam kilitte" emptyLabel="Yok (aşağıdaki ekranlar)" options={orbitOptions(fam.orbitProfiles)} value={general} byChild={byChild} onChange={save} />
+    </div>
+  );
+}
+
 function KioskLook({ child, onErr }: { child: Child; onErr: (e: string) => void }) {
   const fam = useFamily();
   const ks = kioskOf(child);
@@ -237,8 +269,12 @@ function KioskLook({ child, onErr }: { child: Child; onErr: (e: string) => void 
     <div className="card">
       <b>{child.name}</b>
       <input value={m} onChange={(e) => setM(e.target.value)} onBlur={() => m !== (ks.message ?? "") && save({ message: m.trim() || null })} placeholder="Kilit ekranında mesaj (ör. Ders saati)" />
-      <span className="small">Kilitliyken Orbit'te açık ekranlar <Info>Burada seçilen ekranlar telefon kilitliyken görülebilir.</Info></span>
-      <ScreenPicker value={ks.screens} onChange={(v) => save({ screens: v })} />
+      {ks.orbit_profile_id && fam.orbitProfiles.some((p) => p.id === ks.orbit_profile_id) ? (
+        <span className="small muted">Orbit ekranları: {fam.orbitProfiles.find((p) => p.id === ks.orbit_profile_id)?.name} (Orbit profili)</span>
+      ) : (<>
+        <span className="small">Kilitliyken Orbit'te açık ekranlar <Info>Burada seçilen ekranlar telefon kilitliyken görülebilir.</Info></span>
+        <ScreenPicker value={ks.screens} onChange={(v) => save({ screens: v })} />
+      </>)}
       <label className="field">
         <span>Telefon aramaları</span>
         <select value={ks.calls} onChange={(e) => save({ calls: e.target.value as KioskSettings["calls"] })}>

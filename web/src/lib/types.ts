@@ -84,6 +84,10 @@ export type Section = {
   /** Bölümün kullanım profili */
   mode_id?: string | null;
   music?: boolean;
+  /** Çocuğa göre farklı kullanım profili: çocuk id → profil id */
+  mode_by_child?: Record<string, string>;
+  orbit_profile_id?: string | null;
+  orbit_by_child?: Record<string, string>;
 };
 
 export type KioskScreen = "tasks" | "plan" | "videos" | "agenda" | "grades" | "vocab" | "messages" | "music" | "timer" | "alarms" | "day" | "wallet" | "ask" | "vault" | "wifi" | "profile" | "about";
@@ -105,7 +109,7 @@ export const KIOSK_SCREENS: [KioskScreen, string][] = [
   ["profile", "👤 Profil"],
   ["about", "ℹ️ Hakkında"],
 ];
-export type KioskSettings = { message: string | null; screens: KioskScreen[]; calls: "emergency" | "all" };
+export type KioskSettings = { message: string | null; screens: KioskScreen[]; calls: "emergency" | "all"; orbit_profile_id?: string | null };
 
 export type FamilySettings = {
   id: string;
@@ -278,6 +282,22 @@ export type Mode = {
   budget_range_end?: string | null;
   /** Paylaştırma: paket ya da "group:<grup>" → en fazla dk */
   app_caps?: Record<string, number>;
+  /** Grup / uygulama kuralları: "*" (diğer) | "grp:<grup id>" | paket */
+  app_rules?: Record<string, ModeAppRule>;
+  orbit_profile_id?: string | null;
+  orbit_by_child?: Record<string, string>;
+};
+
+export type ModeAppRule = { rule: SecRule; max?: number | null };
+
+/** Orbit profili: adı olan açık Orbit ekranları listesi */
+export type OrbitProfile = {
+  id: string;
+  family_id: string;
+  name: string;
+  icon: string | null;
+  screens: KioskScreen[];
+  sort_order: number;
 };
 
 export type ModeSlot = {

@@ -2557,3 +2557,15 @@ code.copy { cursor: pointer; word-break: break-all; background: var(--surface-2)
 .rec-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,.6); color: #fff; padding: 6px 12px; border-radius: 10px; font-size: 13px; pointer-events: none; }
 .rec-bar { touch-action: none; cursor: pointer; }
 .mode-range { padding: 6px 0; border-bottom: 1px solid var(--line); }
+
+/* Kullanım profili: grup / uygulama kuralları */
+.mode-rules { display: flex; flex-direction: column; gap: 2px; }
+.mode-rule-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.06)); flex-wrap: wrap; }
+.mode-rule-row.indent { padding-left: 18px; }
+.mode-rule-row select { max-width: 150px; }
+/* Tüm çocuklar + çocuğa göre farklı seçim */
+.per-child-pick { display: flex; flex-direction: column; gap: 4px; }
+.per-child-pick select { max-width: 100%; }
+.per-child-rows { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 2px solid var(--line, rgba(255,255,255,.1)); }
+.per-child-name { min-width: 64px; }
+.section-profiles { margin-top: 6px; }

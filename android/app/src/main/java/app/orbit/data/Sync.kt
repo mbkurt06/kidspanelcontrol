@@ -73,6 +73,7 @@ object Sync {
                 val sections = async(Dispatchers.IO) { runCatching { Api.get("profile_sections?select=*") }.getOrElse { JSONArray() } }
                 val sectionRules = async(Dispatchers.IO) { runCatching { Api.get("section_rules?select=*") }.getOrElse { JSONArray() } }
                 val groups = async(Dispatchers.IO) { runCatching { Api.get("app_groups?select=id,name") }.getOrElse { JSONArray() } }
+                val orbitProfiles = async(Dispatchers.IO) { runCatching { Api.get("orbit_profiles?select=id,name,screens") }.getOrElse { JSONArray() } }
                 val groupMembers = async(Dispatchers.IO) { runCatching { Api.get("app_group_members?select=package,group_id") }.getOrElse { JSONArray() } }
                 val groupLimits = async(Dispatchers.IO) { runCatching { Api.get("profile_group_limits?select=*") }.getOrElse { JSONArray() } }
                 val focusProfiles = async(Dispatchers.IO) { runCatching { Api.get("focus_profiles?select=*&order=sort_order") }.getOrElse { JSONArray() } }
@@ -122,6 +123,7 @@ object Sync {
                     .put("sections", sections.await())
                     .put("section_rules", sectionRules.await())
                     .put("groups", groups.await())
+                    .put("orbit_profiles", orbitProfiles.await())
                     .put("group_members", groupMembers.await())
                     .put("group_limits", groupLimits.await())
                     .put("focus_profiles", focusProfiles.await())

@@ -153,7 +153,7 @@ class RuleEngine(private val rules: Rules) {
         if (windowSection(day, t) == null) regularSection(day, t)?.let { sn ->
             val m = sn.section.modeId?.let { rules.modes[it] } ?: return@let
             // Sade Serbest/Süreli (özel uygulama listesi, süre ya da kapatma yoksa) bölüm türüyle işler; tam kilit bölüm kilidinden gelir
-            val plain = !m.othersBlocked && m.allowedPackages.isEmpty() && m.allowedGroups.isEmpty() && m.budgetMinutes == null
+            val plain = !m.othersBlocked && m.allowedPackages.isEmpty() && m.allowedGroups.isEmpty() && m.budgetMinutes == null && m.appRules.isEmpty()
             if (!m.kioskEnabled && !plain) out += m to sn.section.end
         }
         return out
@@ -591,15 +591,16 @@ class RuleEngine(private val rules: Rules) {
         )
     }
 
-    private fun sectionVerdict(pkg: String, app: AppRule?, s: Snapshot, usage: DayUsage): AppVerdict {
+    /** [force]: kullanım profilinin kuralı (bölüm tablosu yerine); süreli ise bölümün / günün süresinden düşer */
+    private fun sectionVerdict(pkg: String, app: AppRule?, s: Snapshot, usage: DayUsage, force: SecRule? = null): AppVerdict {
         if (app == null || !app.approved) return AppVerdict(false, "Ebeveyn onayı bekliyor")
         if (app.group == Group.BLOCKED) return AppVerdict(false, "Bu uygulama kapalı")
         val cur = s.section ?: return AppVerdict(false, "Bu saatlerde kapalı")
         val sec = cur.section
-        val appRule = rules.sectionRules.firstOrNull { it.sectionId == sec.id && it.pkg == pkg }
+        val appRule = if (force != null) null else rules.sectionRules.firstOrNull { it.sectionId == sec.id && it.pkg == pkg }
         val grp = rules.groupOf[pkg]
-        val grpRule = if (appRule == null && grp != null) rules.sectionRules.firstOrNull { it.sectionId == sec.id && it.groupId == grp } else null
-        val rule = appRule?.rule ?: grpRule?.rule ?: sec.defaultRule
+        val grpRule = if (force == null && appRule == null && grp != null) rules.sectionRules.firstOrNull { it.sectionId == sec.id && it.groupId == grp } else null
+        val rule = force ?: appRule?.rule ?: grpRule?.rule ?: sec.defaultRule
         return when (rule) {
             SecRule.OPEN -> AppVerdict(true)
             SecRule.BLOCKED -> AppVerdict(false, "${sec.name}: bu uygulama şu an kapalı")
@@ -745,7 +746,41 @@ class RuleEngine(private val rules: Rules) {
         if (s.locked) return AppVerdict(false, s.limitName?.let { "$it: şu an sadece temel uygulamalar açık" } ?: "Telefon sınırlandı: sadece temel uygulamalar açık")
 
         val mode = s.activeMode
-        if (mode != null) {
+        // Kullanım profilinin grup / uygulama kuralları (Serbest / Süreli · en fazla N dk / Kilitli)
+        if (mode != null && mode.appRules.isNotEmpty()) {
+            val hit = mode.ruleFor(pkg, rules.groupOf[pkg])
+            if (hit != null) {
+                if (!approved) return AppVerdict(false, "Ebeveyn onayı bekliyor")
+                if (group == Group.BLOCKED) return AppVerdict(false, "Bu uygulama kapalı")
+                val (key, r) = hit
+                when (r.rule) {
+                    SecRule.BLOCKED -> return AppVerdict(false, "${mode.name}: bu uygulama şu an kapalı")
+                    SecRule.OPEN -> return AppVerdict(true)
+                    SecRule.TIMED -> {
+                        val capB = "mc:${mode.id}:$key"
+                        if (r.max != null && bucket(usage, capB) >= r.max * 60L) return AppVerdict(false, "${mode.name}: bu uygulamanın süresi doldu")
+                        val extra = if (r.max != null) listOf(capB) else emptyList()
+                        customAppRule(app, pkg, s, usage)?.let { v -> return if (v.allowed) v.copy(buckets = v.buckets + extra) else v }
+                        // Profilin kendi süresi (Var) önce düşer
+                        if (mode.budgetMinutes != null && (s.modeRemainingSeconds ?: 0L) > 0 && s.modeUsable) {
+                            val countsDaily = mode.countsTowardDaily
+                            if (countsDaily && hasMandatoryBlock()) return AppVerdict(false, mandatoryReason())
+                            if (!countsDaily || s.remainingSeconds > 0) return AppVerdict(true, countsDaily = countsDaily, countsMode = mode.id, buckets = extra)
+                        }
+                        // Sınırsız: profil sürerken süre sayılmaz
+                        if (mode.budgetMinutes == null && !mode.countsTowardDaily) return AppVerdict(true, buckets = extra)
+                        // Normal süre (görevden kazanılan / verilen / bölüm süresi)
+                        val v = if (s.sectionMode) sectionVerdict(pkg, app, s, usage, SecRule.TIMED) else {
+                            if (hasMandatoryBlock()) AppVerdict(false, mandatoryReason())
+                            else if (s.remainingSeconds <= 0) AppVerdict(false, "Günlük süren bitti")
+                            else AppVerdict(true, countsDaily = true)
+                        }
+                        return if (v.allowed) v.copy(buckets = v.buckets + extra) else v
+                    }
+                }
+            }
+        }
+        if (mode != null && mode.appRules.isEmpty()) {
             val inMode = pkg in mode.allowedPackages || (approved && group in mode.allowedGroups && group != Group.BLOCKED)
             if (inMode) {
                 // Paylaştırma: bu uygulamanın (ya da grubunun) profil süresinden en fazla payı

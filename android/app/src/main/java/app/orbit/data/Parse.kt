@@ -111,7 +111,24 @@ object Parse {
         )
     }
 
-    fun modes(a: JSONArray): Map<String, Mode> = (0 until a.length()).associate {
+    /** Orbit profili: bu çocuğa özel seçim, yoksa genel seçim → ekranlar */
+    private fun orbitFor(o: JSONObject, op: Map<String, Set<String>>, childId: String): Set<String>? {
+        val pid = o.optJSONObject("orbit_by_child")?.str(childId) ?: o.str("orbit_profile_id") ?: return null
+        return op[pid]
+    }
+
+    private fun appRules(o: JSONObject?): Map<String, app.orbit.engine.ModeAppRule> = o?.keys()?.asSequence()?.mapNotNull { k ->
+        val r = o.optJSONObject(k) ?: return@mapNotNull null
+        val rule = r.str("rule") ?: return@mapNotNull null
+        k to app.orbit.engine.ModeAppRule(SecRule.of(rule), r.intOrNull("max")?.takeIf { it > 0 })
+    }?.toMap() ?: emptyMap()
+
+    fun orbitProfiles(a: JSONArray): Map<String, Set<String>> = (0 until a.length()).associate {
+        val o = a.getJSONObject(it)
+        o.getString("id") to strings(o.optJSONArray("screens")).toSet()
+    }
+
+    fun modes(a: JSONArray, op: Map<String, Set<String>> = emptyMap(), childId: String = ""): Map<String, Mode> = (0 until a.length()).associate {
         val o = a.getJSONObject(it)
         val id = o.getString("id")
         id to Mode(
@@ -127,6 +144,8 @@ object Parse {
             budgetRangeStart = o.str("budget_range_start")?.let { s -> runCatching { time(s) }.getOrNull() },
             budgetRangeEnd = o.str("budget_range_end")?.let { s -> runCatching { time(s) }.getOrNull() },
             appCaps = o.optJSONObject("app_caps")?.let { c -> c.keys().asSequence().associateWith { k -> c.optInt(k) }.filterValues { it > 0 } } ?: emptyMap(),
+            appRules = appRules(o.optJSONObject("app_rules")),
+            orbitScreens = orbitFor(o, op, childId),
         )
     }
 
@@ -177,18 +196,32 @@ object Parse {
         )
     }
 
-    fun sections(a: JSONArray): List<Section> = (0 until a.length()).mapNotNull {
+    fun sections(a: JSONArray, modes: Map<String, Mode> = emptyMap(), op: Map<String, Set<String>> = emptyMap(), childId: String = ""): List<Section> = (0 until a.length()).mapNotNull {
         val o = a.getJSONObject(it)
         runCatching {
+            // Çocuğa göre farklı kullanım profili: bölüm türü (serbest / süreli / kilitli / tam kilit) o profilden gelir
+            val own = o.optJSONObject("mode_by_child")?.str(childId)?.takeIf { m -> m != o.str("mode_id") && modes.containsKey(m) }
+            val kind = own?.let { modeKind(modes.getValue(it)) }
             Section(
                 o.getString("id"), o.getString("profile_id"), o.optString("name"),
                 time(o.getString("start_time")), time(o.getString("end_time")),
-                o.intOrNull("budget_minutes"), o.optBoolean("carry_over"), SecRule.of(o.str("default_rule")), o.optInt("sort_order"),
+                o.intOrNull("budget_minutes"), o.optBoolean("carry_over"),
+                kind?.let { k -> if (k == "kiosk") SecRule.BLOCKED else SecRule.of(k) } ?: SecRule.of(o.str("default_rule")), o.optInt("sort_order"),
                 o.str("icon")?.takeIf { it.isNotBlank() }, o.str("message")?.takeIf { it.isNotBlank() },
-                o.optBoolean("kiosk", false), if (o.has("music")) o.optBoolean("music", true) else true,
-                o.str("mode_id"),
+                kind?.let { k -> k == "kiosk" } ?: o.optBoolean("kiosk", false), if (o.has("music")) o.optBoolean("music", true) else true,
+                own ?: o.str("mode_id"),
+                orbitScreens = orbitFor(o, op, childId),
             )
         }.getOrNull()
+    }
+
+    /** Sunucudaki orbit.mode_kind ile aynı */
+    private fun modeKind(m: Mode): String = when {
+        m.kioskEnabled -> "kiosk"
+        m.appRules["*"] != null -> m.appRules.getValue("*").rule.key
+        m.othersBlocked -> "blocked"
+        m.countsTowardDaily -> "timed"
+        else -> "open"
     }
 
     fun timeRules(a: JSONArray, childId: String): List<app.orbit.engine.TimeRule> = (0 until a.length()).mapNotNull {
@@ -217,13 +250,20 @@ object Parse {
         .mapValues { (_, l) -> l.associate { it.getString("group_id") to it.optInt("daily_minutes") } }
 
     /** Sunucudan gelen ham parçaları tek bir JSON'da saklar. */
-    fun rulesFromBundle(b: JSONObject): Rules = Rules(
+    fun rulesFromBundle(b: JSONObject): Rules {
+        val op = orbitProfiles(b.optJSONArray("orbit_profiles") ?: JSONArray())
+        val childId = b.optString("child_id")
+        val modes = modes(b.optJSONArray("modes") ?: JSONArray(), op, childId)
+        return rulesFromBundle(b, op, childId, modes)
+    }
+
+    private fun rulesFromBundle(b: JSONObject, op: Map<String, Set<String>>, childId: String, modeMap: Map<String, Mode>): Rules = Rules(
         timezone = b.optString("timezone", "Europe/Berlin"),
         dayEndMin = b.optInt("day_end_min", 300),
         apps = apps(b.optJSONArray("apps") ?: JSONArray()),
         usageRules = usageRules(b.optJSONArray("usage_rules") ?: JSONArray()),
         profiles = profiles(b.optJSONArray("profiles") ?: JSONArray()),
-        modes = modes(b.optJSONArray("modes") ?: JSONArray()),
+        modes = modeMap,
         slots = slots(b.optJSONArray("slots") ?: JSONArray()),
         assignments = assignments(b.optJSONArray("assignments") ?: JSONArray()),
         overrides = overrides(b.optJSONArray("overrides") ?: JSONArray()),
@@ -244,7 +284,7 @@ object Parse {
         commands = commands(b.optJSONArray("commands") ?: JSONArray()),
         agenda = Agenda.parse(b.optJSONArray("agenda")),
         mandatoryOpen = Tasks.parse(b.optJSONArray("tasks")).filter { it.blocking && !hiddenNewDay(it, b) }.map { it.title },
-        sections = sections(b.optJSONArray("sections") ?: JSONArray()),
+        sections = sections(b.optJSONArray("sections") ?: JSONArray(), modeMap, op, childId),
         sectionRules = sectionRules(b.optJSONArray("section_rules") ?: JSONArray()),
         groupOf = (b.optJSONArray("group_members") ?: JSONArray()).let { m -> (0 until m.length()).associate { m.getJSONObject(it).let { o -> o.getString("package") to o.getString("group_id") } } },
         groupNames = (b.optJSONArray("groups") ?: JSONArray()).let { m -> (0 until m.length()).associate { m.getJSONObject(it).let { o -> o.getString("id") to o.optString("name") } } },
@@ -253,7 +293,7 @@ object Parse {
         kiosk = b.optJSONObject("child")?.optJSONObject("kiosk_settings")?.let { k ->
             app.orbit.engine.KioskSettings(
                 k.str("message")?.takeIf { it.isNotBlank() },
-                k.optJSONArray("screens")?.let { strings(it).toSet() } ?: app.orbit.engine.KioskSettings().screens,
+                k.str("orbit_profile_id")?.let { op[it] } ?: k.optJSONArray("screens")?.let { strings(it).toSet() } ?: app.orbit.engine.KioskSettings().screens,
                 k.optString("calls", "emergency"),
             )
         } ?: app.orbit.engine.KioskSettings(),

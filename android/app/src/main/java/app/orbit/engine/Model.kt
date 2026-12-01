@@ -74,7 +74,23 @@ data class Mode(
     val budgetRangeEnd: LocalTime? = null,
     /** Profil süresinin paylaştırılması: paket ya da "group:<grup>" → en fazla dk */
     val appCaps: Map<String, Int> = emptyMap(),
-)
+    /** Grup / uygulama kuralları: "*" (diğer) | "grp:<grup id>" | paket → kural. Boşsa eski düzen (izinli gruplar) */
+    val appRules: Map<String, ModeAppRule> = emptyMap(),
+    /** Bu profil sürerken açık Orbit ekranları (Orbit profili, bu çocuk için); null = kısıt yok */
+    val orbitScreens: Set<String>? = null,
+) {
+    /** Uygulamaya uyan kural: önce uygulama, sonra grubu, sonra "Diğer uygulamalar" */
+    fun ruleFor(pkg: String, group: String?): Pair<String, ModeAppRule>? =
+        appRules[pkg]?.let { pkg to it }
+            ?: group?.let { g -> appRules["grp:$g"]?.let { "grp:$g" to it } }
+            ?: appRules["*"]?.let { "*" to it }
+
+    /** Bu profil sürerken Orbit ekran kısıtı (Orbit profili, yoksa eski seçim) */
+    val screenLimit: Set<String>? get() = orbitScreens ?: kioskScreens.takeIf { it.isNotEmpty() }
+}
+
+/** Kullanım profilinde bir grubun / uygulamanın kuralı; [max] = bu profil sürerken en fazla dk */
+data class ModeAppRule(val rule: SecRule, val max: Int? = null)
 
 data class ModeSlot(
     val profileId: String,
@@ -142,6 +158,8 @@ data class Section(
     val music: Boolean = true,
     /** Bölümün kullanım profili */
     val modeId: String? = null,
+    /** Bu bölümde açık Orbit ekranları (Orbit profili, bu çocuk için); null = kısıt yok */
+    val orbitScreens: Set<String>? = null,
 ) {
     val crossesMidnight get() = start > end
 }

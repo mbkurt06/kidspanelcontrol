@@ -1,0 +1,136 @@
+package app.orbit
+
+import app.orbit.engine.AppRule
+import app.orbit.engine.DayUsage
+import app.orbit.engine.Group
+import app.orbit.engine.Mode
+import app.orbit.engine.ModeAppRule
+import app.orbit.engine.Profile
+import app.orbit.engine.RuleEngine
+import app.orbit.engine.Rules
+import app.orbit.engine.SecRule
+import app.orbit.engine.Section
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** Kullanım profilinin grup / uygulama kuralları ve Orbit profilleri (çocuğa göre farklı). */
+class ModeAppRulesTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private val day = LocalDate.of(2026, 12, 2)
+    private fun at(h: Int, m: Int = 0) = ZonedDateTime.of(day, LocalTime.of(h, m), zone)
+    private fun t(s: String) = LocalTime.parse(s)
+
+    private val apps = listOf(
+        AppRule("com.game", "Oyun", Group.TIMED, true, null),
+        AppRule("com.yt", "YouTube", Group.TIMED, true, null),
+        AppRule("com.edu", "Duolingo", Group.TIMED, true, null),
+        AppRule("com.insta", "Insta", Group.TIMED, true, null),
+        AppRule("com.phone", "Telefon", Group.ALWAYS_OPEN, true, null),
+    ).associateBy { it.pkg }
+
+    private fun mode(budget: Int? = null, counts: Boolean = true) = Mode(
+        "m1", "Akşam", "#000", emptySet(), emptySet(), budget, counts, false, false, emptyList(), 50,
+        appRules = mapOf(
+            "*" to ModeAppRule(SecRule.TIMED),
+            "grp:g-game" to ModeAppRule(SecRule.TIMED, 20),
+            "grp:g-social" to ModeAppRule(SecRule.BLOCKED),
+            "com.edu" to ModeAppRule(SecRule.OPEN),
+        ),
+    )
+
+    private fun rules(m: Mode) = Rules(
+        apps = apps,
+        profiles = mapOf("p1" to Profile("p1", "Her gün", 90, null, emptyList(), emptyList(), emptyList())),
+        assignments = (1..7).associateWith { "p1" },
+        modes = mapOf(m.id to m),
+        sections = listOf(Section("aksam", "p1", "Akşam", t("16:00"), t("21:00"), 60, false, SecRule.TIMED, 0, modeId = m.id)),
+        groupOf = mapOf("com.game" to "g-game", "com.insta" to "g-social"),
+    )
+
+    private fun use(e: RuleEngine, u: DayUsage, pkg: String, z: ZonedDateTime, min: Int): DayUsage {
+        val v = e.verdict(pkg, e.snapshot(z, u), u)
+        assertTrue("$pkg kullanılabilmeli: ${v.reason}", v.allowed)
+        return e.account(u, pkg, v, min * 60L)
+    }
+
+    @Test
+    fun groupAndAppRulesOfUsageProfile() {
+        val e = RuleEngine(rules(mode()))
+        var u = DayUsage(day)
+        val s = e.snapshot(at(17), u)
+        assertEquals("m1", s.activeMode?.id)
+        // Serbest: açık, süreden düşmez
+        u = use(e, u, "com.edu", at(17), 30)
+        assertEquals(60 * 60L, e.snapshot(at(17, 30), u).remainingSeconds)
+        // Kilitli grup
+        assertFalse(e.verdict("com.insta", e.snapshot(at(17, 30), u), u).allowed)
+        // Oyunlar en fazla 20 dk, bölüm süresinden düşer
+        u = use(e, u, "com.game", at(17, 30), 20)
+        assertEquals(40 * 60L, e.snapshot(at(17, 50), u).remainingSeconds)
+        assertFalse(e.verdict("com.game", e.snapshot(at(17, 50), u), u).allowed)
+        // Diğer uygulamalar süreli: kalan süreyle devam
+        u = use(e, u, "com.yt", at(17, 50), 40)
+        assertFalse(e.verdict("com.yt", e.snapshot(at(18, 30), u), u).allowed)
+        // Her zaman açık uygulama etkilenmez
+        assertTrue(e.verdict("com.phone", e.snapshot(at(18, 30), u), u).allowed)
+    }
+
+    @Test
+    fun profileOwnTimeFirstThenNormal() {
+        // Var · 10 dk: önce profilin süresi düşer, sonra bölümün süresi
+        val e = RuleEngine(rules(mode(budget = 10, counts = false)))
+        var u = use(e, DayUsage(day), "com.yt", at(17), 10)
+        assertEquals(60 * 60L, e.snapshot(at(17, 10), u).remainingSeconds)
+        u = use(e, u, "com.yt", at(17, 10), 5)
+        assertEquals(55 * 60L, e.snapshot(at(17, 15), u).remainingSeconds)
+    }
+
+    @Test
+    fun unlimitedProfileDoesNotCount() {
+        val e = RuleEngine(rules(mode(budget = null, counts = false)))
+        val u = use(e, DayUsage(day), "com.yt", at(17), 90)
+        assertEquals(60 * 60L, e.snapshot(at(18, 30), u).remainingSeconds)
+    }
+
+    @Test
+    fun parsesOrbitProfilesAndPerChildChoices() {
+        val b = JSONObject()
+            .put("child_id", "c1")
+            .put("orbit_profiles", JSONArray()
+                .put(JSONObject().put("id", "op-night").put("screens", JSONArray(listOf("alarms", "timer"))))
+                .put(JSONObject().put("id", "op-book").put("screens", JSONArray(listOf("alarms", "music")))))
+            .put("modes", JSONArray()
+                .put(JSONObject().put("id", "m-open").put("name", "Serbest").put("builtin", "open").put("others_blocked", false))
+                .put(JSONObject().put("id", "m-kiosk").put("name", "Tam kilit").put("kiosk_enabled", true).put("orbit_profile_id", "op-night")))
+            .put("sections", JSONArray()
+                .put(JSONObject().put("id", "s1").put("profile_id", "p1").put("name", "Gece").put("start_time", "21:00:00").put("end_time", "06:40:00")
+                    .put("default_rule", "open").put("kiosk", false).put("mode_id", "m-open")
+                    .put("mode_by_child", JSONObject().put("c1", "m-kiosk"))
+                    .put("orbit_profile_id", "op-night").put("orbit_by_child", JSONObject().put("c1", "op-book")))
+                .put(JSONObject().put("id", "s2").put("profile_id", "p1").put("name", "Gündüz").put("start_time", "10:00:00").put("end_time", "21:00:00")
+                    .put("default_rule", "timed").put("mode_id", "m-open")))
+            .put("child", JSONObject().put("kiosk_settings", JSONObject().put("orbit_profile_id", "op-night")))
+        val r = app.orbit.data.Parse.rulesFromBundle(b)
+        val night = r.sections.first { it.id == "s1" }
+        assertEquals("m-kiosk", night.modeId)
+        assertTrue(night.kiosk)
+        assertEquals(SecRule.BLOCKED, night.defaultRule)
+        assertEquals(setOf("alarms", "music"), night.orbitScreens)
+        assertNull(r.sections.first { it.id == "s2" }.orbitScreens)
+        assertEquals(setOf("alarms", "timer"), r.modes.getValue("m-kiosk").screenLimit)
+        assertEquals(setOf("alarms", "timer"), r.kiosk.screens)
+        // Başka çocuk: genel seçim
+        val r2 = app.orbit.data.Parse.rulesFromBundle(JSONObject(b.toString()).put("child_id", "c2"))
+        assertEquals("m-open", r2.sections.first { it.id == "s1" }.modeId)
+        assertEquals(setOf("alarms", "timer"), r2.sections.first { it.id == "s1" }.orbitScreens)
+    }
+}

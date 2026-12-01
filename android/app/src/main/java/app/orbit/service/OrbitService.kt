@@ -149,8 +149,11 @@ class OrbitService : Service() {
         val live = engine?.taskRestrictionNow(now.toLocalDate(), now.toLocalTime())
         val taskSets = rules.taskRestrictions.filter { it.active && it.screens.isNotEmpty() && (engine == null || live != null) }.map { it.screens }
         if (taskSets.isNotEmpty() && key !in taskSets.reduce { a, b -> a intersect b }) return "Önce görev: kapalı"
+        if (key == "today") return null
+        // Orbit profilleri: bölümün ve kullanım profilinin (bu çocuk için) seçtiği ekranlar; kapalı kazanır
+        snap.section?.section?.let { s -> s.orbitScreens?.let { if (key !in it) return "${s.name}: kapalı" } }
         val m = snap.activeMode ?: snap.section?.section?.modeId?.let { rules.modes[it] }
-        if (m != null && m.kioskScreens.isNotEmpty() && key !in m.kioskScreens) return "${m.name}: kapalı"
+        m?.screenLimit?.let { if (key !in it) return "${m.name}: kapalı" }
         return null
     }
 

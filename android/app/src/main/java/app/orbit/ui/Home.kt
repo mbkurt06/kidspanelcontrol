@@ -110,7 +110,8 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
     val modeScreens = remember(live.lastSync, live.snapshot?.now?.minute) {
         val snap = live.snapshot
         val m = snap?.activeMode ?: snap?.section?.section?.modeId?.let { profileRules.modes[it] }
-        m?.kioskScreens?.takeIf { it.isNotEmpty() }
+        // Orbit profilleri: bölümünki ve kullanım profilininki birlikte (ikisinde de açık olan görünür)
+        listOfNotNull(snap?.section?.section?.orbitScreens, m?.screenLimit).reduceOrNull { a, b -> a intersect b }
     }
     // "Hakkında" (sürüm, son güncelleme) her durumda görünür
     // "Hakkında" ve "Wi-Fi" (kilitliyken de internete bağlanabilmek için) her durumda görünür

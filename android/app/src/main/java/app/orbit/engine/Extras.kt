@@ -58,7 +58,7 @@ object Extras {
         // Ebeveynin verdiği (ya da görevden kazanılan) saat aralıklı süre sürerken programlı kilit kalkar
         if (engine.activeWindows(day, t).any { engine.isTempOpen(it) }) return null
         engine.activeModeAt(day, t)?.takeIf { it.kioskEnabled }?.let { mode ->
-            return KioskNow("profile", mode.name, mode.kioskMessage ?: def.message, mode.kioskScreens.ifEmpty { def.screens }, null)
+            return KioskNow("profile", mode.name, mode.kioskMessage ?: def.message, mode.screenLimit ?: def.screens, null)
         }
         // Ebeveyn "kilidi kaldır" dediyse o an süren programlı kilit biter (sonraki seferde yine başlar)
         val endedAt = if (last?.type == CommandType.KIOSK_END) last.createdAt else 0L
@@ -74,7 +74,7 @@ object Extras {
             val end = ms(engine, if (s.crossesMidnight) sec.startDay.plusDays(1) else sec.startDay, s.end)
             // Tam kilit bölümü: ekranlar ve mesaj "Tam kilit" kullanım profilinden
             val m = s.modeId?.let { rules.modes[it] }
-            if (start > endedAt) return KioskNow("section", s.name, s.message ?: m?.kioskMessage ?: def.message, m?.kioskScreens?.ifEmpty { null } ?: def.screens, end)
+            if (start > endedAt) return KioskNow("section", s.name, s.message ?: m?.kioskMessage ?: def.message, s.orbitScreens ?: m?.screenLimit ?: def.screens, end)
         }
         return null
     }

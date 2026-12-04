@@ -19,6 +19,26 @@ import type { Child, Section } from "../lib/types";
 
 const COLORS = ["#4F7CFF", "#FF7A59", "#2BB673", "#C25BFF"];
 
+/** Süre düğmeleri üst üste ekler: şu an süre seçiliyse üstüne, değilse baştan */
+const isNum = (v: string) => /^\d+$/.test(v);
+const durText = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} sa${m % 60 ? ` ${m % 60} dk` : ""}` : `${m} dk`);
+function AddChips({ value, onChange, steps }: { value: string; onChange: (v: string) => void; steps: [number, string][] }) {
+  const cur = isNum(value) ? Number(value) : 0;
+  return (
+    <>
+      {steps.map(([n, l]) => (
+        <button key={l} type="button" className="chip-btn" onClick={() => onChange(String(cur + n))}>+{l}</button>
+      ))}
+      {cur > 0 && (
+        <span className="row gap-xs" style={{ alignItems: "center", width: "100%" }}>
+          <b className="small">Toplam: {durText(cur)}</b>
+          <button type="button" className="link-btn tiny" onClick={() => onChange("0")}>Sıfırla</button>
+        </span>
+      )}
+    </>
+  );
+}
+
 export default function Home() {
   const fam = useFamily();
 
@@ -181,6 +201,9 @@ function ChildCard({ child }: { child: Child }) {
   const [lockDur, setLockDur] = useState("open");
   const [lockMin, setLockMin] = useState(45);
   const [uDur, setUDur] = useState("closed");
+  // Pencere her açılışta toplam süre 0'dan başlar (düğmeler üst üste ekler)
+  useEffect(() => { if (unlockOpen) setUDur((d) => (isNum(d) ? "0" : d)); }, [unlockOpen]);
+  useEffect(() => { if (lockOpen) setLockDur((d) => (isNum(d) ? "0" : d)); }, [lockOpen]);
   const [xOpen, setXOpen] = useState(false);
   const [ringMenuOpen, setRingMenuOpen] = useState(false);
   const [pendOpen, setPendOpen] = useState(false);
@@ -997,7 +1020,7 @@ function ChildCard({ child }: { child: Child }) {
                       </div>
                       <span className="small muted">Süreyle</span>
                       <div className="chips">
-                        {chip("5", "5 dk")}{chip("15", "15 dk")}{chip("30", "30 dk")}{chip("60", "1 sa")}{chip("120", "2 sa")}{chip("min", "Süre…")}
+                        <AddChips value={uDur} onChange={setUDur} steps={[[5, "5 dk"], [15, "15 dk"], [30, "30 dk"], [60, "1 sa"], [120, "2 sa"]]} />{chip("min", "Süre…")}
                       </div>
                       {uDur === "min" && <MinuteStepper value={uMin} onChange={setUMin} min={1} max={1440} label="Açık kalma süresi" />}
                       <span className="small muted">Saatle</span>
@@ -1015,7 +1038,7 @@ function ChildCard({ child }: { child: Child }) {
                       </p>
                       <div className="pop-actions">
                         <button className="pill-btn ghost" onClick={() => setUnlockOpen(false)}>Vazgeç</button>
-                        <button className="pill-btn primary" disabled={!!busy || p.end === ""} onClick={applyUnlock}>{uDur === "full" ? "Kilidi kaldır" : "Aç"}</button>
+                        <button className="pill-btn primary" disabled={!!busy || p.end === "" || uDur === "0"} onClick={applyUnlock}>{uDur === "full" ? "Kilidi kaldır" : "Aç"}</button>
                       </div>
                     </div>
                   );
@@ -1119,7 +1142,7 @@ function ChildCard({ child }: { child: Child }) {
                       )}
                       <span className="small muted">Süreyle</span>
                       <div className="chips">
-                        {chip("15", "15 dk")}{chip("30", "30 dk")}{chip("60", "1 sa")}{chip("120", "2 sa")}{chip("min", "Süre…")}
+                        <AddChips value={lockDur} onChange={setLockDur} steps={[[15, "15 dk"], [30, "30 dk"], [60, "1 sa"], [120, "2 sa"]]} />{chip("min", "Süre…")}
                       </div>
                       {lockDur === "min" && <MinuteStepper value={lockMin} onChange={setLockMin} min={1} max={1440} label="Kilit süresi" />}
                       <span className="small muted">Saatle</span>
@@ -1146,7 +1169,7 @@ function ChildCard({ child }: { child: Child }) {
                   <button className="pill-btn ghost" onClick={() => setLockOpen(false)}>
                     Vazgeç
                   </button>
-                  <button className="pill-btn primary" disabled={!!busy} onClick={applyLock}>
+                  <button className="pill-btn primary" disabled={!!busy || lockDur === "0"} onClick={applyLock}>
                     {lockKind === "kiosk" || lockKind === "resume" ? "Kilitle" : lockKind === "limit" ? "Sınırla" : "Uygula"}
                   </button>
                 </div>

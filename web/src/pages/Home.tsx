@@ -203,7 +203,9 @@ function ChildCard({ child }: { child: Child }) {
   const GEN = "__general";
   const capsSet = !!at.limit && at.limit.scope !== "now" && at.limit.only_apps && at.limit.apps.some((p) => (at.limit!.caps?.[p] ?? 0) > 0);
   const [pendingGive, setPendingGive] = useState(0);
-  const [xDur, setXDur] = useState("60");
+  const [xDur, setXDur] = useState("add");
+  /** +15 / +1 sa / −30… düğmeleri üst üste eklenir */
+  const [xAdd, setXAdd] = useState(0);
   const [xMin, setXMin] = useState(75);
   const [xMinM, setXMinM] = useState(45);
   const [xUntil, setXUntil] = useState("22:30");
@@ -397,7 +399,7 @@ function ChildCard({ child }: { child: Child }) {
     const b = xMode === "open" ? baseEnd : xBase;
     let abs: number;
     switch (xDur) {
-      case "-15": case "-30": case "-60": abs = Math.max(b + Number(xDur), now + 1); break;
+      case "add": abs = xAdd < 0 ? Math.max(b + xAdd, now + 1) : b + xAdd; break;
       case "min": abs = b + xMin; break;
       case "minus": abs = Math.max(b - xMinM, now + 1); break;
       case "until": { const m = mins(xUntil); abs = m > now ? m : m + 1440; break; }
@@ -591,7 +593,7 @@ function ChildCard({ child }: { child: Child }) {
         return Object.entries(km).map(([p, v]) => `${at.name(p)} ${v < 0 ? "−" : "+"}${minutesText(Math.abs(v))}`).join(" · ");
       }, (r) => `🔒 Kilitliyken · ${r}`);
       if (dialThen === "unlock") setUnlockOpen(true);
-      else if (dialThen === "time") { setXDur("60"); setXOpen(true); }
+      else if (dialThen === "time") { setXDur("add"); setXAdd(0); setXOpen(true); }
       else if (dialThen === "lock") { setLockKind("kiosk"); setLockOpen(true); }
       return;
     }
@@ -601,7 +603,7 @@ function ChildCard({ child }: { child: Child }) {
     if (onlyGen && !genD) return;
     const then = () => {
       if (dialThen === "unlock") setUnlockOpen(true);
-      else if (dialThen === "time") { setXDur("60"); setXOpen(true); }
+      else if (dialThen === "time") { setXDur("add"); setXAdd(0); setXOpen(true); }
       else if (dialThen === "lock") { setLockKind("kiosk"); setLockOpen(true); }
     };
     if (!onlyGen) {
@@ -631,7 +633,7 @@ function ChildCard({ child }: { child: Child }) {
     if (dialThen !== "none") {
       setPendingGive(d);
       if (dialThen === "unlock") setUnlockOpen(true);
-      else if (dialThen === "time") { setXDur("60"); setXOpen(true); }
+      else if (dialThen === "time") { setXDur("add"); setXAdd(0); setXOpen(true); }
       else { setLockKind("kiosk"); setLockOpen(true); }
       return;
     }
@@ -786,7 +788,7 @@ function ChildCard({ child }: { child: Child }) {
     else if (lockKind === "resume") setLockKind("kiosk");
     setLockOpen(true);
   };
-  const openExtend = () => { setRingMenu(false); setLockOpen(false); setUnlockOpen(false); setXDur("60"); setXOpen(true); };
+  const openExtend = () => { setRingMenu(false); setLockOpen(false); setUnlockOpen(false); setXDur("add"); setXAdd(0); setXOpen(true); };
   const openUnlock = () => { setRingMenu(false); setLockOpen(false); setUnlockOpen(true); };
 
   const stateLine = !st
@@ -1225,15 +1227,28 @@ function ChildCard({ child }: { child: Child }) {
               const chip = (k: string, l: string) => (
                 <button key={k} className={`chip-btn ${xDur === k ? "on" : ""}`} onClick={() => setXDur(k)}>{l}</button>
               );
+              // Her basış üstüne ekler (süre verme çarkı gibi)
+              const add = (n: number, l: string) => (
+                <button key={l} className="chip-btn" onClick={() => { const cur = xDur === "add" ? xAdd : 0; setXDur("add"); setXAdd(cur + n); }}>{l}</button>
+              );
+              const sign = xAdd < 0 ? "−" : "+";
+              const abs = Math.abs(xAdd);
+              const addText = `${sign}${abs >= 60 ? `${Math.floor(abs / 60)} sa${abs % 60 ? ` ${abs % 60} dk` : ""}` : `${abs} dk`}`;
               const p = extendPlan();
               return (
                 <div className="stack-s">
                   <span className="small muted">Ne kadar</span>
                   <div className="chips">
-                    {chip("15", "+15 dk")}{chip("30", "+30 dk")}{chip("60", "+1 sa")}{chip("90", "+1,5 sa")}{chip("120", "+2 sa")}{chip("min", "+ Süre…")}
+                    {add(15, "+15 dk")}{add(30, "+30 dk")}{add(60, "+1 sa")}{add(120, "+2 sa")}{chip("min", "+ Süre…")}
                   </div>
                   <span className="small muted">Kısalt</span>
-                  <div className="chips">{chip("-15", "−15 dk")}{chip("-30", "−30 dk")}{chip("-60", "−1 sa")}{chip("minus", "− Süre…")}</div>
+                  <div className="chips">{add(-15, "−15 dk")}{add(-30, "−30 dk")}{add(-60, "−1 sa")}{chip("minus", "− Süre…")}</div>
+                  {xDur === "add" && (
+                    <div className="row gap-s" style={{ alignItems: "center" }}>
+                      <b>{xAdd === 0 ? "Düğmelere bastıkça eklenir" : `Toplam: ${addText}`}</b>
+                      {xAdd !== 0 && <button className="link-btn tiny" onClick={() => setXAdd(0)}>Sıfırla</button>}
+                    </div>
+                  )}
                   {xDur === "minus" && <MinuteStepper value={xMinM} onChange={setXMinM} min={1} max={600} label="Kısaltma" />}
                   <span className="small muted">Saatle</span>
                   {xDur === "min" && <MinuteStepper value={xMin} onChange={setXMin} min={5} max={600} label="Uzatma" />}
@@ -1257,7 +1272,7 @@ function ChildCard({ child }: { child: Child }) {
                       }}>Geri al</button>
                     )}
                     <button className="pill-btn ghost" onClick={() => setXOpen(false)}>Vazgeç</button>
-                    <button className="pill-btn primary" disabled={!!busy} onClick={applyExtend}>{extendPlan().abs < (xMode === "open" ? baseEnd : xBase) ? "Kısalt" : "Uzat"}</button>
+                    <button className="pill-btn primary" disabled={!!busy || (xDur === "add" && xAdd === 0)} onClick={applyExtend}>{extendPlan().abs < (xMode === "open" ? baseEnd : xBase) ? "Kısalt" : "Uzat"}</button>
                   </div>
                 </div>
               );
@@ -1275,7 +1290,13 @@ function ChildCard({ child }: { child: Child }) {
           onPickApps={() => setPickApps(true)}
           onLimit={() => setLimitOpen(true)}
           scope={dialScope}
-          onScope={(sc) => { setDialScope(sc); setDial(0); setAlloc({}); setExtraApps([]); setDialApps(sc === "kiosk" ? [] : [GEN]); }}
+          onScope={(sc) => {
+            // Seçilen süre kalır: Normal'de genel süreye, Kilitliyken'de seçili uygulamalara dağılır
+            setDialScope(sc);
+            const sel = sc === "kiosk" ? dialApps.filter((k) => k !== GEN) : dialApps.length ? dialApps : [GEN];
+            setDialApps(sel);
+            setAlloc(allocFor(dial, sel));
+          }}
           rows={dialKeys.length > 0 ? dialKeys.map((k) => ({ key: k, label: k === GEN ? "Genel süre" : at.name(k), base: baseOf(k), unl: k === GEN && hakUnl, delta: alloc[k] ?? 0, on: dialApps.includes(k) })) : []}
           dirty={Object.values(alloc).some(Boolean)}
           suggest={[]}

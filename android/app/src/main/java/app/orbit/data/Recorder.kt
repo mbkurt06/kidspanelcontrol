@@ -224,8 +224,12 @@ object Recorder {
         try { uploadPendingOnce() } finally { uploading.set(false) }
     }
 
+    /** Hata sonrası bekleme: sunucu reddederken parça 9 sn'de bir yeniden gönderiliyordu (günde ~9 bin istek) */
+    @Volatile private var retryAfter = 0L
+
     private fun uploadPendingOnce() {
         val c = Store.creds ?: return
+        if (System.currentTimeMillis() < retryAfter) return
         for (meta in pendingFiles()) {
             val recId = meta.parentFile?.name ?: continue
             val video = File(meta.path.removeSuffix(".json") + ".mp4")
@@ -260,7 +264,15 @@ object Recorder {
                 Log.w(TAG, "parça yüklenemedi", it)
                 lastUploadError = "Yüklenemedi: ${(it.message ?: it.javaClass.simpleName).take(140)}"
                 lastUploadErrorAt = System.currentTimeMillis()
-            }.isSuccess
+            }.exceptionOrNull().let { e ->
+                if (e == null) true
+                // Sunucu parçayı kalıcı olarak reddetti (kayıt silinmiş/görev bitmiş): tekrar denemenin anlamı yok, parça atılır
+                else if (e is Api.ApiError && e.code == 400 && (e.message.orEmpty().contains("not_allowed") || e.message.orEmpty().contains("bad_path"))) {
+                    Log.w(TAG, "parça sunucuca reddedildi, atılıyor: $recId/$seq")
+                    lastSegmentError = "Reddedilen parça atıldı"
+                    true
+                } else { retryAfter = System.currentTimeMillis() + 5 * 60_000L; false }
+            }
             if (!ok) break
             lastUploadError = null
             video.delete()

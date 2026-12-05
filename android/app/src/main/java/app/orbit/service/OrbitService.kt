@@ -107,6 +107,7 @@ class OrbitService : Service() {
     private var lastEventTs = 0L
     private var lastTick = 0L
     private var lastPull = 0L
+    private var lastVersionCheck = 0L
     @Volatile private var lastPush = 0L
     private var firstRun = true
     private var lastParentMode = false
@@ -279,9 +280,13 @@ class OrbitService : Service() {
         }
 
         // 1) Ağ işleri arka planda (internet yoksa sessizce geçer; kurallar telefonda kayıtlı)
-        if ((firstRun || Live.syncRequested || nowMs - lastPull > 30_000) && netBusy.compareAndSet(false, true)) {
-            lastPull = nowMs
-            Live.syncRequested = false
+        // Trafik: tüm kurallar sadece değişince indirilir. Telefon küçük "eşitleme sürümü"nü sorar
+        // (canlı bağlantı varken 5 dk'da, yokken 1 dk'da bir); güvenlik için 30 dk'da bir yine tam eşitleme.
+        val fullDue = firstRun || Live.syncRequested || nowMs - lastPull > 30 * 60_000L
+        val checkDue = nowMs - lastVersionCheck > (if (app.orbit.data.Realtime.isConnected) 5 * 60_000L else 60_000L)
+        if ((fullDue || checkDue) && netBusy.compareAndSet(false, true)) {
+            lastVersionCheck = nowMs
+            if (fullDue) { lastPull = nowMs; Live.syncRequested = false }
             // İlk kez ya da yeni sürümde uygulama listesini (kategorilerle) yeniden bildir
             val report = !Store.prefs().getBoolean("appsReported", false) ||
                 (firstRun && Store.prefs().getInt("appsReportedVersion", 0) != app.orbit.BuildConfig.VERSION_CODE)
@@ -291,10 +296,14 @@ class OrbitService : Service() {
                         Sync.reportApps(this@OrbitService, initial = true)
                         Store.prefs().edit().putInt("appsReportedVersion", app.orbit.BuildConfig.VERSION_CODE).apply()
                     }
-                    val before = Store.rulesJson
-                    Sync.pullRules()
-                    // Kurallar değiştiyse (ör. ebeveyn süre verdi) durumu hemen gönder: panel halkası güncellensin
-                    if (Store.rulesJson != before) lastPush = 0L
+                    // Sürüm değişmediyse (ve tam eşitleme zamanı değilse) hiçbir şey indirilmez
+                    if (fullDue || Sync.versionChanged()) {
+                        lastPull = System.currentTimeMillis()
+                        val before = Store.rulesJson
+                        Sync.pullRules()
+                        // Kurallar değiştiyse (ör. ebeveyn süre verdi) durumu hemen gönder: panel halkası güncellensin
+                        if (Store.rulesJson != before) lastPush = 0L
+                    }
                     // Şifre kasası: sahip kaydı ve yeni ebeveyn cihazlarına anahtar paylaşımı (10 dk'da bir)
                     if (System.currentTimeMillis() - lastVault > 10 * 60_000L) {
                         lastVault = System.currentTimeMillis()
@@ -580,8 +589,8 @@ class OrbitService : Service() {
                 }
             }
         }
-        // 1 dk yoklama; canlı bağlantı kopsa bile yeni APK kısa sürede otomatik alınır.
-        if (nowMs - Store.lastUpdateCheck > 60_000L) {
+        // 30 dk'da bir (panelden "güncelle" komutu gelirse hemen; bkz. ackCommands)
+        if (nowMs - Store.lastUpdateCheck > 30 * 60_000L) {
             Store.lastUpdateCheck = nowMs
             val checkOnly = Store.updateCheckOnly
             Store.updateCheckOnly = false

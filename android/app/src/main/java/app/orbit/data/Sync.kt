@@ -31,6 +31,20 @@ object Sync {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    /**
+     * Sunucudaki eşitleme sürümü (ilgili tablolardan biri değişince artar). Değiştiyse true.
+     * Sorulamazsa (eski sunucu, ağ hatası) true: güvenli tarafta kalıp tam eşitleme yapılır.
+     */
+    @Volatile private var syncVersion = -1L
+    fun versionChanged(): Boolean {
+        val v = runCatching { Api.rpc("device_sync_version", JSONObject()).trim().trim('"').toLong() }.getOrNull() ?: return true
+        val changed = v != syncVersion
+        // Kaydedilen sürüm, tam eşitleme başarılı olunca kesinleşir (pullRules sonunda)
+        pendingVersion = v
+        return changed
+    }
+    @Volatile private var pendingVersion = -1L
+
     /** Kuralları çeker ve telefona kaydeder. Başarılıysa true. */
     suspend fun pullRules(): Boolean {
         val c = Store.creds ?: return false
@@ -135,6 +149,7 @@ object Sync {
                     .put("device_settings", deviceSettings.await().optJSONObject(0)?.optJSONObject("desired") ?: JSONObject())
             }
             Store.rulesJson = bundle.toString()
+            if (pendingVersion >= 0) syncVersion = pendingVersion
             kid.optJSONObject(0)?.optString("name")?.let { Store.childName = it }
             Store.lastSync = System.currentTimeMillis()
             // Komutlar hemen onaylanır; yavaş yan işler (Wi-Fi kasası, ses listesi, alarmlar, mesajlar) eşitlemeyi bekletmez

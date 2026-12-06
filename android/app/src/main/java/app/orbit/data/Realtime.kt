@@ -141,6 +141,10 @@ object Realtime {
         if (table == "commands" && rec?.optJSONObject("payload")?.has("find") == true) {
             runCatching { app.orbit.ui.FindPhone.handle(Store.appCtx, rec.getString("id"), rec.getJSONObject("payload"), rec.optString("created_at")) }
         }
+        // Konum: "Şimdi bul" / "Canlı izle" beklemeden
+        if (table == "commands" && rec?.optJSONObject("payload")?.has("locate") == true) {
+            runCatching { Locator.command(Store.appCtx, rec.getJSONObject("payload"), rec.optString("id")) }
+        }
         if (table == "vault_holders" || table == "commands" && rec?.optJSONObject("payload")?.optBoolean("vault") == true) {
             Vault.shareSoon()
         }

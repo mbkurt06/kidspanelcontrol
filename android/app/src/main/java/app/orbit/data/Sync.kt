@@ -57,7 +57,7 @@ object Sync {
                         .getOrElse { Api.get("families?select=timezone&limit=1") }
                 }
                 val kidJob = async(Dispatchers.IO) {
-                    runCatching { Api.get("children?select=name,wallet_daily_max,kiosk_settings,parent_pin_hash,parent_pin_enabled,music_mode,music_folder,profile_nickname,profile_avatar,wifi_settings,orbit_screens&id=eq.$child") }
+                    runCatching { Api.get("children?select=name,wallet_daily_max,kiosk_settings,parent_pin_hash,parent_pin_enabled,music_mode,music_folder,profile_nickname,profile_avatar,wifi_settings,orbit_screens,call_settings&id=eq.$child") }
                         .getOrElse { Api.get("children?select=name&id=eq.$child") }
                 }
                 famJob.await() to kidJob.await()
@@ -88,6 +88,7 @@ object Sync {
                 val sectionRules = async(Dispatchers.IO) { runCatching { Api.get("section_rules?select=*") }.getOrElse { JSONArray() } }
                 val groups = async(Dispatchers.IO) { runCatching { Api.get("app_groups?select=id,name") }.getOrElse { JSONArray() } }
                 val orbitProfiles = async(Dispatchers.IO) { runCatching { Api.get("orbit_profiles?select=id,name,screens") }.getOrElse { JSONArray() } }
+                val callContacts = async(Dispatchers.IO) { runCatching { Api.get("call_contacts?child_id=eq.$child&select=name,number,call_out,call_in") }.getOrElse { JSONArray() } }
                 val groupMembers = async(Dispatchers.IO) { runCatching { Api.get("app_group_members?select=package,group_id") }.getOrElse { JSONArray() } }
                 val groupLimits = async(Dispatchers.IO) { runCatching { Api.get("profile_group_limits?select=*") }.getOrElse { JSONArray() } }
                 val focusProfiles = async(Dispatchers.IO) { runCatching { Api.get("focus_profiles?select=*&order=sort_order") }.getOrElse { JSONArray() } }
@@ -138,6 +139,7 @@ object Sync {
                     .put("section_rules", sectionRules.await())
                     .put("groups", groups.await())
                     .put("orbit_profiles", orbitProfiles.await())
+                    .put("call_contacts", callContacts.await())
                     .put("group_members", groupMembers.await())
                     .put("group_limits", groupLimits.await())
                     .put("focus_profiles", focusProfiles.await())
@@ -198,6 +200,7 @@ object Sync {
         for (c in fresh.sortedBy { it.optString("created_at") }) {
             val pl = c.optJSONObject("payload") ?: continue
             if (pl.has("find")) runCatching { app.orbit.ui.FindPhone.handle(Store.appCtx, c.getString("id"), pl, c.optString("created_at")) }
+            if (pl.has("locate")) runCatching { app.orbit.data.Locator.command(Store.appCtx, pl, c.optString("id")) }
         }
         // Panelde Wi-Fi ağı eklendi/silindi: hemen eşitle
         if (fresh.any { it.optJSONObject("payload")?.optBoolean("wifi") == true }) Thread { runCatching { Wifi.syncVault(force = true) } }.start()
@@ -253,6 +256,7 @@ object Sync {
                 .put("grant_used", grantUsed(usage))
                 .put("live", Realtime.isConnected)
                 .put("power_exempt", runCatching { ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }.getOrDefault(false))
+                .put("caps", runCatching { app.orbit.data.Calls.caps(ctx) }.getOrDefault(JSONObject()))
             val key = body.toString()
             if (key != lastStatusKey || now - lastStatusAt > 3 * 60_000L) {
                 Api.post("device_status?on_conflict=child_id", JSONObject(key).put("updated_at", Instant.now().toString()), upsert = true)

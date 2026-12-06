@@ -196,7 +196,13 @@ class OrbitService : Service() {
         }
         channels()
         val n = runningNotification("Orbit çalışıyor")
-        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        // Konum izni varsa servis "konum" türünde de çalışır (arka planda konum alınabilsin)
+        runCatching { app.orbit.data.Locator.ensurePermissions(this) }
+        val locOk = app.orbit.data.Locator.permitted(this)
+        if (Build.VERSION.SDK_INT >= 34) {
+            runCatching { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or (if (locOk) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)) }
+                .onFailure { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) }
+        } else if (Build.VERSION.SDK_INT >= 29 && locOk) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         else startForeground(1, n)
         app.orbit.data.Notifier.init(this)
         app.orbit.data.Alarms.init(this)
@@ -569,6 +575,8 @@ class OrbitService : Service() {
                 p to (if (left < UNLIMITED_SECONDS) "$label · ${left / 60} dk" else label)
             }))
         updateNotification(snap)
+        // Konum: 5 dk'da bir (canlı izlemede 10 sn'de bir)
+        runCatching { app.orbit.data.Locator.tick(this, battery()) }
 
         // 7) Durum gönder
         if ((firstRun || nowMs - lastPush > 60_000) && pushBusy.compareAndSet(false, true)) {
@@ -578,6 +586,9 @@ class OrbitService : Service() {
             scope.launch(Dispatchers.IO) {
                 try {
                     Sync.pushStatus(this@OrbitService, snap, usage, fg, reason, bat)
+                    runCatching { app.orbit.data.Calls.flush() }
+                    runCatching { app.orbit.data.Calls.reportHistory(this@OrbitService) }
+                    runCatching { app.orbit.data.Locator.flush() }
                     Store.previousUsage()?.let { prev ->
                         runCatching { Sync.pushUsage(prev) }.onSuccess { Store.savePreviousUsage(null) }
                     }

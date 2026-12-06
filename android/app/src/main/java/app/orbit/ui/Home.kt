@@ -301,6 +301,23 @@ private fun TodayScreen(go: (Screen) -> Unit) {
             }) { Text("Ayarı aç") }
         }
     }
+    // Arama kısıtı açıksa ama Android izni (arama süzme / yönlendirme) verilmemişse: ebeveyn buradan bir kez verir
+    var roleTick by remember { mutableStateOf(0) }
+    val missingRoles = remember(live.lastSync, roleTick) { runCatching { app.orbit.data.Calls.missingRoles(ctx) }.getOrDefault(emptyList()) }
+    val roleLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { roleTick++ }
+    if (missingRoles.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 29) {
+        Card {
+            Text("Arama izni gerekli", color = C.warn, fontWeight = FontWeight.SemiBold)
+            Muted("Ebeveynin seçtiği kişilerle aramalar için Orbit'e izin verilmeli. Bir ebeveyn “İzin ver” deyip açılan pencerede Orbit'i seçmeli.")
+            OutlinedButton(onClick = {
+                runCatching {
+                    val rm = ctx.getSystemService(android.app.role.RoleManager::class.java)
+                    UiGuard.allowExternal()
+                    roleLauncher.launch(rm.createRequestRoleIntent(missingRoles.first()))
+                }
+            }) { Text("İzin ver") }
+        }
+    }
     // Pil izni yoksa Android ekran kapalıyken Orbit'i uyutur: panelden gelenler gecikir. Ebeveyn buradan verir.
     val powerOk = remember(live.lastSync, live.snapshot?.now?.minute) {
         runCatching { ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }.getOrDefault(true)

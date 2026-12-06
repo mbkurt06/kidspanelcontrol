@@ -61,6 +61,16 @@ function text(type: string, child: string, p: Record<string, unknown>): { title:
       return s("action") === "portal"
         ? { title: `📶 ${child}: onay sayfalı ağa bağlandı`, body: s("ssid"), url: "/#/events" }
         : { title: `📶 ${child} yeni Wi-Fi ağı ekledi`, body: `${s("ssid")}${s("how") === "qr" ? " (QR ile)" : ""}`, url: "/#/events" };
+    case "place_alert":
+      return {
+        title: `${s("icon") || "📍"} ${child} ${s("action") === "arrive" ? `${s("place")} konumuna vardı` : `${s("place")} konumundan ayrıldı`}`,
+        body: "Haritada görmek için dokun", url: "/#/locations",
+      };
+    case "call_blocked":
+      return {
+        title: `📵 ${child}: arama engellendi`,
+        body: `${s("direction") === "out" ? "Aramak istedi" : "Arayan"}: ${s("name") || s("number") || "gizli numara"}`, url: `/#/child/${s("_child")}/calls`,
+      };
     case "push_test":
       return { title: "Orbit", body: "Bildirimler bu cihazda çalışıyor.", url: "/#/settings" };
     default:

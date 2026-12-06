@@ -268,7 +268,7 @@ function ShellContent() {
           <button className={fam.selectedChildId === "all" ? "selected" : ""} onClick={() => { fam.setSelectedChildId("all"); setMenuOpen(false); }}>Tümü</button>
           {fam.children.map((c) => <button key={c.id} className={fam.selectedChildId === c.id ? "selected" : ""} onClick={() => { fam.setSelectedChildId(c.id); setMenuOpen(false); }}><span className="dot" style={{ background: c.color }} />{c.name}</button>)}
         </div>
-        <NavLink to="/locations" className="side-menu-link" onClick={() => setMenuOpen(false)}>📍 Konumlar</NavLink>
+        <NavLink to="/events" className="side-menu-link" onClick={() => setMenuOpen(false)}>🔔 Olaylar</NavLink>
         <NavLink to="/vocab" className="side-menu-link" onClick={() => setMenuOpen(false)}>📚 Kelime kartları</NavLink>
         <div className="side-menu-bottom"><NavLink to="/settings" onClick={() => setMenuOpen(false)} aria-label="Web sayfası ayarları"><Icon name="gear" /></NavLink></div>
       </aside></div>}
@@ -327,9 +327,9 @@ function ShellContent() {
           <Icon name="rules" />
           <span>Kurallar</span>
         </NavLink>
-        <NavLink to="/events">
-          <Icon name="bell" />
-          <span>Olaylar</span>
+        <NavLink to="/locations">
+          <Icon name="pin" />
+          <span>Konum</span>
         </NavLink>
         <NavLink to="/child-settings">
           <Icon name="gear" />

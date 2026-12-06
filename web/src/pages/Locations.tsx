@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
 import { sendCommand } from "../lib/actions";
@@ -10,11 +10,15 @@ import { Info } from "../components/Info";
 /** Konumlar: haritada çocukların son konumu, şimdi bul, canlı izle, bugünün rotası, yerler (ev, okul…) */
 export default function Locations() {
   const fam = useFamily();
-  const kids = fam.children;
+  const [params, setParams] = useSearchParams();
+  const sel = params.get("child") && fam.children.some((c) => c.id === params.get("child")) ? params.get("child")! : "all";
+  const kids = sel === "all" ? fam.children : fam.children.filter((c) => c.id === sel);
+  const today = new Date().toLocaleDateString("sv-SE");
+  const [day, setDay] = useState(today);
   const [liveUntil, setLiveUntil] = useState<Record<string, number>>({});
   const live = Object.values(liveUntil).some((t) => t > Date.now());
   const { last, places, setPlaces } = useLastLocations(kids.map((c) => c.id), live ? 5_000 : 30_000);
-  const [route, setRoute] = useState<string | null>(null);
+  const route = sel === "all" ? null : sel;
   const [path, setPath] = useState<Loc[]>([]);
   const [asking, setAsking] = useState<Record<string, number>>({});
   const [adding, setAdding] = useState<null | { lat: number; lng: number }>(null);
@@ -45,13 +49,16 @@ export default function Locations() {
     return () => { off = true; };
   }, []);
 
-  // Bugünün rotası
+  // Seçilen günün rotası (tek çocuk seçiliyken)
   useEffect(() => {
     if (!route) { setPath([]); return; }
-    const start = new Date(); start.setHours(0, 0, 0, 0);
-    void supabase.from("child_locations").select("*").eq("child_id", route).gte("at", start.toISOString()).order("at").limit(2000)
+    const start = new Date(`${day}T00:00:00`);
+    const end = new Date(start.getTime() + 86400_000);
+    void supabase.from("child_locations").select("*").eq("child_id", route).gte("at", start.toISOString()).lt("at", end.toISOString()).order("at").limit(3000)
       .then(({ data }) => setPath((data ?? []) as Loc[]));
-  }, [route, last]);
+  }, [route, day, day === today ? last : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Çocuk değişince harita ona odaklansın
+  useEffect(() => { fitted.current = false; }, [sel]);
 
   // Çiz
   useEffect(() => {
@@ -143,6 +150,14 @@ export default function Locations() {
         <span />
       </header>
       {err && <p className="error">{err}</p>}
+      <div className="chips">
+        <button className={`chip-btn ${sel === "all" ? "on" : ""}`} onClick={() => setParams({})}>Tümü</button>
+        {fam.children.map((c) => (
+          <button key={c.id} className={`chip-btn ${sel === c.id ? "on" : ""}`} onClick={() => { setParams({ child: c.id }); setDay(today); }}>
+            <span className="dot" style={{ background: c.color, marginTop: 0 }} /> {c.name}
+          </button>
+        ))}
+      </div>
       <div className={`loc-map ${pickMode ? "picking" : ""}`} ref={box}>{mapErr && <p className="error">{mapErr}</p>}</div>
       {pickMode && <p className="small warn-text" style={{ margin: 0 }}>Haritada yerin ortasına dokun.</p>}
 
@@ -165,11 +180,13 @@ export default function Locations() {
             <div className="row gap-s wrap">
               <button className="btn small" disabled={!!asking[c.id]} onClick={() => findNow(c.id)}>📍 Şimdi bul</button>
               <button className={`btn small ${isLive ? "danger" : "ghost"}`} onClick={() => toggleLive(c.id)}>{isLive ? "⏹ Canlıyı durdur" : "🔴 Canlı izle (10 dk)"}</button>
-              <button className={`btn small ghost ${route === c.id ? "on" : ""}`} onClick={() => setRoute(route === c.id ? null : c.id)}>{route === c.id ? "Rotayı gizle" : "〰 Bugünün rotası"}</button>
+              {sel === "all" && <button className="btn small ghost" onClick={() => setParams({ child: c.id })}>〰 Geçmiş</button>}
             </div>
           </div>
         );
       })}
+
+      {route && <History path={path} places={places} day={day} today={today} setDay={setDay} onPick={focus} />}
 
       <div className="card">
         <h2>📍 Yerler <Info>Çocuk bir yere varınca ya da ayrılınca bildirim gelir (ör. “Ayşe okula vardı”). Bildirimleri Ayarlar → Bildirimler'den “Yer bildirimi” ile topluca açıp kapatabilirsin; her yer için ayrıca aşağıdan.</Info></h2>
@@ -206,6 +223,42 @@ export default function Locations() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Tek çocuk: gün seç (son 30 gün), o günün durakları ve saatleri */
+function History({ path, places, day, today, setDay, onPick }: {
+  path: Loc[]; places: Place[]; day: string; today: string; setDay: (d: string) => void; onPick: (l: Loc) => void;
+}) {
+  const d = (n: number) => new Date(Date.now() - n * 86400_000).toLocaleDateString("sv-SE");
+  const min = d(30);
+  const hm = (s: string) => new Date(s).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  // Ardışık aynı yer / yakın noktalar tek satır: "Okul 07:48–13:10"
+  const stops: { from: Loc; to: Loc; label: string }[] = [];
+  for (const l of path) {
+    const p = placeAt(l, places);
+    const label = p ? `${p.icon ?? "📍"} ${p.name}` : "📍 Yolda / başka yer";
+    const lastStop = stops[stops.length - 1];
+    if (lastStop && lastStop.label === label) lastStop.to = l;
+    else stops.push({ from: l, to: l, label });
+  }
+  return (
+    <div className="card">
+      <h2>〰 Geçmiş</h2>
+      <div className="row gap-s wrap" style={{ alignItems: "center" }}>
+        <button className={`chip-btn ${day === today ? "on" : ""}`} onClick={() => setDay(today)}>Bugün</button>
+        <button className={`chip-btn ${day === d(1) ? "on" : ""}`} onClick={() => setDay(d(1))}>Dün</button>
+        <input type="date" value={day} min={min} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} />
+      </div>
+      {!path.length && <p className="muted small">Bu gün için konum yok.</p>}
+      {stops.slice().reverse().map((s, i) => (
+        <button key={i} className="history-row" onClick={() => onPick(s.to)}>
+          <span className="muted small">{hm(s.from.at)}{s.to.at !== s.from.at ? `–${hm(s.to.at)}` : ""}</span>
+          <span className="grow">{s.label}</span>
+        </button>
+      ))}
+      <p className="muted tiny" style={{ margin: 0 }}>Haritadaki çizgi o günün yolu; noktaların üstüne gelince saati görünür. Konumlar 30 gün saklanır.</p>
     </div>
   );
 }

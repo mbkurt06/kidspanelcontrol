@@ -1671,7 +1671,7 @@ function LocLine({ childId }: { childId: string }) {
   if (!l) return null;
   const p = placeAt(l, places);
   return (
-    <button type="button" className="loc-line" onClick={(e) => { e.preventDefault(); e.stopPropagation(); nav("/locations"); }}>
+    <button type="button" className="loc-line" onClick={(e) => { e.preventDefault(); e.stopPropagation(); nav(`/locations?child=${childId}`); }}>
       {p ? `${p.icon ?? "📍"} ${p.name}` : "📍 Konum"} · {locAgo(l.at)}
     </button>
   );

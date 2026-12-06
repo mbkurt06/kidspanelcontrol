@@ -1,6 +1,7 @@
+import { ago, placeAt, useLastLocations } from "../lib/locations";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useFamily } from "../lib/family";
 import { supabase, errorText } from "../lib/supabase";
 import { giveNow, parentModeUntil, seedDefaults, sendCommand, stopParentMode } from "../lib/actions";
@@ -921,6 +922,7 @@ function ChildCard({ child }: { child: Child }) {
                 </span>
               )}
               <span className="muted small">{usedToday(st.updated_at, staleMin) ? `Bugün ${minutesText(st.used_minutes)} kullandı` : `Bugün: bilgi gelmedi (telefon bağlanmadı · son bağlantı ${timeText(st.updated_at)})`}</span>
+              <LocLine childId={child.id} />
               {kioskOn && (
                 <button type="button" className="kiosk-chip" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setKioskList(true); }} aria-label="Kilitliyken açık uygulamalar">
                   📱 {kioskItems.length} <span className="muted tiny">kilitte açık</span>
@@ -1659,4 +1661,18 @@ function usedToday(updatedAt: string, staleMin: number): boolean {
   if (staleMin <= 15) return true;
   const od = (d: Date) => { const x = new Date(d.getTime() - 5 * 3600_000); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
   return od(new Date(updatedAt)) >= od(new Date());
+}
+
+/** Kartta son konum: "📍 Okul · 5 dk önce" → dokununca Konumlar */
+function LocLine({ childId }: { childId: string }) {
+  const nav = useNavigate();
+  const { last, places } = useLastLocations([childId], 120_000);
+  const l = last[childId];
+  if (!l) return null;
+  const p = placeAt(l, places);
+  return (
+    <button type="button" className="loc-line" onClick={(e) => { e.preventDefault(); e.stopPropagation(); nav("/locations"); }}>
+      {p ? `${p.icon ?? "📍"} ${p.name}` : "📍 Konum"} · {ago(l.at)}
+    </button>
+  );
 }

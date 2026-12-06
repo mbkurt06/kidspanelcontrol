@@ -57,6 +57,10 @@ function describe(e: OrbitEvent, childName: string) {
       if (p.action === "portal") return `📶 ${childName} onay sayfalı ağa bağlandı: ${p.ssid ?? ""}.`;
       if (p.action === "forget") return `📶 ${childName} bir Wi-Fi ağını unuttu: ${p.ssid ?? ""}.`;
       return `📶 ${childName} yeni Wi-Fi ağı ekledi: ${p.ssid ?? ""}${p.how === "qr" ? " (QR ile)" : ""}.`;
+    case "place_alert":
+      return `${p.icon ?? "📍"} ${childName} ${p.action === "arrive" ? `${p.place} konumuna vardı` : `${p.place} konumundan ayrıldı`}.`;
+    case "call_blocked":
+      return `📵 ${childName} ${p.direction === "out" ? "aramak istedi" : "aranmak istendi"}: ${p.name ?? p.number ?? "gizli numara"} (engellendi).`;
     case "pin_unlock":
       return `🔓 ${childName} telefonunda ebeveyn PIN'i girildi (${p.minutes ?? 15} dk kısıtlama yok).`;
     case "pin_fail":

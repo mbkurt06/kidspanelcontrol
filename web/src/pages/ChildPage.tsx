@@ -1,3 +1,4 @@
+import CallsTab from "./CallsTab";
 import { FindPhone } from "../components/FindPhone";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DateField, TimeField } from "../components/DateTime";
@@ -24,7 +25,7 @@ import PhoneSettingsTab from "./PhoneSettingsTab";
 import { AppTimeCard, DistributeSheet, raiseCaps, useAppTime } from "../components/AppTime";
 import { currentSectionFor, hm, mins, nowBerlin, suggestGroup, timedPossible } from "../lib/sections";
 
-type Tab = "apps" | "program" | "time" | "videos" | "plan" | "timer" | "alarms" | "report" | "grades" | "orbit" | "phone" | "device";
+type Tab = "apps" | "program" | "time" | "videos" | "plan" | "timer" | "alarms" | "report" | "grades" | "orbit" | "phone" | "device" | "calls";
 
 export default function ChildPage() {
   const { id } = useParams();
@@ -32,9 +33,10 @@ export default function ChildPage() {
   const child = fam.children.find((c) => c.id === id);
   const nav = useNavigate();
   const [tab, setTab] = useState<Tab>(() => {
+    if (window.location.hash.endsWith("/calls")) return "calls";
     let stored: string | null = null;
     try { stored = localStorage.getItem("orbit.childTab") ?? localStorage.getItem(`orbit.childTab.${id}`); } catch { /* yok */ }
-    return stored && ["apps", "program", "time", "videos", "plan", "timer", "alarms", "report", "grades", "phone", "device"].includes(stored) ? stored as Tab : "apps";
+    return stored && ["apps", "program", "time", "videos", "plan", "timer", "alarms", "report", "grades", "calls", "phone", "device"].includes(stored) ? stored as Tab : "apps";
   });
   // Çocuk değişince aynı sekme açık kalır
   useEffect(() => { try { localStorage.setItem("orbit.childTab", tab); } catch { /* yok */ } }, [tab]);
@@ -149,6 +151,7 @@ export default function ChildPage() {
             ["alarms", "Hatırlatıcılar"],
             ["report", "Rapor"],
             ["grades", "Notlar"],
+            ["calls", "📞 Aramalar"],
             ["phone", "Telefon ayarları"],
             ["device", "Telefon"],
           ] as [Tab, string][]
@@ -169,6 +172,7 @@ export default function ChildPage() {
       {tab === "grades" && <GradesTab childId={child.id} />}
       {tab === "timer" && <TimerTab childId={child.id} />}
       {tab === "alarms" && <TimerTab childId={child.id} only="alarms" />}
+      {tab === "calls" && <CallsTab childId={child.id} />}
       {tab === "phone" && <PhoneSettingsTab childId={child.id} />}
       {tab === "device" && <DeviceTab childId={child.id} />}
       </div>

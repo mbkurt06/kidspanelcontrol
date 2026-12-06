@@ -15,6 +15,8 @@ export const PUSH_EVENT_TYPES: Array<[string, string]> = [
   ["pin_unlock", "PIN ile açma"],
   ["pin_fail", "Yanlış PIN"],
   ["wifi_alert", "Wi-Fi ağı"],
+  ["place_alert", "Yer bildirimi (vardı / ayrıldı)"],
+  ["call_blocked", "Engellenen arama"],
   ["push_test", "Deneme bildirimi"],
 ];
 

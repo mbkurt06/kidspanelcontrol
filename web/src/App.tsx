@@ -10,6 +10,7 @@ import Rules from "./pages/Rules";
 import ProfileEdit from "./pages/ProfileEdit";
 import Groups from "./pages/Groups";
 import ModeEdit from "./pages/ModeEdit";
+import Locations from "./pages/Locations";
 import OrbitProfileEdit from "./pages/OrbitProfileEdit";
 import Events from "./pages/Events";
 import { MessagesChat, MessagesList } from "./pages/Messages";
@@ -266,6 +267,7 @@ function ShellContent() {
           <button className={fam.selectedChildId === "all" ? "selected" : ""} onClick={() => { fam.setSelectedChildId("all"); setMenuOpen(false); }}>Tümü</button>
           {fam.children.map((c) => <button key={c.id} className={fam.selectedChildId === c.id ? "selected" : ""} onClick={() => { fam.setSelectedChildId(c.id); setMenuOpen(false); }}><span className="dot" style={{ background: c.color }} />{c.name}</button>)}
         </div>
+        <NavLink to="/locations" className="side-menu-link" onClick={() => setMenuOpen(false)}>📍 Konumlar</NavLink>
         <NavLink to="/vocab" className="side-menu-link" onClick={() => setMenuOpen(false)}>📚 Kelime kartları</NavLink>
         <div className="side-menu-bottom"><NavLink to="/settings" onClick={() => setMenuOpen(false)} aria-label="Web sayfası ayarları"><Icon name="gear" /></NavLink></div>
       </aside></div>}
@@ -275,6 +277,8 @@ function ShellContent() {
           <Route path="/" element={<Home />} />
           <Route path="/child/:id" element={<ChildPage />} />
           <Route path="/child/:id/vault" element={<Vault />} />
+          <Route path="/child/:id/calls" element={<ChildPage />} />
+          <Route path="/locations" element={<Locations />} />
           <Route path="/rules" element={<Rules />} />
           <Route path="/rules/profile/:id" element={<ProfileEdit />} />
           <Route path="/rules/mode/:id" element={<ModeEdit />} />

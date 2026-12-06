@@ -131,6 +131,7 @@ export default function PhoneSettingsTab({ childId }: { childId: string }) {
         {r.owner === false && <p className="error small">Orbit bu telefonda yönetici değil; ayarların çoğu uygulanamaz.</p>}
         <p className="muted tiny">Ayar değerleri (ses, parlaklık, Wi-Fi açık…) bir kez uygulanır, çocuk sonra değiştirebilir. Değiştiremesin istersen ilgili “kilitle” kutusunu işaretle. Ebeveyn modunda kilitler geçici kalkar.</p>
       </div>
+      <SoundStatus childId={childId} name={child.name} r={r} reportedMin={repMin} save={save} />
       {err && <p className="error">{err}</p>}
       {msg && <p className="small muted">{msg}</p>}
 
@@ -518,6 +519,65 @@ function WifiRow({ p, childName }: { p: P; childName: string }) {
           {unlocked ? "🔓" : "🔑"}
         </button>
       )}
+    </div>
+  );
+}
+
+/** Telefon ayarlarının en üstünde: çocuğun ses durumu ve "Aramam çalsın" */
+function SoundStatus({ childId, name, r, reportedMin, save }: {
+  childId: string; name: string; r: Reported; reportedMin: number | null;
+  save: (patch: Partial<Desired>, revKeys?: string[]) => Promise<void>;
+}) {
+  const key = `orbit.callLevel.${childId}`;
+  const [level, setLevel] = useState<number>(() => {
+    try { const v = Number(localStorage.getItem(key)); return v >= 10 && v <= 100 ? v : 80; } catch { return 80; }
+  });
+  const keep = (v: number) => { setLevel(v); try { localStorage.setItem(key, String(v)); } catch { /* özel pencere */ } };
+  const ringer = (r.ringer as string | undefined) ?? null;
+  const dnd = (r.dnd as string | undefined) ?? null;
+  const vol = typeof r.vol_ring === "number" ? (r.vol_ring as number) : null;
+  const dndOn = dnd != null && dnd !== "off";
+  const quiet = ringer === "silent" || dndOn || vol === 0;
+  const ringerText = ringer === "silent" ? "Sessiz" : ringer === "vibrate" ? "Titreşim" : ringer === "normal" ? "Normal" : "Bilinmiyor";
+  const icon = ringer === "silent" ? "🔕" : ringer === "vibrate" ? "📳" : dndOn ? "🌙" : "🔔";
+  const changed = typeof r.sound_changed_at === "string" ? new Date(r.sound_changed_at as string) : null;
+  const changedText = changed ? `${changed.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}'de telefonda değişti` : null;
+  const sub = [
+    vol != null ? `Zil %${vol}` : null,
+    quiet ? "aramanız çalmaz" : ringer === "vibrate" ? "aramanız titreşir" : "aramanız çalar",
+    changedText,
+  ].filter(Boolean).join(" · ");
+  const ring = () => save({ dnd: "off", ringer: "normal", vol_ring: level }, ["dnd", "ringer", "vol_ring"]);
+  return (
+    <div className="card" style={{ border: `1px solid ${quiet ? "var(--warn)" : "var(--line)"}` }}>
+      <div className="row gap-s" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <span className="small" style={{ color: quiet ? "var(--warn)" : "var(--muted)", letterSpacing: ".5px" }}>SES DURUMU · {name.toLocaleUpperCase("tr-TR")}</span>
+        <span className="muted tiny">{reportedMin == null ? "henüz bildirilmedi" : reportedMin < 1 ? "az önce" : `${reportedMin} dk önce`}</span>
+      </div>
+      <div className="row gap-s" style={{ alignItems: "center", marginTop: 8 }}>
+        <span style={{ fontSize: 34 }}>{icon}</span>
+        <span className="grow">
+          <b style={{ fontSize: 17 }}>{ringerText}{dndOn ? " · Rahatsız Etme açık" : ""}</b>
+          <br />
+          <span className="muted small">{sub}</span>
+        </span>
+      </div>
+      <div className="ps-slider" style={{ marginTop: 12 }}>
+        <span className="ps-slider-label">📞 Zil seviyesi</span>
+        <input type="range" min={10} max={100} step={5} value={level} onChange={(e) => keep(Number(e.target.value))} />
+        <span className="ps-slider-val">%{level}</span>
+      </div>
+      <button type="button" className="btn wide" style={{ marginTop: 10, minHeight: 48, fontSize: 16, background: "var(--good)", borderColor: "var(--good)", color: "#fff" }} onClick={ring}>
+        📞 Aramam çalsın — sesi aç (%{level})
+      </button>
+      <p className="muted tiny" style={{ marginTop: 6 }}>Normal moda alır, Rahatsız Etme'yi kapatır, zili seçtiğin seviyeye getirir. Seviye bu cihazda hatırlanır. {name} sonra yine değiştirebilir.</p>
+      <div className="chips">
+        {([["normal", "🔔 Normal"], ["vibrate", "📳 Titreşim"], ["silent", "🔕 Sessiz"]] as [string, string][]).map(([v, l]) => (
+          <button key={v} type="button" className={`chip-btn ${ringer === v ? "on" : ""}`} onClick={() => save({ ringer: v }, ["ringer"])}>{l}</button>
+        ))}
+        <button type="button" className={`chip-btn ${dndOn ? "on" : ""}`} onClick={() => save({ dnd: dndOn ? "off" : "priority" }, ["dnd"])}>🌙 Rahatsız Etme</button>
+      </div>
+      {r.dnd_access === false && <p className="error small">Telefonda Rahatsız Etme izni yok: aşağıda Ses bölümünden izin ekranını açabilirsin.</p>}
     </div>
   );
 }

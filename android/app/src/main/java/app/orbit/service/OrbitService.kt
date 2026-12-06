@@ -160,8 +160,12 @@ class OrbitService : Service() {
 
     private val dndReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            // Panelde "en son ne zaman değişti" görünsün
+            runCatching { app.orbit.data.Store.prefs().edit().putLong("soundChangedAt", System.currentTimeMillis()).apply() }
             runCatching { app.orbit.device.PhoneSettings.enforceDnd(c) }
             app.orbit.device.PhoneSettings.reportSoon()
+            // Panel çocuğun değişikliğini beklemeden görsün
+            Thread { runCatching { Thread.sleep(1500); app.orbit.device.PhoneSettings.report(c) } }.start()
         }
     }
 

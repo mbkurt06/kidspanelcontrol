@@ -192,7 +192,8 @@ object PhoneSettings {
     /** Değerler: panelde değişen her anahtar bir kez uygulanır */
     private fun applyValues(ctx: Context, want: JSONObject) {
         val done = applied()
-        val keys = listOf("wifi_on", "bt_on", "location_on", "vol_media", "vol_ring", "vol_alarm", "vol_notif", "ringer", "dnd",
+        // Önce rahatsız etme ve zil modu, sonra sesler (sessizdeyken zil sesi ayarlanmaz; "Aramam çalsın" sırası)
+        val keys = listOf("wifi_on", "bt_on", "location_on", "dnd", "ringer", "vol_media", "vol_ring", "vol_alarm", "vol_notif",
             "brightness", "brightness_auto", "timeout_sec", "stay_on", "private_dns", "update_policy", "perms")
         var changed = false
         for (k in keys) {
@@ -413,6 +414,7 @@ object PhoneSettings {
         vol(AudioManager.STREAM_NOTIFICATION)?.let { o.put("vol_notif", it) }
         o.put("ringer", when (am.ringerMode) { AudioManager.RINGER_MODE_SILENT -> "silent"; AudioManager.RINGER_MODE_VIBRATE -> "vibrate"; else -> "normal" })
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        Store.prefs().getLong("soundChangedAt", 0L).takeIf { it > 0 }?.let { o.put("sound_changed_at", java.time.Instant.ofEpochMilli(it).toString()) }
         o.put("dnd_access", nm.isNotificationPolicyAccessGranted)
         o.put("dnd", when (nm.currentInterruptionFilter) {
             NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "priority"

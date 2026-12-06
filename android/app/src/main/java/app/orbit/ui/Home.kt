@@ -358,6 +358,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
     }
 
     NowCard(s)
+    SoundCard()
 
     val running = remember(live.lastSync) { app.orbit.data.Timers.active() }
     if (running != null) RunningTimerCard(running, compact = true) { go(Screen.TIMER) }

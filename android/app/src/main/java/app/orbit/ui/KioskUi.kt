@@ -70,9 +70,15 @@ fun KioskToday(k: KioskNow, open: (Screen) -> Unit) {
     // Ekranlar (Görevlerim, Planım, Ajanda…) hamburger menüde; burada yalnız açılabilen uygulamalar
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Muted("Uygulamalar", 14)
-    if (live.kioskApps.isEmpty()) Muted("Şu an açılabilen uygulama yok.", 13)
+    // Panelde Kilit → "Aramalar açık" ise telefon uygulaması da burada (rehber ve tuş takımı)
+    val dialer = remember(live.lastSync) {
+        if (Store.rules().kiosk.calls != "all") null
+        else runCatching { ctx.getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()
+    }
+    val apps = (listOfNotNull(dialer?.let { it to "Telefon" }) + live.kioskApps.filter { it.first != dialer })
+    if (apps.isEmpty()) Muted("Şu an açılabilen uygulama yok.", 13)
     else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((pkg, label) in live.kioskApps) AppTile(pkg, label) { launch(ctx, pkg) }
+        for ((pkg, label) in apps) AppTile(pkg, label) { launch(ctx, pkg) }
     }
     if (Store.rules().pinHash != null) {
         Text(

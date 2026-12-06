@@ -1,5 +1,6 @@
 package app.orbit.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ fun ContactsCard() {
     if (list.isEmpty()) return
     var closed by remember { mutableStateOf(Contacts.collapsed) }
     var big by remember { mutableStateOf<Contacts.Contact?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Card {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { closed = !closed; Contacts.collapsed = closed }.padding(vertical = 2.dp),
@@ -51,6 +53,14 @@ fun ContactsCard() {
                 Text(c.emoji, fontSize = 20.sp, modifier = Modifier.width(34.dp))
                 Text(c.name, color = C.text, fontSize = 15.sp, modifier = Modifier.width(90.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.value, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // Numaraysa tek dokunuşla ara (telefon kilitliyken de; panelde Kilit → "Aramalar açık" gerekir)
+                phoneNumber(c.value)?.let { n ->
+                    Text(
+                        "📞", fontSize = 20.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(C.good.copy(alpha = 0.18f))
+                            .clickable { dial(ctx, n) }.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
     }
@@ -64,6 +74,24 @@ fun ContactsCard() {
                 }
             },
             confirmButton = { TextButton(onClick = { big = null }) { Text("Tamam") } },
+            dismissButton = phoneNumber(c.value)?.let { n -> { TextButton(onClick = { big = null; dial(ctx, n) }) { Text("📞 Ara") } } },
         )
+    }
+}
+
+/** Kişi bilgisi telefon numarasıysa sadeleştirilmiş hali (değilse null) */
+private fun phoneNumber(v: String): String? {
+    val t = v.trim()
+    if (!Regex("^[+0-9][0-9 ()/.-]{4,}$").matches(t)) return null
+    val n = t.filter { it.isDigit() || it == '+' }
+    return n.takeIf { it.count(Char::isDigit) >= 5 }
+}
+
+/** Telefon uygulamasını numarayla açar; çocuk yeşil tuşa basar. Orbit ekranı geri çekmesin diye dışarı izni. */
+private fun dial(ctx: android.content.Context, n: String) {
+    UiGuard.allowExternal(10 * 60_000L)
+    runCatching {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(n)))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

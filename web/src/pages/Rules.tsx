@@ -1,3 +1,4 @@
+import { useCallLists } from "../lib/calls";
 import { Link, useNavigate } from "react-router-dom";
 import { ClosedModePicker } from "../components/ClosedModePicker";
 import { closedModeOf, type ClosedMode } from "../lib/actions";
@@ -142,6 +143,8 @@ export default function Rules() {
         </div>
       </details>
 
+      <CallListsCard />
+
       <details className="card section-collapse-card">
         <summary className="section-collapse-head"><span>🧩 Orbit profilleri <Info>Çocuğun Orbit'inde hangi ekranların (Görevler, Müzik, Mesajlar…) açık olacağı. Günlük programdaki bölümlere, kullanım profillerine ve Tam kilit'e atanır; her yerde çocuğa göre farklı seçilebilir. Aynı anda birden çok profil geçerliyse kapalı kazanır.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>
         <div className="stack">
@@ -213,5 +216,34 @@ function ClosedGrantSetting({ child }: { child: Child }) {
       <ClosedModePicker value={closedModeOf(child)} onChange={save} />
       {err && <p className="error">{err}</p>}
     </div>
+  );
+}
+
+/** Kurallar → Arama listeleri (Aile, Okul…): çocuk sayfası → Aramalar'da seçilir */
+function CallListsCard() {
+  const fam = useFamily();
+  const nav = useNavigate();
+  const { lists, members } = useCallLists();
+  async function add() {
+    const { data, error } = await supabase.from("call_lists").insert({ family_id: fam.familyId, name: "Yeni liste", icon: "📞", sort_order: lists.length }).select("id").single();
+    if (!error && data) nav(`/rules/calllist/${data.id}`);
+  }
+  return (
+    <details className="card section-collapse-card">
+      <summary className="section-collapse-head"><span>📞 Arama listeleri <Info>Çocuğu kimlerin arayabileceği ve çocuğun kimleri arayabileceği için adı olan listeler (Aile, Okul, Arkadaşlar…). Kişileri elle ya da çocuğun rehberinden eklersin; her çocukta hangi listelerin geçerli olacağını çocuk sayfası → Aramalar'da seçersin.</Info></span><span className="collapse-arrow" aria-hidden="true" /></summary>
+      <div className="stack">
+        <div className="row between"><span className="muted small">Telefon aramaları</span><button className="btn small" onClick={add}><Icon name="plus" size={16} /> Yeni</button></div>
+        {lists.map((l) => (
+          <Link to={`/rules/calllist/${l.id}`} className="card link-card" key={l.id}>
+            <span style={{ fontSize: 22 }}>{l.icon ?? "📞"}</span>
+            <div className="grow">
+              <b>{l.name}</b>
+              <div className="muted small">{members.filter((m) => m.list_id === l.id).map((m) => m.name).join(" · ") || "Henüz kimse yok"}</div>
+            </div>
+            <Icon name="chevron" size={18} />
+          </Link>
+        ))}
+      </div>
+    </details>
   );
 }

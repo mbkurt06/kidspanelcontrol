@@ -1,79 +1,89 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
+import { normSettings, numKey, useCallLists, type CallSettings } from "../lib/calls";
 import { Info } from "../components/Info";
 
-type Contact = { id: string; child_id: string; name: string; number: string; call_out: boolean; call_in: boolean };
 type LogRow = { id: string; at: string; direction: "in" | "out"; number: string | null; name: string | null; duration_sec: number | null; status: "ok" | "blocked" | "missed" | "rejected" };
-type CallSettings = { out: "all" | "allowed" | "off"; in: "all" | "allowed" | "off" };
 
-const key = (n: string) => n.replace(/\D/g, "").slice(-9);
 const dt = (s: string) => new Date(s).toLocaleString("tr-TR", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-/** Çocuk sayfası → Aramalar: izinli kişiler, gelen / giden kuralı, arama geçmişi */
+/** Çocuk sayfası → Aramalar: gelen / giden için arama listeleri, tam kilitte ayrı listeler, arama geçmişi */
 export default function CallsTab({ childId }: { childId: string }) {
   const fam = useFamily();
   const child = fam.children.find((c) => c.id === childId);
   const st = fam.statuses[childId] as unknown as { caps?: { call_screening?: boolean; call_redirect?: boolean } } | undefined;
-  const [contacts, setContacts] = useState<Contact[]>([]);
+  const { lists, members, reload } = useCallLists();
   const [log, setLog] = useState<LogRow[]>([]);
-  const [cs, setCs] = useState<CallSettings>({ out: "all", in: "all" });
-  const [nu, setNu] = useState({ name: "", number: "", all: false });
+  const [cs, setCs] = useState<CallSettings>(normSettings(null));
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
-    const [c, l, ch] = await Promise.all([
-      supabase.from("call_contacts").select("*").eq("child_id", childId).order("name"),
+    const [l, ch] = await Promise.all([
       supabase.from("call_log").select("*").eq("child_id", childId).gte("at", new Date(Date.now() - 7 * 86400_000).toISOString()).order("at", { ascending: false }).limit(200),
       supabase.from("children").select("call_settings").eq("id", childId).maybeSingle(),
     ]);
-    setContacts((c.data ?? []) as Contact[]);
     setLog((l.data ?? []) as LogRow[]);
-    const s = (ch.data as { call_settings?: CallSettings } | null)?.call_settings;
-    if (s) setCs({ out: s.out ?? "all", in: s.in ?? "all" });
+    setCs(normSettings((ch.data as { call_settings?: CallSettings } | null)?.call_settings));
   }, [childId]);
   useEffect(() => { void load(); }, [load]);
 
-  async function saveSettings(n: CallSettings) {
+  const count = (ids: string[]) => members.filter((m) => ids.includes(m.list_id)).length;
+
+  async function save(n: CallSettings) {
     setErr("");
-    if (n.in === "allowed" && !contacts.some((c) => c.call_in) && !confirm("İzinli kişi listesi boş: kimse arayamaz (sen de). Yine de açılsın mı?")) return;
+    if (n.in === "lists" && !count(n.in_lists) && !confirm("Seçili listelerde kimse yok: kimse arayamaz (sen de). Yine de kaydedilsin mi?")) return;
     setCs(n);
     const { error } = await supabase.from("children").update({ call_settings: n }).eq("id", childId);
     if (error) setErr(errorText(error));
+    else fam.reload();
+  }
+  const toggle = (k: "in_lists" | "out_lists" | "kiosk_in_lists" | "kiosk_out_lists", id: string) => {
+    const cur = (cs[k] ?? []) as string[];
+    void save({ ...cs, [k]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
+  };
+
+  async function newList() {
+    const { data, error } = await supabase.from("call_lists").insert({ family_id: fam.familyId, name: "Aile", icon: "👨‍👩‍👧", sort_order: lists.length }).select("id").single();
+    if (error) return setErr(errorText(error));
+    window.location.hash = `#/rules/calllist/${data.id}`;
+  }
+  async function addTo(listId: string, number: string) {
+    const n = prompt("Bu numara için ad:", "");
+    if (!n) return;
+    const { error } = await supabase.from("call_list_members").insert({ family_id: fam.familyId, list_id: listId, name: n.trim(), number });
+    if (error) return setErr(errorText(error));
+    void reload();
   }
 
-  async function add(name = nu.name, number = nu.number, all = nu.all) {
-    setErr("");
-    if (!name.trim() || key(number).length < 5) return setErr("Ad ve geçerli bir numara yaz.");
-    const ids = all ? fam.children.map((c) => c.id) : [childId];
-    const rows = [];
-    for (const id of ids) {
-      const { data } = await supabase.from("call_contacts").select("id, number").eq("child_id", id);
-      if ((data ?? []).some((x) => key(x.number) === key(number))) continue;
-      rows.push({ child_id: id, family_id: fam.familyId, name: name.trim(), number: number.trim(), call_out: true, call_in: true });
-    }
-    if (rows.length) {
-      const { error } = await supabase.from("call_contacts").insert(rows);
-      if (error) return setErr(errorText(error));
-    }
-    setNu({ name: "", number: "", all: false });
-    void load();
-  }
+  const missing = st?.caps && ((cs.in !== "all" && !st.caps.call_screening) || (cs.out !== "all" && !st.caps.call_redirect));
+  const known = (n: string | null) => !!n && members.some((m) => numKey(m.number) === numKey(n));
 
-  async function patch(c: Contact, p: Partial<Contact>) {
-    setContacts(contacts.map((x) => (x.id === c.id ? { ...x, ...p } : x)));
-    const { error } = await supabase.from("call_contacts").update(p).eq("id", c.id);
-    if (error) setErr(errorText(error));
-  }
-  async function remove(c: Contact) {
-    if (!confirm(`${c.name} listeden çıkarılsın mı?`)) return;
-    await supabase.from("call_contacts").delete().eq("id", c.id);
-    void load();
-  }
-
-  const restricted = cs.in !== "all" || cs.out !== "all";
-  const missing = restricted && st?.caps && ((cs.in !== "all" && !st.caps.call_screening) || (cs.out !== "all" && !st.caps.call_redirect));
-  const known = (n: string | null) => !!n && contacts.some((c) => key(c.number) === key(n));
+  const ListPick = ({ k }: { k: "in_lists" | "out_lists" | "kiosk_in_lists" | "kiosk_out_lists" }) => (
+    <div className="chips">
+      {lists.map((l) => (
+        <button key={l.id} type="button" className={`chip-btn ${((cs[k] ?? []) as string[]).includes(l.id) ? "on" : ""}`} onClick={() => toggle(k, l.id)}>
+          {l.icon ?? "📞"} {l.name} <span className="muted tiny">{members.filter((m) => m.list_id === l.id).length}</span>
+        </button>
+      ))}
+      {!lists.length && <span className="muted small">Önce bir arama listesi oluştur.</span>}
+    </div>
+  );
+  const Mode = ({ k, label, all, none }: { k: "in" | "out"; label: string; all: string; none: string }) => (
+    <div className="stack-s">
+      <label className="field">
+        <span>{label}</span>
+        <select value={cs[k]} onChange={(e) => save({ ...cs, [k]: e.target.value as CallSettings["in"] })}>
+          <option value="lists">Seçili listelerdekiler</option>
+          <option value="all">{all}</option>
+          <option value="off">{none}</option>
+        </select>
+      </label>
+      {cs[k] === "lists" && <ListPick k={k === "in" ? "in_lists" : "out_lists"} />}
+    </div>
+  );
+  const kioskOwn = cs.kiosk_in_lists != null || cs.kiosk_out_lists != null;
 
   return (
     <div className="stack">
@@ -81,55 +91,38 @@ export default function CallsTab({ childId }: { childId: string }) {
       {missing && (
         <div className="card warn-card">
           <b>⚠️ Telefonda izin bekleniyor</b>
-          <p className="small muted" style={{ margin: 0 }}>{child?.name} telefonunda Orbit'in ana ekranında “Arama izni gerekli → İzin ver” deyip açılan pencerede Orbit'i seçmelisin. İzin verilene kadar aramalar kısıtlanmaz.</p>
+          <p className="small muted" style={{ margin: 0 }}>{child?.name} telefonunda Orbit'in ana ekranında “Arama izni gerekli → İzin ver” deyip açılan pencerede Orbit'i seç. İzin verilene kadar aramalar kısıtlanmaz.</p>
         </div>
       )}
 
       <div className="card">
-        <h2>Kurallar <Info>Kısıt sadece normal telefon aramalarında geçerli; WhatsApp aramaları uygulama kurallarıyla yönetilir. Acil numaralar (112, 110…) her zaman aranabilir. Liste telefonda kayıtlı, internet olmasa da çalışır.</Info></h2>
-        <label className="field">
-          <span>Çocuğu kimler arayabilir (gelen)</span>
-          <select value={cs.in} onChange={(e) => saveSettings({ ...cs, in: e.target.value as CallSettings["in"] })}>
-            <option value="allowed">Sadece izinli kişiler</option>
-            <option value="all">Herkes</option>
-            <option value="off">Kimse</option>
-          </select>
+        <h2>Kurallar <Info>Kısıt sadece normal telefon aramalarında geçerli; WhatsApp aramaları uygulama kurallarıyla yönetilir. Acil numaralar (112, 110…) her zaman aranabilir. Listeler telefonda kayıtlı, internet olmasa da çalışır.</Info></h2>
+        <Mode k="in" label="Çocuğu kimler arayabilir (gelen)" all="Herkes" none="Kimse" />
+        <Mode k="out" label="Çocuk kimleri arayabilir (giden)" all="Herkesi" none="Kimseyi (sadece acil)" />
+        <label className="row gap-s small" style={{ alignItems: "center" }}>
+          <input type="checkbox" checked={kioskOwn} onChange={(e) => save({ ...cs, kiosk_in_lists: e.target.checked ? [...cs.in_lists] : null, kiosk_out_lists: e.target.checked ? [...cs.out_lists] : null })} />
+          🔒 Tam kilitte farklı listeler
         </label>
-        <label className="field">
-          <span>Çocuk kimleri arayabilir (giden)</span>
-          <select value={cs.out} onChange={(e) => saveSettings({ ...cs, out: e.target.value as CallSettings["out"] })}>
-            <option value="allowed">Sadece izinli kişiler</option>
-            <option value="all">Herkesi</option>
-            <option value="off">Kimseyi (sadece acil)</option>
-          </select>
-        </label>
-        <p className="muted tiny" style={{ margin: 0 }}>Listede olmayan biri ararsa telefon çalmaz; çocuk listede olmayan birini ararsa arama başlamaz. Engellenenler aşağıda ve bildirimlerde görünür.</p>
+        {kioskOwn && (
+          <div className="stack-s" style={{ paddingLeft: 12 }}>
+            <span className="muted small">Tam kilitte onu arayabilir</span>
+            <ListPick k="kiosk_in_lists" />
+            <span className="muted small">Tam kilitte arayabilir</span>
+            <ListPick k="kiosk_out_lists" />
+            <p className="muted tiny" style={{ margin: 0 }}>Sadece “Seçili listelerdekiler” açıkken geçerli. Tam kilitte telefon uygulamasının açılması “Kilit ekranı → Aramalar” ayarına bağlı.</p>
+          </div>
+        )}
       </div>
 
       <div className="card">
-        <h2>👥 İzinli kişiler</h2>
-        {!contacts.length && <p className="muted small">Henüz kimse yok. Önce kendini ve eşini ekle.</p>}
-        {contacts.map((c) => (
-          <div key={c.id} className="call-contact">
-            <div className="grow">
-              <b>{c.name}</b>
-              <div className="muted small">{c.number}</div>
-            </div>
-            <label className="row gap-xs small"><input type="checkbox" checked={c.call_out} onChange={(e) => patch(c, { call_out: e.target.checked })} /> arayabilir</label>
-            <label className="row gap-xs small"><input type="checkbox" checked={c.call_in} onChange={(e) => patch(c, { call_in: e.target.checked })} /> onu arayabilir</label>
-            <button className="icon-btn" aria-label="Sil" onClick={() => remove(c)}>✕</button>
-          </div>
+        <div className="row between"><h2>📞 Arama listeleri</h2><button className="btn small" onClick={newList}>＋ Yeni liste</button></div>
+        {lists.map((l) => (
+          <Link key={l.id} to={`/rules/calllist/${l.id}`} className="row between used-in-row">
+            <span>{l.icon ?? "📞"} {l.name}</span>
+            <span className="muted small">{members.filter((m) => m.list_id === l.id).length} kişi ›</span>
+          </Link>
         ))}
-        <div className="stack-s">
-          <div className="row gap-s wrap">
-            <input placeholder="Ad (ör. Anne)" value={nu.name} onChange={(e) => setNu({ ...nu, name: e.target.value })} />
-            <input placeholder="Numara (+49 151 …)" inputMode="tel" value={nu.number} onChange={(e) => setNu({ ...nu, number: e.target.value })} />
-          </div>
-          {fam.children.length > 1 && (
-            <label className="row gap-s small"><input type="checkbox" checked={nu.all} onChange={(e) => setNu({ ...nu, all: e.target.checked })} /> Bütün çocuklara ekle</label>
-          )}
-          <button className="btn small" onClick={() => add()}>＋ Kişi ekle</button>
-        </div>
+        <p className="muted tiny" style={{ margin: 0 }}>Listeler bütün çocuklar için ortak; her çocukta hangilerinin geçerli olacağını yukarıdan seçersin.</p>
       </div>
 
       <div className="card">
@@ -143,8 +136,11 @@ export default function CallsTab({ childId }: { childId: string }) {
             <span className="small">
               {r.status === "blocked" ? "🚫 engellendi" : r.status === "missed" ? "cevapsız" : r.status === "rejected" ? "reddedildi" : r.duration_sec ? `${Math.max(1, Math.round(r.duration_sec / 60))} dk` : "✅"}
             </span>
-            {r.status === "blocked" && r.number && !known(r.number) && (
-              <button className="link-btn tiny" onClick={() => { const n = prompt("Bu numara için ad:", ""); if (n) void add(n, r.number!, false); }}>＋ izinli</button>
+            {r.number && !known(r.number) && lists.length > 0 && (
+              <select className="mini" value="" onChange={(e) => e.target.value && addTo(e.target.value, r.number!)} aria-label="Listeye ekle">
+                <option value="">＋ listeye</option>
+                {lists.map((l) => <option key={l.id} value={l.id}>{l.icon ?? "📞"} {l.name}</option>)}
+              </select>
             )}
           </div>
         ))}

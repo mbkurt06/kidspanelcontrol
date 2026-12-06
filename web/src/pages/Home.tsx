@@ -1,4 +1,4 @@
-import { ago, placeAt, useLastLocations } from "../lib/locations";
+import { ago as locAgo, placeAt, useLastLocations } from "../lib/locations";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
@@ -1672,7 +1672,7 @@ function LocLine({ childId }: { childId: string }) {
   const p = placeAt(l, places);
   return (
     <button type="button" className="loc-line" onClick={(e) => { e.preventDefault(); e.stopPropagation(); nav("/locations"); }}>
-      {p ? `${p.icon ?? "📍"} ${p.name}` : "📍 Konum"} · {ago(l.at)}
+      {p ? `${p.icon ?? "📍"} ${p.name}` : "📍 Konum"} · {locAgo(l.at)}
     </button>
   );
 }

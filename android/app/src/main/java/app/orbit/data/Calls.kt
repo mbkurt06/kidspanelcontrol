@@ -19,28 +19,40 @@ import java.time.Instant
 object Calls {
     private const val TAG = "OrbitCalls"
 
-    data class Contact(val name: String, val number: String, val out: Boolean, val inc: Boolean)
-    data class Settings(val out: String, val inc: String, val contacts: List<Contact>)
+    data class Contact(val name: String, val number: String, val list: String)
+    /** in / out: all | lists | off; listeler: seçili arama listelerinin id'leri (tam kilitte ayrı seçilebilir) */
+    data class Settings(val out: String, val inc: String, val outLists: Set<String>, val inLists: Set<String>,
+                        val kioskOut: Set<String>?, val kioskIn: Set<String>?, val contacts: List<Contact>)
+
+    /** Tam kilit açık mı (OrbitService her turda yazar) */
+    @Volatile var kioskActive = false
+
+    private fun ids(a: JSONArray?): Set<String> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
 
     fun settings(): Settings {
         val b = runCatching { Store.rulesJson?.let { JSONObject(it) } }.getOrNull()
         val cs = b?.optJSONObject("child")?.optJSONObject("call_settings")
-        val arr = b?.optJSONArray("call_contacts") ?: JSONArray()
+        val arr = b?.optJSONArray("call_members") ?: JSONArray()
         val list = (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val n = o.optString("number").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Contact(o.optString("name"), n, o.optBoolean("call_out", true), o.optBoolean("call_in", true))
+            Contact(o.optString("name"), n, o.optString("list_id"))
         }
-        return Settings(cs?.optString("out")?.ifBlank { null } ?: "all", cs?.optString("in")?.ifBlank { null } ?: "all", list)
+        fun mode(k: String) = (cs?.optString(k)?.ifBlank { null } ?: "all").let { if (it == "allowed") "lists" else it }
+        return Settings(
+            mode("out"), mode("in"), ids(cs?.optJSONArray("out_lists")), ids(cs?.optJSONArray("in_lists")),
+            cs?.optJSONArray("kiosk_out_lists")?.let { ids(it) }, cs?.optJSONArray("kiosk_in_lists")?.let { ids(it) }, list,
+        )
     }
 
     /** Numaraları karşılaştırmak için: sadece rakamlar, son 9 hane (ülke kodu / 0 farkı önemsiz) */
     fun key(n: String?): String = n.orEmpty().filter { it.isDigit() }.takeLast(9)
 
-    fun contactFor(number: String?, s: Settings = settings()): Contact? {
+    /** Numara bu listelerden birinde mi (lists boşsa: herhangi bir listede mi) */
+    fun contactFor(number: String?, s: Settings = settings(), lists: Set<String>? = null): Contact? {
         val k = key(number)
         if (k.length < 5) return null
-        return s.contacts.firstOrNull { key(it.number) == k }
+        return s.contacts.firstOrNull { key(it.number) == k && (lists == null || it.list in lists) }
     }
 
     fun isEmergency(ctx: Context, number: String?): Boolean {
@@ -56,7 +68,7 @@ object Calls {
         val s = settings()
         return when (s.inc) {
             "off" -> false
-            "allowed" -> contactFor(number, s)?.inc == true
+            "lists" -> contactFor(number, s, (if (kioskActive) s.kioskIn else null) ?: s.inLists) != null
             else -> true
         }
     }
@@ -66,7 +78,7 @@ object Calls {
         val s = settings()
         return when (s.out) {
             "off" -> false
-            "allowed" -> contactFor(number, s)?.out == true
+            "lists" -> contactFor(number, s, (if (kioskActive) s.kioskOut else null) ?: s.outLists) != null
             else -> true
         }
     }
@@ -135,6 +147,41 @@ object Calls {
                 Store.prefs().edit().putString("callQueue", q.toString()).apply()
             }
         }
+    }
+
+    /** Çocuğun rehberi panele (sadece değişince): "Rehberden seç" için */
+    fun reportContacts(ctx: Context) {
+        val c = Store.creds ?: return
+        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            runCatching { app.orbit.device.Policy.grantSelf(ctx, android.Manifest.permission.READ_CONTACTS) }
+            if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        }
+        val last = Store.prefs().getLong("contactsAt", 0L)
+        if (System.currentTimeMillis() - last < 30 * 60_000L) return
+        val rows = JSONArray()
+        val seen = HashSet<String>()
+        runCatching {
+            ctx.contentResolver.query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC",
+            )?.use { cur ->
+                while (cur.moveToNext() && rows.length() < 2000) {
+                    val name = cur.getString(0) ?: continue
+                    val num = cur.getString(1) ?: continue
+                    if (!seen.add(name + "|" + key(num))) continue
+                    rows.put(JSONObject().put("child_id", c.childId).put("name", name).put("number", num))
+                }
+            }
+        }.onFailure { Log.w(TAG, "rehber okunamadı", it); return }
+        val hash = rows.toString().hashCode().toString()
+        Store.prefs().edit().putLong("contactsAt", System.currentTimeMillis()).apply()
+        if (hash == Store.prefs().getString("contactsHash", null)) return
+        runCatching {
+            Api.delete("child_contacts?child_id=eq.${c.childId}")
+            if (rows.length() > 0) Api.post("child_contacts", rows)
+            Store.prefs().edit().putString("contactsHash", hash).apply()
+        }.onFailure { Log.w(TAG, "rehber gönderilemedi", it) }
     }
 
     /** Telefonun arama geçmişinden son aramalar (izin varsa): panelde geçmiş görünsün */

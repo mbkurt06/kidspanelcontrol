@@ -379,6 +379,7 @@ class OrbitService : Service() {
         var snap = engine.snapshot(now, usage)
         // Kilit ekranı (görevin Tam kilidi dahil) açıksa kilitliyken verilen süreler kullanılır, genel süre değil
         engine.kioskActive = !snap.parentMode && runCatching { app.orbit.engine.Extras.kiosk(rules, engine, now) }.getOrNull() != null
+        app.orbit.data.Calls.kioskActive = engine.kioskActive
         // Orbit içindeki web sayfası / video listesi açıksa ön plandaki "uygulama" odur (web:<id>)
         val fg = foreground?.let { if (it == packageName) app.orbit.data.WebApps.current ?: it else it }
         // Sayaç odak profili aramalara izin vermiyorsa telefon uygulaması da kapanır (acil arama hariç)
@@ -588,6 +589,7 @@ class OrbitService : Service() {
                     Sync.pushStatus(this@OrbitService, snap, usage, fg, reason, bat)
                     runCatching { app.orbit.data.Calls.flush() }
                     runCatching { app.orbit.data.Calls.reportHistory(this@OrbitService) }
+                    runCatching { app.orbit.data.Calls.reportContacts(this@OrbitService) }
                     runCatching { app.orbit.data.Locator.flush() }
                     Store.previousUsage()?.let { prev ->
                         runCatching { Sync.pushUsage(prev) }.onSuccess { Store.savePreviousUsage(null) }

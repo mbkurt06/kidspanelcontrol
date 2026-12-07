@@ -58,7 +58,9 @@ function describe(e: OrbitEvent, childName: string) {
       if (p.action === "forget") return `📶 ${childName} bir Wi-Fi ağını unuttu: ${p.ssid ?? ""}.`;
       return `📶 ${childName} yeni Wi-Fi ağı ekledi: ${p.ssid ?? ""}${p.how === "qr" ? " (QR ile)" : ""}.`;
     case "place_alert":
-      return `${p.icon ?? "📍"} ${childName} ${p.action === "arrive" ? `${p.place} konumuna vardı` : `${p.place} konumundan ayrıldı`}.`;
+      return `${p.icon ?? "📍"} ${p.message ?? `${childName} ${p.action === "leave" ? `${p.place} alanından ayrıldı` : `${p.place} alanına vardı`}`}${p.rule ? ` (kural: ${p.rule})` : ""}.`;
+    case "online_back":
+      return `📶 ${childName} telefonu yeniden çevrim içi (${p.offline_minutes ?? "?"} dk bağlantısızdı).`;
     case "call_blocked":
       return `📵 ${childName} ${p.direction === "out" ? "aramak istedi" : "aranmak istendi"}: ${p.name ?? p.number ?? "gizli numara"} (engellendi).`;
     case "pin_unlock":

@@ -17,6 +17,7 @@ export const PUSH_EVENT_TYPES: Array<[string, string]> = [
   ["wifi_alert", "Wi-Fi ağı"],
   ["place_alert", "Yer bildirimi (vardı / ayrıldı)"],
   ["call_blocked", "Engellenen arama"],
+  ["online_back", "Telefon çevrim içi"],
   ["push_test", "Deneme bildirimi"],
 ];
 

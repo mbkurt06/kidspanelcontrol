@@ -40,6 +40,7 @@ object Locator {
         val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 29) perms += Manifest.permission.ACCESS_BACKGROUND_LOCATION
         perms += Manifest.permission.READ_CALL_LOG
+        perms += Manifest.permission.READ_PHONE_STATE
         for (p in perms) if (ctx.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) runCatching { Policy.grantSelf(ctx, p) }
         if (Policy.isOwner(ctx)) runCatching { Policy.enableLocation(ctx) }
     }

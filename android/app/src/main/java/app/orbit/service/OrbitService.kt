@@ -507,7 +507,13 @@ class OrbitService : Service() {
             // Orbit'in açtığı galeri / dosya seçici: çocuk seçimini bitirene kadar kapatılmaz
             if (fg != null && app.orbit.ui.UiGuard.external(nowMs)) ok += fg
             if (captureOn) ok += listOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
-            if (rules.kiosk.calls == "all") runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { ok += it }
+            ok += "com.android.incallui"
+            // Arama sürerken (gelen / giden) arama ekranı önde kalabilir; telefon uygulaması sadece "Aramalar: hepsi" ise serbest
+            val inCall = runCatching { getSystemService(android.telecom.TelecomManager::class.java).isInCall }.getOrDefault(false)
+            if (rules.kiosk.calls == "all" || inCall) {
+                runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { ok += it }
+                ok += app.orbit.device.Policy.IN_CALL_PKGS
+            }
             if (fg != null && isVirtual(fg) && fg !in ok) app.orbit.data.WebApps.requestClose(fg, "Telefon kilitli")
             if (interactive && fg != null && fg !in ok && nowMs - lastKioskFront > 2_000) {
                 lastKioskFront = nowMs
@@ -517,7 +523,7 @@ class OrbitService : Service() {
                 }
             }
         } else if (session != null && interactive && fg != null && fg !in session.packages && fg != packageName && !app.orbit.ui.UiGuard.external(nowMs) &&
-            fg !in setOf("android", "com.android.systemui", "com.android.phone", "com.android.server.telecom", "com.android.permissioncontroller", "com.google.android.permissioncontroller") &&
+            fg !in setOf("android", "com.android.systemui", "com.android.phone", "com.android.server.telecom", "com.android.incallui", "com.android.permissioncontroller", "com.google.android.permissioncontroller") &&
             fg != runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()) {
             // Görev sürerken başka uygulamaya geçilemez: Orbit'e dön (orada duraklat / bitir).
             // Ekran kaydında reklam / mağaza gibi kısa geçişler için 45 sn tanınır; uzarsa kayıt duraklar.

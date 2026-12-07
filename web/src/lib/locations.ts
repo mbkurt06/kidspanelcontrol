@@ -2,7 +2,22 @@ import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 
 export type Loc = { id: number; child_id: string; at: string; lat: number; lng: number; accuracy: number | null; battery: number | null; source: string };
-export type Place = { id: string; family_id: string; name: string; icon: string | null; lat: number; lng: number; radius_m: number; notify_arrive: boolean; notify_leave: boolean };
+export type Place = { id: string; family_id: string; name: string; icon: string | null; lat: number; lng: number; radius_m: number; kind: "circle" | "polygon"; polygon: [number, number][] | null };
+/** Konum bildirim kuralı: çocuklar (null = hepsi), alanlar, varınca / ayrılınca / yaklaşınca, gün-saat */
+export type LocRule = {
+  id: string; family_id: string; name: string; enabled: boolean; child_ids: string[] | null; place_ids: string[];
+  trigger: "arrive" | "leave" | "near"; near_m: number; days: number[] | null; start_time: string | null; end_time: string | null; message: string | null;
+};
+
+export function inPoly(lat: number, lng: number, poly: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [yi, xi] = poly[i];
+    const [yj, xj] = poly[j];
+    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
 
 /** İki nokta arası metre */
 export function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -15,6 +30,10 @@ export function placeAt(l: Loc, places: Place[]): Place | null {
   let best: Place | null = null;
   let bd = Infinity;
   for (const p of places) {
+    if (p.kind === "polygon" && p.polygon && p.polygon.length > 2) {
+      if (inPoly(l.lat, l.lng, p.polygon) && bd > 0) { best = p; bd = 0; }
+      continue;
+    }
     const d = meters(l, p);
     if (d <= p.radius_m && d < bd) { best = p; bd = d; }
   }

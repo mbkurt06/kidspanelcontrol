@@ -79,15 +79,20 @@ object Policy {
      * Tam kilit (kiosk): Orbit ekrana kilitlenebilir; ana ekran tuşu ve yeniden başlatma sonrası da Orbit açılır.
      * Telefonun kendi kilit ekranı (PIN) ve güç menüsü çalışır; bildirim paneli ve diğer uygulamalar kapalı.
      */
+    /** Arama ekranını gösteren sistem paketleri (Xiaomi / Google / AOSP) */
+    val IN_CALL_PKGS = listOf("com.android.server.telecom", "com.android.phone", "com.android.incallui", "com.google.android.dialer", "com.android.dialer", "com.android.contacts")
+
     fun setKiosk(ctx: Context, on: Boolean, allowCalls: Boolean, extra: Collection<String> = emptyList()) {
         if (!isOwner(ctx)) return
         val d = dpm(ctx)
         val a = admin(ctx)
         val pkgs = mutableListOf(ctx.packageName)
         if (on) pkgs += extra
-        if (on && allowCalls) {
+        if (on) {
+            // Gelen arama ekranı (cevapla / reddet) tam kilitte de çalışsın: arama ekranı paketleri her zaman izinli.
+            // Telefon uygulamasının kendisi aranmadığı sürece Orbit tarafından önde tutulmaz (bkz. OrbitService).
             runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { pkgs += it }
-            pkgs += listOf("com.android.server.telecom", "com.android.phone")
+            pkgs += IN_CALL_PKGS
         }
         runCatching { d.setLockTaskPackages(a, pkgs.distinct().toTypedArray()) }.onFailure { Log.w(TAG, "kiosk paketleri", it) }
         runCatching {
@@ -164,7 +169,7 @@ object Policy {
             .map { it.activityInfo.packageName }
         val dialer = runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()
         return (homes + listOfNotNull(dialer) + listOf(
-            ctx.packageName, "android", "com.android.systemui", "com.android.phone", "com.android.server.telecom",
+            ctx.packageName, "android", "com.android.systemui", "com.android.phone", "com.android.server.telecom", "com.android.incallui",
             "com.miui.home", "com.android.emergency", "com.android.providers.downloads.ui",
             // Simgesi olmayan sistem ekranları: izin pencereleri, paket yükleyici, Xiaomi güvenlik/ayar ekranları.
             // Bunlar engellenirse Ayarlar'ın içindeki sayfalar ve izin soruları açılamaz.

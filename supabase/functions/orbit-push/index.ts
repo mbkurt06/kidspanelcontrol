@@ -63,9 +63,11 @@ function text(type: string, child: string, p: Record<string, unknown>): { title:
         : { title: `📶 ${child} yeni Wi-Fi ağı ekledi`, body: `${s("ssid")}${s("how") === "qr" ? " (QR ile)" : ""}`, url: "/#/events" };
     case "place_alert":
       return {
-        title: `${s("icon") || "📍"} ${child} ${s("action") === "arrive" ? `${s("place")} konumuna vardı` : `${s("place")} konumundan ayrıldı`}`,
-        body: "Haritada görmek için dokun", url: "/#/locations",
+        title: `${s("icon") || "📍"} ${s("message") || `${child} ${s("action") === "leave" ? `${s("place")} alanından ayrıldı` : `${s("place")} alanına vardı`}`}`,
+        body: s("rule") ? `Kural: ${s("rule")} · haritada görmek için dokun` : "Haritada görmek için dokun", url: `/#/locations?child=${s("_child")}`,
       };
+    case "online_back":
+      return { title: `📶 ${child} telefonu yeniden çevrim içi`, body: `${s("offline_minutes")} dk bağlantısızdı`, url: "/#/" };
     case "call_blocked":
       return {
         title: `📵 ${child}: arama engellendi`,

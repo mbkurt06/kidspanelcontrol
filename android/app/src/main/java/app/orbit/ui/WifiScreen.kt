@@ -111,6 +111,7 @@ fun WifiScreen() {
             else -> { Title("Wi-Fi'ye bağlı değil"); Muted(if (st.online) "Mobil veri kullanılıyor" else "İnternet yok") }
         }
     }
+    MobileDataCard()
     msg?.let { (t, ok) -> Text(t, color = if (ok) C.good else C.bad, fontSize = 14.sp) }
 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -338,4 +339,42 @@ fun WifiBanner(open: () -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.warn.copy(alpha = 0.18f))
             .clickable { if (st.connected && st.captive) Wifi.openPortal() else open() }.padding(12.dp),
     ) { Text(text, color = C.warn, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+/**
+ * Mobil veri: Android, uygulamaların mobil veriyi doğrudan açıp kapatmasına izin vermez.
+ * Bu yüzden sistemin "İnternet" penceresi açılır (Wi-Fi + mobil veri anahtarı); Orbit bu sırada pencereyi kapatmaz.
+ */
+@Composable
+private fun MobileDataCard() {
+    val ctx = LocalContext.current
+    val tm = remember { ctx.getSystemService(android.telephony.TelephonyManager::class.java) }
+    var on by remember { mutableStateOf<Boolean?>(null) }
+    var hasSim by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            hasSim = runCatching { tm.simState == android.telephony.TelephonyManager.SIM_STATE_READY }.getOrDefault(true)
+            on = runCatching { tm.isDataEnabled }.getOrNull()
+            kotlinx.coroutines.delay(2_000)
+        }
+    }
+    if (!hasSim) return
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Title("📶 Mobil veri")
+                Muted(when (on) { true -> "Açık"; false -> "Kapalı"; null -> "Durum okunamadı" })
+            }
+            Button(
+                onClick = {
+                    UiGuard.allowExternal(2 * 60_000L)
+                    val i = if (android.os.Build.VERSION.SDK_INT >= 29) android.content.Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                    else android.content.Intent(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
+                    runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = if (on == true) C.bad else C.accent),
+            ) { Text(if (on == true) "Kapat" else "Aç") }
+        }
+        Muted("Açılan pencerede “Mobil veri” anahtarına dokun.", 12)
+    }
 }

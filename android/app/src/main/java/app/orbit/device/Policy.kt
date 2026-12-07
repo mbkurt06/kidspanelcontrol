@@ -93,6 +93,8 @@ object Policy {
             // Telefon uygulamasının kendisi aranmadığı sürece Orbit tarafından önde tutulmaz (bkz. OrbitService).
             runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { pkgs += it }
             pkgs += IN_CALL_PKGS
+            // Wi-Fi ekranındaki "Mobil veri" düğmesi sistemin İnternet penceresini açar (Orbit sadece bu sırada izin verir)
+            pkgs += "com.android.settings"
         }
         runCatching { d.setLockTaskPackages(a, pkgs.distinct().toTypedArray()) }.onFailure { Log.w(TAG, "kiosk paketleri", it) }
         runCatching {

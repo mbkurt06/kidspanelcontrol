@@ -514,6 +514,9 @@ class OrbitService : Service() {
                 runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { ok += it }
                 ok += app.orbit.device.Policy.IN_CALL_PKGS
             }
+            // Telefon uygulaması açıksa (kilitliyken açık / aramalar açık / arama sürüyor) kişiler ve tuş takımı ekranları da açılabilsin
+            val dialer = runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()
+            if (dialer != null && dialer in ok) { ok += app.orbit.device.Policy.CONTACT_PKGS; ok += app.orbit.device.Policy.IN_CALL_PKGS }
             if (fg != null && isVirtual(fg) && fg !in ok) app.orbit.data.WebApps.requestClose(fg, "Telefon kilitli")
             if (interactive && fg != null && fg !in ok && nowMs - lastKioskFront > 2_000) {
                 lastKioskFront = nowMs

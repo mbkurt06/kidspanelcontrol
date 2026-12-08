@@ -81,6 +81,8 @@ object Policy {
      */
     /** Arama ekranını gösteren sistem paketleri (Xiaomi / Google / AOSP) */
     val IN_CALL_PKGS = listOf("com.android.server.telecom", "com.android.phone", "com.android.incallui", "com.google.android.dialer", "com.android.dialer", "com.android.contacts")
+    /** Telefon uygulamasının "Kişiler" / tuş takımı sekmeleri başka pakette açılabilir (Google Kişiler, Xiaomi Kişiler) */
+    val CONTACT_PKGS = listOf("com.google.android.contacts", "com.android.contacts", "com.miui.contacts", "com.samsung.android.contacts")
 
     fun setKiosk(ctx: Context, on: Boolean, allowCalls: Boolean, extra: Collection<String> = emptyList()) {
         if (!isOwner(ctx)) return
@@ -93,6 +95,7 @@ object Policy {
             // Telefon uygulamasının kendisi aranmadığı sürece Orbit tarafından önde tutulmaz (bkz. OrbitService).
             runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { pkgs += it }
             pkgs += IN_CALL_PKGS
+            pkgs += CONTACT_PKGS
             // Wi-Fi ekranındaki "Mobil veri" düğmesi sistemin İnternet penceresini açar (Orbit sadece bu sırada izin verir)
             pkgs += "com.android.settings"
         }

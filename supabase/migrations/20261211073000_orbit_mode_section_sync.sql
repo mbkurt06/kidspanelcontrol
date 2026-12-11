@@ -1,0 +1,3 @@
+-- (uygulandı) Kullanım profilinin türü değişince bölümlerin türü de değişir (orbit.mode_sync_sections);
+-- bölüm türü değişince sadece hazır profillere bağlı bölümlerin profili değişir (orbit.section_mode_sync düzeltmesi);
+-- Sabah Bölümü tekrar Sabah profiline bağlandı. Ayrıntı: uygulanan migration'lar orbit_mode_kind_sync_sections, orbit_section_mode_sync_fix.

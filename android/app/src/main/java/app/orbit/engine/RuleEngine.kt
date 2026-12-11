@@ -753,6 +753,8 @@ class RuleEngine(private val rules: Rules) {
                 if (!approved) return AppVerdict(false, "Ebeveyn onayı bekliyor")
                 if (group == Group.BLOCKED) return AppVerdict(false, "Bu uygulama kapalı")
                 val (key, r) = hit
+                // "Süresiz" uygulamalar genel kuraldan (grup / diğerleri) süreli olmaz; sadece kendine özel kural koyulursa
+                if (group == Group.UNLIMITED && key != pkg && r.rule == SecRule.TIMED) return AppVerdict(true)
                 when (r.rule) {
                     SecRule.BLOCKED -> return AppVerdict(false, "${mode.name}: bu uygulama şu an kapalı")
                     SecRule.OPEN -> return AppVerdict(true)

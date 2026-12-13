@@ -102,6 +102,20 @@ class ModeAppRulesTest {
     }
 
     @Test
+    fun parentGivenTimeRaisesProfileCap() {
+        // Diğer uygulamalar: süreli, en fazla 10 dk; ebeveyn 20 dk verdi → 30 dk'ya kadar
+        val m = Mode("m1", "Sabah", "#000", emptySet(), emptySet(), null, true, false, false, emptyList(), 50,
+            appRules = mapOf("*" to ModeAppRule(SecRule.TIMED, 10)))
+        val gift = app.orbit.engine.Grant("g1", 20, day, null, null, null, source = "manual")
+        val e = RuleEngine(rules(m).copy(grants = listOf(gift)))
+        var u = use(e, DayUsage(day), "com.yt", at(17), 25)
+        assertTrue(e.verdict("com.yt", e.snapshot(at(17, 25), u), u).allowed)
+        u = use(e, u, "com.yt", at(17, 25), 5)
+        assertFalse(e.verdict("com.yt", e.snapshot(at(17, 30), u), u).allowed)
+        assertEquals(0L, e.modeCapLeftSeconds(e.snapshot(at(17, 30), u), u))
+    }
+
+    @Test
     fun parsesOrbitProfilesAndPerChildChoices() {
         val b = JSONObject()
             .put("child_id", "c1")

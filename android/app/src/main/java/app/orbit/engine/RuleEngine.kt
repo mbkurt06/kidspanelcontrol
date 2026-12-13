@@ -732,6 +732,19 @@ class RuleEngine(private val rules: Rules) {
         return AppVerdict(false, "Odak: ${f.name} — bu uygulama şu an kapalı")
     }
 
+    /** Ebeveynin bugün elle verdiği süre (geçici açma hariç; şu an geçerli olanlar) */
+    fun parentGiftMinutes(s: Snapshot): Int = rules.grants.filter {
+        it.source == "manual" && !it.vault && it.minutes > 0 && it.note?.startsWith("Geçici açma") != true &&
+            (it.validOn == null || it.validOn == s.day) && (it.window == null || it.window.contains(s.now))
+    }.sumOf { it.minutes }
+
+    /** Profilde "Diğer uygulamalar: en fazla N dk" varsa kalan (verilen süre dahil); panelde halka bunu gösterir */
+    fun modeCapLeftSeconds(s: Snapshot, usage: DayUsage): Long? {
+        val m = s.activeMode ?: return null
+        val max = m.appRules["*"]?.takeIf { it.rule == SecRule.TIMED }?.max ?: return null
+        return ((max + parentGiftMinutes(s)) * 60L - bucket(usage, "mc:${m.id}:*")).coerceAtLeast(0)
+    }
+
     private fun baseVerdict(pkg: String, s: Snapshot, usage: DayUsage): AppVerdict {
         val app = rules.apps[pkg]
         val group = app?.group ?: Group.BLOCKED
@@ -760,7 +773,8 @@ class RuleEngine(private val rules: Rules) {
                     SecRule.OPEN -> return AppVerdict(true)
                     SecRule.TIMED -> {
                         val capB = "mc:${mode.id}:$key"
-                        if (r.max != null && bucket(usage, capB) >= r.max * 60L) return AppVerdict(false, "${mode.name}: bu uygulamanın süresi doldu")
+                        // "En fazla N dk": ebeveynin bugün verdiği süre bu sınırı da büyütür
+                        if (r.max != null && bucket(usage, capB) >= (r.max + parentGiftMinutes(s)) * 60L) return AppVerdict(false, "${mode.name}: bu uygulamanın süresi doldu")
                         val extra = if (r.max != null) listOf(capB) else emptyList()
                         customAppRule(app, pkg, s, usage)?.let { v -> return if (v.allowed) v.copy(buckets = v.buckets + extra) else v }
                         // Profilin kendi süresi (Var) önce düşer

@@ -18,6 +18,9 @@ import kotlinx.coroutines.launch
 
 /** Sunucu ile alışveriş: kuralları çek, durumu ve kullanımı gönder, komutları onayla. */
 object Sync {
+    /** Profildeki "en fazla N dk" sınırından kalan (verilen süre dahil); OrbitService her turda yazar */
+    @Volatile var modeCapLeft: Long? = null
+
     @Volatile private var planAt = 0L
     private const val TAG = "OrbitSync"
     private val extrasBusy = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -248,7 +251,7 @@ object Sync {
                 .put("day_left_minutes", ((s.dayLeftSeconds ?: s.remainingSeconds) / 60).toInt())
                 .put("current_mode_id", s.activeMode?.id ?: JSONObject.NULL)
                 // Kullanım profilinin kendi süresinden kalan (ör. Sabah 10 dk); yoksa boş
-                .put("mode_left_minutes", s.modeRemainingSeconds?.let { ((it + 59) / 60).toInt() } ?: JSONObject.NULL)
+                .put("mode_left_minutes", (modeCapLeft ?: s.modeRemainingSeconds)?.let { ((it + 59) / 60).toInt() } ?: JSONObject.NULL)
                 .put("current_mode_name", s.activeMode?.name ?: s.section?.section?.name ?: JSONObject.NULL)
                 .put("locked", s.locked).put("lock_reason", lockReason ?: JSONObject.NULL)
                 .put("foreground_package", foreground ?: JSONObject.NULL)

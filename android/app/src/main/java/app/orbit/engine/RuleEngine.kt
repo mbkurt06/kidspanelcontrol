@@ -882,7 +882,7 @@ class RuleEngine(private val rules: Rules) {
         }
         if (v.allowed && v.countsDaily && v.buckets.isNotEmpty()) {
             val m = u.buckets.toMutableMap()
-            for (k in v.buckets) m[k] = (m[k] ?: 0) + seconds
+            for (k in v.buckets) if (k !in raB) m[k] = (m[k] ?: 0) + seconds
             u = u.copy(buckets = m)
         }
         if (v.allowed && v.countsMode != null) {

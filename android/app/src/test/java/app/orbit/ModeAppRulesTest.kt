@@ -149,4 +149,30 @@ class ModeAppRulesTest {
         assertEquals("m-open", r2.sections.first { it.id == "s1" }.modeId)
         assertEquals(setOf("alarms", "timer"), r2.sections.first { it.id == "s1" }.orbitScreens)
     }
+
+    @Test
+    fun tempOpenAfterMorningDoesNotBecomeUnlimited() {
+        // Sabah (günlük süreden düşmez) bitti, Tam kilit sürüyor; ebeveyn 15 dk verip 21:00'e kadar kilidi açtı
+        val sabah = Mode("ms", "Sabah", "#000", emptySet(), emptySet(), 10, false, false, false, emptyList(), 50,
+            appRules = mapOf("*" to ModeAppRule(SecRule.TIMED, 10)))
+        val sureli = Mode("mt", "Süreli", "#000", emptySet(), emptySet(), null, true, false, false, emptyList(), 50)
+        val gift = app.orbit.engine.Grant("g1", 15, day, null, null, null, source = "manual")
+        val open = app.orbit.engine.Grant("g2", 811, day, null, null, "Geçici açma · Tam Kilitli",
+            window = app.orbit.engine.TimeWindow(t("07:29"), t("21:00")), source = "manual")
+        val r = rules(sabah).copy(
+            modes = mapOf(sabah.id to sabah, sureli.id to sureli),
+            sections = listOf(
+                Section("s1", "p1", "Sabah Bölümü", t("06:20"), t("07:10"), null, false, SecRule.TIMED, 0, modeId = "ms"),
+                Section("s2", "p1", "Tam Kilitli", t("07:10"), t("10:00"), 0, false, SecRule.BLOCKED, 1, kiosk = true),
+                Section("s3", "p1", "Açık saatler", t("10:00"), t("21:00"), 0, false, SecRule.TIMED, 2, modeId = "mt"),
+            ),
+            grants = listOf(gift, open),
+        )
+        val e = RuleEngine(r)
+        val s0 = e.snapshot(at(7, 30), DayUsage(day))
+        assertTrue("açma süresiz olmamalı: kalan=${s0.remainingSeconds} mod=${s0.activeMode?.id}", s0.remainingSeconds in 1..15 * 60L)
+        val u = use(e, DayUsage(day), "com.yt", at(7, 30), 15)
+        val s1 = e.snapshot(at(7, 45), u)
+        assertFalse("15 dk sonra kapanmalı: kalan=${s1.remainingSeconds}", e.verdict("com.yt", s1, u).allowed)
+    }
 }

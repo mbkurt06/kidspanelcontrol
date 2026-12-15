@@ -412,7 +412,9 @@ class RuleEngine(private val rules: Rules) {
         activeWindows(day, t).filter { isTempOpen(it) }.maxByOrNull { it.window!!.end }?.let { tw ->
             // Gece (gün bitişinden önce) açılırsa önceki günün açık bölümü: çocuk o günün hakkını kullanır
             val d0 = if (t.toSecondOfDay() < rules.dayEndMin * 60) day.minusDays(1) else day
-            val open = daySections(d0).filter { timedPossible(it) }
+            val open0 = daySections(d0).filter { timedPossible(it) }
+            // Günlük süreden düşmeyen (Sabah gibi) bölümler ödünç alınmaz: yoksa açma süresizce olur; çocuk günlük hakkını harcar
+            val open = open0.filter { sc -> sc.modeId == null || rules.modes[sc.modeId]?.countsTowardDaily != false }.ifEmpty { open0 }
             val sec = (if (d0 == day) open.lastOrNull { it.start <= t } else open.lastOrNull()) ?: open.firstOrNull()
             if (sec != null) return SectionNow(sec, d0, tw.window!!.end)
         }

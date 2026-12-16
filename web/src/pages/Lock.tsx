@@ -26,9 +26,11 @@ export function untilFrom(dur: string, until: string): string | null {
 }
 
 /** Kilitle (tam kilit) ya da Sınırla — elle, süreli. */
-export async function lockNow(childId: string, kind: "kiosk" | "limit", untilAt: string | null, message?: string | null) {
-  if (kind === "kiosk") await sendCommand(childId, "kiosk_start", { message: message || null }, untilAt);
-  else await sendCommand(childId, "lock", {}, untilAt);
+export async function lockNow(childId: string, kind: "kiosk" | "limit", untilAt: string | null, message?: string | null, untilOpen = false) {
+  // untilOpen: "Açık saatler başlayana kadar" — telefon bitişi güncel programdan alır
+  const extra = untilOpen ? { until_open: true } : {};
+  if (kind === "kiosk") await sendCommand(childId, "kiosk_start", { message: message || null, ...extra }, untilAt);
+  else await sendCommand(childId, "lock", extra, untilAt);
 }
 
 /** Elle ve programdaki kilidi kaldırır (Kilitle + Sınırla). */

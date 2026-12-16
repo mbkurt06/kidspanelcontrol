@@ -106,13 +106,32 @@ class RuleEngine(private val rules: Rules) {
     }
 
     /** Lock/unlock: en son verilen komut geçerlidir (süresi dolmadıysa). */
+    /** Bu andan sonra programda başlayan ilk açık (süreli / açık) bölümün başlangıcı (epoch ms) */
+    fun openStartAfter(fromMs: Long): Long? {
+        val from = java.time.Instant.ofEpochMilli(fromMs).atZone(zone)
+        for (i in 0..8) {
+            val d = from.toLocalDate().plusDays(i.toLong())
+            for (sec in daySections(d)) {
+                if (sec.kiosk || !(timedPossible(sec) || sec.defaultRule == SecRule.OPEN)) continue
+                val at = d.atTime(sec.start).atZone(zone).toInstant().toEpochMilli()
+                // Kilit verildiği an zaten süren bölüm sayılmaz; bir sonraki başlangıç
+                if (at > fromMs) return at
+            }
+        }
+        return null
+    }
+
+    /** Elle kilidin geçerli bitişi: "Açık saatler başlayana kadar" ise güncel programa göre */
+    fun lockEnd(c: Command): Long? = if (c.untilOpen) openStartAfter(c.createdAt) ?: c.untilAt else c.untilAt
+
     private fun lockState(nowMs: Long): Triple<Boolean, Boolean, Long?> {
         val last = rules.commands
             .filter { !it.cancelled && (it.type == CommandType.LOCK || it.type == CommandType.UNLOCK) }
             .maxByOrNull { it.createdAt } ?: return Triple(false, false, null)
-        val live = last.untilAt == null || last.untilAt > nowMs
+        val end = lockEnd(last)
+        val live = end == null || end > nowMs
         return when {
-            last.type == CommandType.LOCK && live -> Triple(true, false, last.untilAt)
+            last.type == CommandType.LOCK && live -> Triple(true, false, end)
             last.type == CommandType.UNLOCK && last.free && last.untilAt != null && live -> Triple(false, true, last.untilAt)
             else -> Triple(false, false, null)
         }

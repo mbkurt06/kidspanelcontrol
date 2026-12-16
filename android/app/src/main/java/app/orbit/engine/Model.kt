@@ -227,6 +227,8 @@ data class Command(
     val screens: Set<String>? = null,
     /** İleri tarihli kilit: bu andan (epoch ms) itibaren geçerli (ör. açık saati bugünlük kısaltma) */
     val fromAt: Long? = null,
+    /** "Açık saatler başlayana kadar": bitiş, programdaki bir sonraki açık bölümün başlangıcı (program değişirse ona uyar) */
+    val untilOpen: Boolean = false,
 )
 
 /** Sunucudan alınan kuralların tamamı (telefonda saklanır, internet yokken de kullanılır). */

@@ -242,7 +242,7 @@ function ChildCard({ child }: { child: Child }) {
   const [lockDateTime, setLockDateTime] = useState("08:00");
   const [lockRun, setLockRun] = useState("");
   const [openRuns, setOpenRuns] = useState<{ id: string; title: string; mandatory: boolean }[]>([]);
-  const [manualLock, setManualLock] = useCached<{ id: string; until: string | null; runs: string[]; from: string | null } | null>(`${child.id}:manualLock`, null);
+  const [manualLock, setManualLock] = useCached<{ id: string; until: string | null; runs: string[]; from: string | null; payload?: Record<string, unknown> | null } | null>(`${child.id}:manualLock`, null);
   const [lockUntil, setLockUntil] = useState("19:00");
   const [give, setGive] = useState(0);
   const [giveText, setGiveText] = useState<string | null>(null);
@@ -317,6 +317,18 @@ function ChildCard({ child }: { child: Child }) {
     const m = st0.find((v) => v > minute) ?? st0[0];
     return m == null ? null : hm(m);
   })();
+  /** Bu andan sonra programda başlayan ilk açık bölümün başlangıcı (ISO) */
+  function openStartAfter(fromIso: string): string | null {
+    const st0 = fam.sections.filter((x) => x.profile_id === sec?.profile_id && x.default_rule !== "blocked" && timedPossible(x, fam.sectionRules)).map((x) => mins(x.start_time)).sort((a, b) => a - b);
+    if (!st0.length) return null;
+    const f = new Date(fromIso);
+    const fDay = f.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+    const [fh, fm] = f.toLocaleTimeString("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hour12: false }).split(":").map(Number);
+    const fMin = (fh % 24) * 60 + fm;
+    const off = Math.round((Date.parse(`${fDay}T00:00:00Z`) - Date.parse(`${todayISO()}T00:00:00Z`)) / 86400000) * 1440;
+    const m = st0.find((v) => v > fMin);
+    return isoAtAbs(off + (m ?? st0[0] + 1440));
+  }
   const secNameAt = (startHm: string | null, closedKind: boolean) => {
     if (!startHm) return null;
     const x = fam.sections.find((y) => y.profile_id === sec?.profile_id && mins(y.start_time) === mins(startHm) && (closedKind ? (y.default_rule === "blocked" || !timedPossible(y, fam.sectionRules)) : timedPossible(y, fam.sectionRules)));
@@ -345,11 +357,14 @@ function ChildCard({ child }: { child: Child }) {
     supabase.from("commands").select("id, type, payload, until_at, created_at").eq("child_id", child.id).in("type", ["kiosk_start", "kiosk_end"]).is("cancelled_at", null)
       .order("created_at", { ascending: false }).limit(1)
       .then(({ data }) => {
-        const c = data?.[0] as { id: string; type: string; payload: { until_runs?: string[]; from_at?: string } | null; until_at: string | null } | undefined;
-        if (!c || c.type !== "kiosk_start" || (c.until_at && new Date(c.until_at).getTime() < Date.now())) setManualLock(null);
-        else setManualLock({ id: c.id, until: c.until_at, runs: c.payload?.until_runs ?? [], from: c.payload?.from_at ?? null });
+        const c = data?.[0] as { id: string; type: string; payload: { until_runs?: string[]; from_at?: string; until_open?: boolean } | null; until_at: string | null; created_at: string } | undefined;
+        // "Açık saatler başlayana kadar": bitiş güncel programdan (program değişince kilit de uyar)
+        const until = c?.payload?.until_open ? openStartAfter(c.created_at) ?? c.until_at : c?.until_at ?? null;
+        if (!c || c.type !== "kiosk_start" || (until && new Date(until).getTime() < Date.now())) setManualLock(null);
+        else setManualLock({ id: c.id, until, runs: c.payload?.until_runs ?? [], from: c.payload?.from_at ?? null, payload: c.payload });
       });
-  }, [child.id, st?.updated_at]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [child.id, st?.updated_at, fam.sections, sec?.profile_id]);
 
   async function run(key: string, fn: () => Promise<unknown>, ok: string | ((r: unknown) => string)) {
     setBusy(key);
@@ -441,7 +456,8 @@ function ChildCard({ child }: { child: Child }) {
     if (xMode === "lock" && manualLock) {
       run("lock", async () => {
         const iso = isoAtAbs(p.abs);
-        const { error } = await supabase.from("commands").update({ until_at: iso }).eq("id", manualLock.id);
+        // Elle verilen bitiş saati artık programa bağlı değil
+        const { error } = await supabase.from("commands").update({ until_at: iso, payload: { ...(manualLock.payload ?? {}), until_open: false } }).eq("id", manualLock.id);
         if (error) throw error;
         await sendCommand(child.id, "resync", {});
         setManualLock({ ...manualLock, until: iso });
@@ -548,10 +564,10 @@ function ChildCard({ child }: { child: Child }) {
     setLockOpen(false);
     if (lockKind === "kiosk") {
       setPending({ kind: "kiosk", at: Date.now() });
-      run("lock", async () => { await (plan.runs ? sendCommand(child.id, "kiosk_start", { message: kioskOf(child).message || null, until_runs: plan.runs }, until) : lockNow(child.id, "kiosk", until, kioskOf(child).message)); return giveAfter("🔒 Kilitlendi"); }, (r) => String(r));
+      run("lock", async () => { await (plan.runs ? sendCommand(child.id, "kiosk_start", { message: kioskOf(child).message || null, until_runs: plan.runs }, until) : lockNow(child.id, "kiosk", until, kioskOf(child).message, lockDur === "open")); return giveAfter("🔒 Kilitlendi"); }, (r) => String(r));
     } else if (lockKind === "limit") {
       setPending({ kind: "limit", at: Date.now() });
-      run("lock", async () => { await (plan.runs ? sendCommand(child.id, "lock", { until_runs: plan.runs }, until) : lockNow(child.id, "limit", until)); return giveAfter("Sınırlandı"); }, (r) => String(r));
+      run("lock", async () => { await (plan.runs ? sendCommand(child.id, "lock", { until_runs: plan.runs }, until) : lockNow(child.id, "limit", until, null, lockDur === "open")); return giveAfter("Sınırlandı"); }, (r) => String(r));
     }
     else run("lock", () => sendCommand(child.id, "start_mode", { mode_id: lockKind }, until), "Profil uygulanıyor");
   }

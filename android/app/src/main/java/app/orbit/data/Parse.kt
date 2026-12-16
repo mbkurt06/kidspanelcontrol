@@ -193,6 +193,7 @@ object Parse {
             p.str("message")?.takeIf { it.isNotBlank() },
             p.optJSONArray("screens")?.let { strings(it).toSet() },
             ts(p.str("from_at")),
+            p.optBoolean("until_open"),
         )
     }
 

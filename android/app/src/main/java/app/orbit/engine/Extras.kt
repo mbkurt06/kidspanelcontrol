@@ -47,8 +47,9 @@ object Extras {
         // Ebeveynin kilitten SONRA verdiği süre / "Geçici aç" o aralık boyunca elle kilidi kaldırır; aralık bitince kilit kaldığı yerden sürer
         val openedAfter = last?.type == CommandType.KIOSK_START &&
             engine.activeWindows(day, t).any { engine.isTempOpen(it) && it.createdAtMs > last.createdAt }
-        if (last?.type == CommandType.KIOSK_START && (last.untilAt == null || last.untilAt > nowMs) && (last.fromAt == null || nowMs >= last.fromAt) && !openedAfter) {
-            return KioskNow("manual", "Tam kilit", last.message ?: def.message, last.screens ?: def.screens, last.untilAt)
+        val lastEnd = last?.let { engine.lockEnd(it) }
+        if (last?.type == CommandType.KIOSK_START && (lastEnd == null || lastEnd > nowMs) && (last.fromAt == null || nowMs >= last.fromAt) && !openedAfter) {
+            return KioskNow("manual", "Tam kilit", last.message ?: def.message, last.screens ?: def.screens, lastEnd)
         }
         // Görevin Tam kilidi: görev ödülü / eski süreler kaldırmaz; sadece görevden sonra ebeveynin verdiği süre (taskRestrictionNow)
         engine.taskRestrictionNow(day, t)?.takeIf { it.phoneMode == "kiosk" || (it.phoneMode == "mode" && rules.modes[it.modeId]?.kioskEnabled == true) }?.let { task ->

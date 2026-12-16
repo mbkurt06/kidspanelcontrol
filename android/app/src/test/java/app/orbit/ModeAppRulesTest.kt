@@ -175,4 +175,17 @@ class ModeAppRulesTest {
         val s1 = e.snapshot(at(7, 45), u)
         assertFalse("15 dk sonra kapanmalı: kalan=${s1.remainingSeconds}", e.verdict("com.yt", s1, u).allowed)
     }
+
+    @Test
+    fun lockUntilOpenFollowsSchedule() {
+        // "Açık saatler başlayana kadar" kilidi 12:00'de verildi; o anki bitiş 17:00 kaydedildi ama program 16:00'da açılıyor
+        val e = RuleEngine(rules(mode()))
+        val c = app.orbit.engine.Command("c1", app.orbit.engine.CommandType.KIOSK_START, at(12).toInstant().toEpochMilli(),
+            at(17).toInstant().toEpochMilli(), null, null, false, false, untilOpen = true)
+        assertEquals(at(16).toInstant().toEpochMilli(), e.lockEnd(c))
+        // Elle verilen saat (until_open yok) olduğu gibi kalır
+        assertEquals(at(17).toInstant().toEpochMilli(), e.lockEnd(c.copy(untilOpen = false)))
+        // Açık bölüm sürerken verilen kilit bir sonraki günün açılışına kadar sürer
+        assertEquals(at(16).plusDays(1).toInstant().toEpochMilli(), e.lockEnd(c.copy(createdAt = at(17).toInstant().toEpochMilli())))
+    }
 }

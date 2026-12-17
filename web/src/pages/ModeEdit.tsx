@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
 import { TimeField } from "../components/DateTime";
 
-type AppOpt = { package: string; label: string };
+type AppOpt = { package: string; label: string; system?: boolean };
 
 const COLORS = ["#7C5CFF", "#3FA7D6", "#59C3A5", "#6B5CE7", "#FF7A59", "#F2B134", "#E0607E", "#2BB673"];
 
@@ -36,7 +36,8 @@ export default function ModeEdit() {
         supabase.from("child_apps").select("package, label, is_system").eq("installed", true),
       ]);
       const seen = new Map<string, AppOpt>();
-      for (const r of (a.data ?? []) as (AppOpt & { is_system: boolean })[]) if (!r.is_system && !seen.has(r.package)) seen.set(r.package, { package: r.package, label: r.label });
+      // Sistem uygulamaları da listelenir (YouTube, Chrome gibi hazır gelenler); gruba konmamış olanlar kartta süzülür
+      for (const r of (a.data ?? []) as (AppOpt & { is_system: boolean })[]) if (!seen.has(r.package)) seen.set(r.package, { package: r.package, label: r.label, system: r.is_system });
       setApps([...seen.values()].sort((x, y) => x.label.localeCompare(y.label, "tr")));
     })();
   }, []);
@@ -302,7 +303,7 @@ function rulesOf(m: Mode): Record<string, ModeAppRule> {
 }
 
 function AppRulesCard({ m, rules, apps, q, setQ, onChange }: {
-  m: Mode; rules: Record<string, ModeAppRule>; apps: { package: string; label: string }[]; q: string; setQ: (v: string) => void;
+  m: Mode; rules: Record<string, ModeAppRule>; apps: AppOpt[]; q: string; setQ: (v: string) => void;
   onChange: (r: Record<string, ModeAppRule>) => void;
 }) {
   const fam = useFamily();
@@ -311,7 +312,10 @@ function AppRulesCard({ m, rules, apps, q, setQ, onChange }: {
   const groupOf = (pkg: string) => fam.members[pkg];
   const name = (k: string) => k === "*" ? "Diğer uygulamalar" : k.startsWith("grp:") ? fam.groups.find((g) => `grp:${g.id}` === k)?.name ?? "Grup" : apps.find((a) => a.package === k)?.label ?? k;
   const set = (k: string, v: ModeAppRule | null) => { const n = { ...rules }; if (v) n[k] = v; else delete n[k]; onChange(n); };
-  const shown = useMemo(() => apps.filter((a) => !rules[a.package] && (!q || a.label.toLowerCase().includes(q.toLowerCase()))).slice(0, 40), [apps, q, rules]);
+  const shown = useMemo(() => apps.filter((a) => !rules[a.package] && (!a.system || !!groupOf(a.package)) && (!q || a.label.toLowerCase().includes(q.toLowerCase()))).slice(0, 40),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [apps, q, rules, fam.members]);
+  const grpName = (pkg: string) => fam.groups.find((g) => g.id === groupOf(pkg))?.name;
   const row = (k: string, indent = false) => {
     const r = rules[k];
     return (
@@ -356,7 +360,7 @@ function AppRulesCard({ m, rules, apps, q, setQ, onChange }: {
           <input className="search" placeholder="Uygulama ara" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           <div className="app-pick">
             {shown.map((a) => (
-              <button key={a.package} className="chip small" onClick={() => { set(a.package, { rule: "timed", max: null }); setQ(""); setAdding(false); }}>+ {a.label}</button>
+              <button key={a.package} className="chip small" onClick={() => { set(a.package, { rule: "timed", max: null }); setQ(""); setAdding(false); }}>+ {a.label}{grpName(a.package) ? <span className="muted"> · {grpName(a.package)}</span> : null}</button>
             ))}
             {!apps.length && <p className="muted small">Telefon eşleşince uygulamalar burada görünür.</p>}
           </div>

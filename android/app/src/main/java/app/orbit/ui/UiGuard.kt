@@ -25,7 +25,9 @@ object UiGuard {
     fun busy(now: Long = System.currentTimeMillis()): Boolean = holding() || now - lastTouch < 15_000
     fun allowExternal(ms: Long = 5 * 60_000L) { externalUntil = System.currentTimeMillis() + ms }
     fun external(now: Long = System.currentTimeMillis()): Boolean = now < externalUntil
-    fun endExternal() { externalUntil = 0L; dataPanelUntil = 0L }
+    // Mobil veri penceresi Orbit'in üstünde açılıp kapanır; Orbit'e dönünce bitmez, 2 dk sürer
+    fun endExternal() { externalUntil = 0L }
+    fun dataPanel(now: Long = System.currentTimeMillis()): Boolean = now < dataPanelUntil
     /** Mobil veri penceresi açıkken Ayarlar (pencereyi o açar) askıdan çıkarılır */
     @Volatile var dataPanelUntil = 0L
 }

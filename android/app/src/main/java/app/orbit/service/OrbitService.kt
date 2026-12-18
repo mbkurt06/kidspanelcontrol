@@ -508,6 +508,8 @@ class OrbitService : Service() {
             ok += kioskPkgs
             // Orbit'in açtığı galeri / dosya seçici: çocuk seçimini bitirene kadar kapatılmaz
             if (fg != null && app.orbit.ui.UiGuard.external(nowMs)) ok += fg
+            // Mobil veri penceresi (Ayarlar) tam kilitte de açılabilir
+            if (app.orbit.ui.UiGuard.dataPanel(nowMs)) ok += "com.android.settings"
             if (captureOn) ok += listOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
             ok += "com.android.incallui"
             // Arama sürerken (gelen / giden) arama ekranı önde kalabilir; telefon uygulaması sadece "Aramalar: hepsi" ise serbest
@@ -527,7 +529,7 @@ class OrbitService : Service() {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 }
             }
-        } else if (session != null && interactive && fg != null && fg !in session.packages && fg != packageName && !app.orbit.ui.UiGuard.external(nowMs) &&
+        } else if (session != null && interactive && fg != null && fg !in session.packages && fg != packageName && !app.orbit.ui.UiGuard.external(nowMs) && !(fg == "com.android.settings" && app.orbit.ui.UiGuard.dataPanel(nowMs)) &&
             fg !in setOf("android", "com.android.systemui", "com.android.phone", "com.android.server.telecom", "com.android.incallui", "com.android.permissioncontroller", "com.google.android.permissioncontroller") &&
             fg != runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()) {
             // Görev sürerken başka uygulamaya geçilemez: Orbit'e dön (orada duraklat / bitir).
@@ -558,7 +560,7 @@ class OrbitService : Service() {
             }
         } else if (interactive && fg != null && fg !in exempt) {
             val v = verdicts[fg] ?: engine.verdict(fg, snap, usage)
-            if (!v.allowed && !app.orbit.ui.UiGuard.external(nowMs)) {
+            if (!v.allowed && !app.orbit.ui.UiGuard.external(nowMs) && !(fg == "com.android.settings" && app.orbit.ui.UiGuard.dataPanel(nowMs))) {
                 lockReason = v.reason ?: lockReason
                 if (isVirtual(fg)) app.orbit.data.WebApps.requestClose(fg, v.reason ?: "")
                 showLock(v.reason ?: "Bu uygulama şu an kapalı", fg, nowMs)

@@ -111,7 +111,6 @@ fun WifiScreen() {
             else -> { Title("Wi-Fi'ye bağlı değil"); Muted(if (st.online) "Mobil veri kullanılıyor" else "İnternet yok") }
         }
     }
-    MobileDataCard()
     msg?.let { (t, ok) -> Text(t, color = if (ok) C.good else C.bad, fontSize = 14.sp) }
 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -346,7 +345,7 @@ fun WifiBanner(open: () -> Unit) {
  * Bu yüzden sistemin "İnternet" penceresi açılır (Wi-Fi + mobil veri anahtarı); Orbit bu sırada pencereyi kapatmaz.
  */
 @Composable
-private fun MobileDataCard() {
+fun MobileDataButton() {
     val ctx = LocalContext.current
     val tm = remember { ctx.getSystemService(android.telephony.TelephonyManager::class.java) }
     var on by remember { mutableStateOf<Boolean?>(null) }
@@ -359,25 +358,21 @@ private fun MobileDataCard() {
         }
     }
     if (!hasSim) return
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Title("📶 Mobil veri")
-                Muted(when (on) { true -> "Açık"; false -> "Kapalı"; null -> "Durum okunamadı" })
-            }
-            Button(
-                onClick = {
-                    UiGuard.allowExternal(2 * 60_000L)
-                    // Pencereyi Ayarlar uygulaması açar; Ayarlar kapalı (askıda) olduğunda hiçbir şey açılmıyordu
-                    UiGuard.dataPanelUntil = System.currentTimeMillis() + 2 * 60_000L
-                    app.orbit.device.Policy.setSuspended(ctx, listOf("com.android.settings"), false)
-                    val i = if (android.os.Build.VERSION.SDK_INT >= 29) android.content.Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
-                    else android.content.Intent(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
-                    runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = if (on == true) C.bad else C.accent),
-            ) { Text(if (on == true) "Kapat" else "Aç") }
-        }
-        Muted("Açılan pencerede “Mobil veri” anahtarına dokun.", 12)
+    OutlinedButton(
+        onClick = {
+            UiGuard.allowExternal(2 * 60_000L)
+            // Pencereyi Ayarlar uygulaması açar: 2 dk askıdan çıkar (tam kilit / süre bitti olsa da)
+            UiGuard.dataPanelUntil = System.currentTimeMillis() + 2 * 60_000L
+            app.orbit.device.Policy.setSuspended(ctx, listOf("com.android.settings"), false)
+            val i = if (android.os.Build.VERSION.SDK_INT >= 29) android.content.Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+            else android.content.Intent(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
+            runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            "📶 Mobil veri: " + when (on) { true -> "Açık"; false -> "Kapalı"; null -> "?" } + " · ${if (on == true) "kapat" else "aç"}",
+            color = if (on == true) C.good else C.text, fontSize = 15.sp,
+        )
     }
 }

@@ -290,6 +290,8 @@ private fun TodayScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val live by Live.state.collectAsState()
     val s = live.snapshot
+    // Mobil veri: tek dokunuşla sistemin internet penceresi (her durumda)
+    MobileDataButton()
     ContactsCard()
 
     if (!Policy.hasUsageAccess(ctx)) {

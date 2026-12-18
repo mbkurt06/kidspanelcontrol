@@ -58,6 +58,7 @@ fun KioskToday(k: KioskNow, open: (Screen) -> Unit) {
         )
         Text("🔒 ${if (k.source == "manual") "Kilitli" else k.name}", color = C.accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         k.message?.let { Text(it, color = C.text, fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp)) }
+        androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 12.dp)) { MobileDataButton() }
         Muted(
             k.untilMs?.let { "Bitiş: " + Instant.ofEpochMilli(it).atZone(ZoneId.of(Store.rules().timezone)).toLocalTime().toString().take(5) }
                 ?: "Ebeveynin kaldırana kadar",

@@ -482,6 +482,7 @@ class OrbitService : Service() {
             verdicts[pkg] = v
             if (v.allowed) allowed += pkg to a.label
         }
+        if (System.currentTimeMillis() < app.orbit.ui.UiGuard.dataPanelUntil) suspend -= "com.android.settings"
         Policy.syncSuspended(this, suspend, full = firstRun, all = launchables.map { it.pkg })
         // Ana ekran haber akışı (Google vb.): kapalıyken gizle, açıkken göster — normal uygulama kuralıyla
         val parentHidden = app.orbit.device.PhoneSettings.hiddenSet()

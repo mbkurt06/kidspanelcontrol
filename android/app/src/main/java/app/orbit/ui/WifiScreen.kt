@@ -368,6 +368,9 @@ private fun MobileDataCard() {
             Button(
                 onClick = {
                     UiGuard.allowExternal(2 * 60_000L)
+                    // Pencereyi Ayarlar uygulaması açar; Ayarlar kapalı (askıda) olduğunda hiçbir şey açılmıyordu
+                    UiGuard.dataPanelUntil = System.currentTimeMillis() + 2 * 60_000L
+                    app.orbit.device.Policy.setSuspended(ctx, listOf("com.android.settings"), false)
                     val i = if (android.os.Build.VERSION.SDK_INT >= 29) android.content.Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
                     else android.content.Intent(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
                     runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }

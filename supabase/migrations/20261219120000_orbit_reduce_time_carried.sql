@@ -1,0 +1,1 @@
+-- parent_reduce_time: dünden aktarılan (kaynağı kapanmış) süre de geri alınabilir; uygulandı (MCP)

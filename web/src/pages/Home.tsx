@@ -783,6 +783,8 @@ function ChildCard({ child }: { child: Child }) {
   const [kioskList, setKioskList] = useState(false);
   const kioskOn = !!st && (isLocked || finished) && kioskItems.length > 0;
   const kioskMin = kioskItems.reduce((a, x) => a + (x.min ?? 0), 0);
+  // Halka: tam kilit ile "süre bitti" ayrı yazılır (ikisinde de kilitte açık uygulamalar kullanılabilir)
+  const ringWhy = kiosk ? "kiosk" : closed ? "kapalı saat" : limited ? "sınırlı" : "süre bitti";
   // Sol halka: gün bitişine kadar kalan hak (telefon kilitliyken de bildirir; eski sürümde kalan süre)
   const hak = Math.max(0, (st?.day_left_minutes ?? st?.remaining_minutes ?? 0) + (st && (st.day_left_minutes ?? st.remaining_minutes) < 1440 ? pend.give : 0));
   const hakUnl = hak >= 1440;
@@ -888,8 +890,8 @@ function ChildCard({ child }: { child: Child }) {
           })() : kioskOn ? (
             <Ring value={1} max={1} color="#ff9f43" size={80}>
               {kioskMin
-                ? <span className="ring-state"><b>{minutesText(kioskMin)}</b><small>kiosk</small></span>
-                : <span className="ring-state" style={{ color: "#ff9f43" }}><Icon name="lock" size={18} /><small>kiosk</small></span>}
+                ? <span className="ring-state"><b>{minutesText(kioskMin)}</b><small>{ringWhy}</small></span>
+                : <span className="ring-state" style={{ color: "#ff9f43" }}><Icon name="lock" size={18} /><small>{ringWhy}</small></span>}
             </Ring>
           ) : (
           <Ring value={hakUnl ? 1 : hakTotal} max={hakUnl ? 1 : Math.max(st?.allowance_minutes ?? 0, hakTotal + (st?.used_minutes ?? 0), 1)} color={!hakUnl && hakTotal <= 10 ? "var(--warn)" : child.color} size={80}>

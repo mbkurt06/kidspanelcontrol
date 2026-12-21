@@ -526,7 +526,12 @@ class OrbitService : Service() {
             val dialer = runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()
             if (dialer != null && dialer in ok) { ok += app.orbit.device.Policy.CONTACT_PKGS; ok += app.orbit.device.Policy.IN_CALL_PKGS }
             if (fg != null && isVirtual(fg) && fg !in ok) app.orbit.data.WebApps.requestClose(fg, "Telefon kilitli")
-            if (interactive && fg != null && fg !in ok && nowMs - lastKioskFront > 2_000) {
+            // Ön plan bilinmiyorsa (uygulama uzun süredir açık, kullanım kaydı yok) ve sistem kilidi devrede değilse de Orbit öne alınır:
+            // yoksa kilitten önce açılmış oyun kilit gelse de oynanmaya devam ediyordu
+            val lockTaskOff = fg == null && !captureOn && !inCall && !app.orbit.ui.UiGuard.external(nowMs) && !app.orbit.ui.UiGuard.dataPanel(nowMs) &&
+                runCatching { getSystemService(android.app.ActivityManager::class.java).lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE }.getOrDefault(false)
+            if (interactive && ((fg != null && fg !in ok) || lockTaskOff) && nowMs - lastKioskFront > 2_000) {
+                if (lockTaskOff) app.orbit.data.Diag.block("?", "kiosk: ön plan bilinmiyor, Orbit öne alındı")
                 lastKioskFront = nowMs
                 runCatching {
                     startActivity(Intent(this, MainActivity::class.java)

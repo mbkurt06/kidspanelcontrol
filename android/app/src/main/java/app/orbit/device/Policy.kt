@@ -98,6 +98,8 @@ object Policy {
             pkgs += CONTACT_PKGS
             // Wi-Fi ekranındaki "Mobil veri" düğmesi sistemin İnternet penceresini açar (Orbit sadece bu sırada izin verir)
             pkgs += "com.android.settings"
+            // Klavye ayarları (dil değiştirme) tam kilitte de açılabilsin
+            pkgs += imePackages(ctx)
         }
         runCatching { d.setLockTaskPackages(a, pkgs.distinct().toTypedArray()) }.onFailure { Log.w(TAG, "kiosk paketleri", it) }
         runCatching {
@@ -168,12 +170,17 @@ object Policy {
     }
 
     /** Hiçbir zaman askıya alınmayacak paketler: Orbit, ana ekran, sistem arayüzü, telefon. */
+    /** Etkin klavyeler (Gboard vb.): klavye ayarları (dil ekleme / değiştirme) her zaman açılabilir */
+    fun imePackages(ctx: Context): List<String> = runCatching {
+        ctx.getSystemService(android.view.inputmethod.InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }
+    }.getOrDefault(emptyList())
+
     fun exempt(ctx: Context): Set<String> {
         val pm = ctx.packageManager
         val homes = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
             .map { it.activityInfo.packageName }
         val dialer = runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()
-        return (homes + listOfNotNull(dialer) + listOf(
+        return (homes + listOfNotNull(dialer) + imePackages(ctx) + listOf(
             ctx.packageName, "android", "com.android.systemui", "com.android.phone", "com.android.server.telecom", "com.android.incallui",
             "com.miui.home", "com.android.emergency", "com.android.providers.downloads.ui",
             // Simgesi olmayan sistem ekranları: izin pencereleri, paket yükleyici, Xiaomi güvenlik/ayar ekranları.

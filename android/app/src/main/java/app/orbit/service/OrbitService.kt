@@ -516,6 +516,8 @@ class OrbitService : Service() {
             if (app.orbit.ui.UiGuard.dataPanel(nowMs)) ok += "com.android.settings"
             if (captureOn) ok += listOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
             ok += "com.android.incallui"
+            // Klavye ayarları (dil ekleme / değiştirme)
+            ok += Policy.imePackages(this)
             // Arama sürerken (gelen / giden) arama ekranı önde kalabilir; telefon uygulaması sadece "Aramalar: hepsi" ise serbest
             val inCall = runCatching { getSystemService(android.telecom.TelecomManager::class.java).isInCall }.getOrDefault(false)
             if (rules.kiosk.calls == "all" || inCall) {

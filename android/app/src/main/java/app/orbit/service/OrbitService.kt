@@ -193,6 +193,7 @@ class OrbitService : Service() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        app.orbit.data.Diag.log("service_start", org.json.JSONObject().put("owner", runCatching { Policy.isOwner(this) }.getOrNull()))
         // Önceki çökme özeti: panele olay olarak gönder
         getSharedPreferences("orbit_crash", MODE_PRIVATE).getString("last", null)?.let { crash ->
             getSharedPreferences("orbit_crash", MODE_PRIVATE).edit().remove("last").apply()
@@ -273,6 +274,7 @@ class OrbitService : Service() {
                 tick()
             } catch (e: Exception) {
                 Log.e(TAG, "tick hatası", e)
+                app.orbit.data.Diag.error("tick", e)
             }
             delay(TICK_MS)
         }
@@ -446,7 +448,9 @@ class OrbitService : Service() {
         val kioskKey = if (kiosk != null) "on:$captureOn:${rules.kiosk.calls}:${(rules.taskAllowedPackages + kioskPkgs).sorted().joinToString(",")}" else "off"
         if (kioskKey != lastKioskKey) {
             lastKioskKey = kioskKey
-            Policy.setKiosk(this, kiosk != null, rules.kiosk.calls == "all", rules.taskAllowedPackages + kioskPkgs)
+            runCatching { Policy.setKiosk(this, kiosk != null, rules.kiosk.calls == "all", rules.taskAllowedPackages + kioskPkgs) }
+                .onSuccess { app.orbit.data.Diag.log("kiosk_set", org.json.JSONObject().put("on", kiosk != null).put("source", kiosk?.source).put("name", kiosk?.name).put("extra", kioskPkgs.size)) }
+                .onFailure { app.orbit.data.Diag.error("setKiosk", it) }
         }
         // Müzik: kurallar kapattıysa durdur
         // Orbit menüsünden "Müzik" kaldırıldıysa (tam kilit / kullanım profili / görev / odak ekranları) müzik de durur:
@@ -593,6 +597,9 @@ class OrbitService : Service() {
                 p to (if (left < UNLIMITED_SECONDS) "$label · ${left / 60} dk" else label)
             }))
         updateNotification(snap)
+        // Tanı: durum değişince / 15 dk'da bir özet; kurallar değişince elindeki komut ve süre listesi
+        app.orbit.data.Diag.state(this, snap, usage, kiosk, lockReason, fg, interactive, online, if (nowMs - lastDiagBat > 600_000) battery().also { lastDiagBat = nowMs } else null)
+        app.orbit.data.Diag.rules(rules)
         // Konum: 5 dk'da bir (canlı izlemede 10 sn'de bir)
         runCatching { app.orbit.data.Locator.tick(this, battery()) }
 
@@ -608,6 +615,7 @@ class OrbitService : Service() {
                     runCatching { app.orbit.data.Calls.reportHistory(this@OrbitService) }
                     runCatching { app.orbit.data.Calls.reportContacts(this@OrbitService) }
                     runCatching { app.orbit.data.Locator.flush() }
+                    runCatching { app.orbit.data.Diag.flush() }
                     Store.previousUsage()?.let { prev ->
                         runCatching { Sync.pushUsage(prev) }.onSuccess { Store.savePreviousUsage(null) }
                     }
@@ -790,9 +798,11 @@ class OrbitService : Service() {
     /** Orbit içindeki sanal uygulamalar: web sayfası ve video listesi */
     private fun isVirtual(pkg: String) = pkg.startsWith(app.orbit.data.WebApps.PREFIX) || pkg.startsWith(app.orbit.data.Videos.PREFIX)
 
+    private var lastDiagBat = 0L
     private fun showLock(reason: String, pkg: String, nowMs: Long) {
         // Aynı uygulama için en fazla 1,5 sn'de bir aç
         if (pkg == lastLockPkg && nowMs - lastLockLaunch < 1500) return
+        app.orbit.data.Diag.block(pkg, reason)
         lastLockPkg = pkg
         lastLockLaunch = nowMs
         val i = Intent(this, LockActivity::class.java)

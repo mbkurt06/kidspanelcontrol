@@ -1,0 +1,1 @@
+-- orbit.device_diag: telefonun tanı kayıtları (durum değişimi, 15 dk özet, engellenen uygulama, komut/süre listesi, hatalar); 14 gün tutulur. Uygulandı (MCP).

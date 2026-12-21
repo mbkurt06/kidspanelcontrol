@@ -181,6 +181,7 @@ object Sync {
             true
         } catch (e: Throwable) {
             Log.w(TAG, "kurallar alınamadı", e)
+            Diag.error("sync", e)
             false
         }
     }

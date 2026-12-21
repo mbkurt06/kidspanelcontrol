@@ -1,0 +1,1 @@
+-- vocab_sessions: method (flip|write|quiz), direction, wrong_cards; device_vocab_session p_method/p_direction. Uygulandı (MCP).

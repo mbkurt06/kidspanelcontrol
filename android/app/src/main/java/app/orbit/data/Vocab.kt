@@ -111,11 +111,12 @@ object Vocab {
     }.isSuccess.also { if (it) load() }
 
     /** Çalışma bitti: sunucuya gönder; internet yoksa sakla, sonra gönderilir */
-    fun finishSession(startedAt: Long, seconds: Int, results: List<VResult>): JSONObject? {
+    fun finishSession(startedAt: Long, seconds: Int, results: List<VResult>, method: String = "flip", direction: String? = null): JSONObject? {
         if (results.isEmpty()) return null
         val body = JSONObject()
             .put("p_started", java.time.Instant.ofEpochMilli(startedAt).toString())
             .put("p_seconds", seconds)
+            .put("p_method", method).put("p_direction", direction ?: JSONObject.NULL)
             .put("p_results", JSONArray().apply { results.forEach { put(JSONObject().put("card", it.cardId).put("known", it.known).put("n", it.asked)) } })
         val r = runCatching { JSONObject(Api.rpc("device_vocab_session", body)) }.getOrNull()
         if (r == null) {
@@ -145,6 +146,57 @@ object Vocab {
      * Bugünkü çalışma: çalışma alanındaki destelerden zamanı gelen tekrarlar önce, sonra yeni kartlar; toplam günlük hedef kadar.
      * deckId verilirse sadece o deste (hepsi, sırası karışık).
      */
+    /** Son seçilen çalışma şekli / yön / kart sayısı (bir sonraki açılışta aynısı seçili gelir) */
+    fun lastPick(): Triple<String, String, Int> {
+        val p = Store.prefs()
+        return Triple(p.getString("vocabMethod", "flip") ?: "flip", p.getString("vocabDir", null) ?: (state.value?.settings?.direction ?: "fr_de"), p.getInt("vocabCount", 20))
+    }
+    fun savePick(method: String, dir: String, count: Int) {
+        Store.prefs().edit().putString("vocabMethod", method).putString("vocabDir", dir).putInt("vocabCount", count).apply()
+    }
+
+    /** Otomatik test: önce zor bilinenler ve yeniler (kutu küçük, yanlış çok), sonra diğerleri */
+    fun quizPick(cards: List<VCard>, n: Int): List<VCard> =
+        cards.distinctBy { it.id }.sortedWith(compareBy<VCard>({ it.box }, { -it.wrong }).thenBy { Math.random() }).take(n).shuffled()
+
+    /** 4 seçenek: doğru cevap + aynı desteden (yetmezse diğer destelerden) 3 farklı yanlış */
+    fun options(s: VState, c: VCard, answerFr: Boolean): List<String> {
+        val right = if (answerFr) c.fr else c.de
+        val deck = s.decks.firstOrNull { d -> d.cards.any { it.id == c.id } }
+        val pool = (deck?.cards.orEmpty().shuffled() + s.decks.flatMap { it.cards }.shuffled())
+            .map { if (answerFr) it.fr else it.de }
+            .filter { norm(it) != norm(right) }
+            .distinctBy { norm(it) }
+        return (pool.take(3) + right).shuffled()
+    }
+
+    enum class Grade { OK, NEAR, CLOSE, WRONG }
+    data class Check(val grade: Grade, val note: String?)
+
+    private val ARTICLES = listOf("l'", "l’", "le ", "la ", "les ", "un ", "une ", "des ", "der ", "die ", "das ", "ein ", "eine ", "den ", "dem ")
+    fun norm(x: String) = x.trim().lowercase().replace(Regex("\\s+"), " ").trimEnd('.', '!', '?', ',', ';')
+    private fun noAccent(x: String) = java.text.Normalizer.normalize(x.replace("œ", "oe").replace("æ", "ae").replace("ß", "ss"), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "").replace("’", "'")
+    private fun noArticle(x: String): String { val l = x.replace("’", "'"); for (a in ARTICLES) if (l.startsWith(a.replace("’", "'"))) return l.removePrefix(a.replace("’", "'")).trim(); return l }
+    private fun lev(a: String, b: String): Int {
+        val d = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) { var prev = d[0]; d[0] = i
+            for (j in 1..b.length) { val t = d[j]; d[j] = minOf(d[j] + 1, d[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1); prev = t } }
+        return d[b.length]
+    }
+
+    /** Yazılan cevabı değerlendir: büyük/küçük harf ve boşluk önemsiz; aksan ya da artikel eksikse "neredeyse" (doğru sayılır) */
+    fun check(answer: String, expected: String): Check {
+        val a = norm(answer)
+        if (a.isEmpty()) return Check(Grade.WRONG, null)
+        val alts = (listOf(expected) + expected.split('/', ';', ',')).map { norm(it) }.filter { it.isNotEmpty() }.distinct()
+        if (alts.any { it == a }) return Check(Grade.OK, null)
+        alts.firstOrNull { noAccent(it) == noAccent(a) }?.let { return Check(Grade.NEAR, "Doğru sayıldı, aksanla: $it") }
+        alts.firstOrNull { noArticle(it) == noArticle(a) || noAccent(noArticle(it)) == noAccent(noArticle(a)) }?.let { return Check(Grade.NEAR, "Doğru sayıldı, artikelle: $it") }
+        if (alts.any { val x = noAccent(noArticle(it)); val y = noAccent(noArticle(a)); x.length >= 4 && lev(x, y) == 1 }) return Check(Grade.CLOSE, "Çok yaklaştın!")
+        return Check(Grade.WRONG, null)
+    }
+
     fun buildSession(s: VState, deckId: String? = null): List<VCard> {
         if (deckId != null) return s.decks.firstOrNull { it.id == deckId }?.cards.orEmpty().shuffled()
         val cards = s.decks.filter { it.study }.flatMap { it.cards }.distinctBy { it.id }

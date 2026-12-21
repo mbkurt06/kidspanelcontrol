@@ -8,7 +8,9 @@ type Deck = { id: string; name: string; created_by_child: string | null; created
 type Card = { id: string; deck_id: string; fr: string; de: string; example: string | null; created_by_child: string | null; created_at: string };
 type Prog = { child_id: string; card_id: string; box: number; right_count: number; wrong_count: number; due_on: string | null };
 type Study = { child_id: string; deck_id: string };
-type Sess = { child_id: string; day: string; cards: number; known: number; unknown: number; seconds: number };
+type Sess = { child_id: string; day: string; cards: number; known: number; unknown: number; seconds: number; method?: string; direction?: string | null; wrong_cards?: string[]; started_at?: string };
+const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Yazarak", quiz: "✅ Test" };
+const DIRS: Record<string, string> = { de_fr: "🇩🇪→🇫🇷", fr_de: "🇫🇷→🇩🇪", mixed: "🔀" };
 type VSet = { direction: string; daily_goal: number; allow_closed: boolean };
 
 const DIR: Record<string, string> = { fr_de: "Önce Fransızca", de_fr: "Önce Almanca", mixed: "Karışık" };
@@ -43,7 +45,7 @@ export default function Vocab() {
       supabase.from("vocab_cards").select("*").is("deleted_at", null).order("created_at"),
       supabase.from("vocab_progress").select("child_id,card_id,box,right_count,wrong_count,due_on"),
       supabase.from("vocab_study").select("child_id,deck_id"),
-      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds").gte("day", since),
+      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds,method,direction,wrong_cards,started_at").gte("day", since).order("started_at", { ascending: false }),
       supabase.from("children").select("id,vocab_settings"),
     ]);
     const e = d.error || c.error || p.error || s.error || ss.error || ch.error;
@@ -118,6 +120,25 @@ export default function Vocab() {
               <div><b>{st.k} / {myCards.length}</b><span>öğrenildi</span></div>
             </div>
             <p className="muted small">Çalışma alanı: {mine.length ? decks.filter((d) => mine.includes(d.id)).map((d) => d.name).join(", ") : "boş"} · yeni {st.n} · öğreniliyor {st.l} · öğrenildi {st.k}</p>
+            {days.length > 0 && (
+              <div>
+                <b className="small">Son çalışmalar</b>
+                <ul className="plain-list small">
+                  {days.slice(0, 6).map((d, i) => {
+                    const wr = (d.wrong_cards ?? []).map((id) => cards.find((c) => c.id === id)).filter(Boolean).slice(0, 6);
+                    return (
+                      <li key={i}>
+                        {d.started_at ? new Date(d.started_at).toLocaleString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : d.day}
+                        {" · "}{METHOD[d.method ?? "flip"] ?? d.method} {d.direction ? DIRS[d.direction] ?? "" : ""}
+                        {" · "}{d.cards} {d.method === "quiz" ? "soru" : "kart"} · ✓ {d.known}{d.method === "quiz" && d.cards ? ` (%${Math.round((d.known * 100) / d.cards)})` : ""} · ✗ {d.unknown}
+                        {" · "}{Math.round(d.seconds / 60)} dk
+                        {wr.length > 0 && <span className="muted"> · yanlış: {wr.map((c) => `${c!.fr} – ${c!.de}`).join(", ")}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             {hard.length > 0 && (
               <div>
                 <b className="small">En çok zorlandığı kelimeler</b>
@@ -127,7 +148,7 @@ export default function Vocab() {
             <details className="section-collapse-card">
               <summary className="section-collapse-head"><span>Ayarlar</span><span className="collapse-arrow" aria-hidden="true" /></summary>
               <div className="stack">
-                <label className="field"><span>Kartın ön yüzü (çocuk da değiştirebilir)</span>
+                <label className="field"><span>Varsayılan yön (çocuk çalışırken ana ekrandan seçer)</span>
                   <select value={vs.direction} onChange={(e) => saveSet(ch.id, { direction: e.target.value })}>
                     {Object.entries(DIR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                   </select>

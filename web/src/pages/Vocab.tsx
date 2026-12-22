@@ -414,12 +414,12 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
     const cleanMix = t.source === "pick" ? { cards: [...picked] } : t.source === "smart"
       ? { ...Object.fromEntries(SMART_KEYS.map((k) => [k, Number(mix[k]) || 0])), adaptive: mix.adaptive !== false, auto_methods: mix.auto_methods === true }
       : mixSum > 0 ? Object.fromEntries(["hard", "new", "easy", "random"].filter((k) => Number(mix[k]) > 0).map((k) => [k, Number(mix[k])])) : null;
-    const row = {
-      family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: cleanMix, methods,
+    const row: Record<string, unknown> = {
+      family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: cleanMix, methods: school ? {} : methods,
       direction: t.direction, reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode,
       pass_pct: Math.max(1, Math.min(100, Number(t.pass_pct) || 80)), attempts: Math.max(1, Math.min(10, Number(t.attempts) || 1)),
       kind, ...(school ? {
-        methods: {}, sections: secs.filter((x) => Number(x.count) > 0).map((x) => ({ type: x.type, count: Number(x.count), points: Number(x.points) || Number(x.count), title: x.title.trim() || SEC_TYPE[x.type] })),
+        sections: secs.filter((x) => Number(x.count) > 0).map((x) => ({ type: x.type, count: Number(x.count), points: Number(x.points) || Number(x.count), title: x.title.trim() || SEC_TYPE[x.type] })),
         time_limit_min: Number(t.time_limit_min) || null, grade_scale: scale, pass_grade: Number(t.pass_grade) || 3,
         reward_by_grade: t.reward_mode === "grade" ? t.reward_by_grade ?? {} : null,
       } : { sections: null, time_limit_min: null }),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SavePhotos } from "../components/SavePhotos";
 import { createPortal } from "react-dom";
 import Lightbox from "../components/Lightbox";
 import { useFamily } from "../lib/family";
@@ -251,6 +252,7 @@ function ReviewDialog({ g, subject, subjects, onClose, onDone }: { g: Grade; sub
             ))}
           </div>
         ) : <p className="small muted" style={{ margin: 0 }}>Fotoğraf eklenmemiş.</p>}
+        {g.photos.length > 0 && links.length > 0 && <SavePhotos urls={links.map((l) => l.url)} name={`${subject?.name ?? "Ders"} ${KIND_TEXT[g.kind]} ${g.taken_on}`} />}
         {big != null && <Lightbox urls={links.map((l) => l.url)} start={big} title={`${subject?.name ?? "Ders"} · ${KIND_TEXT[g.kind]}`} onClose={() => setBig(null)} />}
         {editing ? (
           <div className="stack-s grade-edit">
@@ -429,7 +431,10 @@ function SubjectDialog({ subject, grades, onClose, onOpen }: { subject: Subject;
           <div key={g.id} className="subj-grade">
             <div className="row between" style={{ alignItems: "center", gap: 8 }}>
               <span><b>{KIND_TEXT[g.kind]} · {show(g.grade)}</b> <span className="muted tiny">{dShort(g.taken_on)} · {stat(g)}{g.note ? ` · ${g.note}` : ""}</span></span>
-              <button type="button" className="pill-btn" onClick={() => onOpen(g)}>{g.status === "pending" ? "İncele" : "Aç"}</button>
+              <span className="row gap-xs">
+                {g.photos.length > 0 && Object.keys(links).length > 0 && <SavePhotos urls={g.photos.map((p) => links[p]?.url)} name={`${subject.name} ${KIND_TEXT[g.kind]} ${g.taken_on}`} label="📥" />}
+                <button type="button" className="pill-btn" onClick={() => onOpen(g)}>{g.status === "pending" ? "İncele" : "Aç"}</button>
+              </span>
             </div>
             {g.photos.length > 0 ? (
               <div className="grade-photos">

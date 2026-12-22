@@ -273,9 +273,9 @@ export default function TaskEdit() {
   const defaultsApplied = useRef(false);
   const group = groups.find((g) => g.id === f.group_id) ?? null;
   // Gruptaki diğer görevler: "Süre ne zaman kazanılır" ve "Göreve başlama" seçimleri için
-  const [studyTests, setStudyTests] = useState<Array<{ id: string; name: string; subject: string; reward_minutes: number; reward_mode: string; pass_pct: number; attempts: number; methods: Record<string, number> }>>([]);
+  const [studyTests, setStudyTests] = useState<Array<{ id: string; name: string; subject: string; reward_minutes: number; reward_mode: string; pass_pct: number; attempts: number; methods: Record<string, number>; kind?: string; sections?: { count: number; points: number }[] | null; time_limit_min?: number | null; pass_grade?: number | null; reward_by_grade?: Record<string, number> | null }>>([]);
   useEffect(() => {
-    supabase.from("study_tests").select("id,name,subject,reward_minutes,reward_mode,pass_pct,attempts,methods").is("deleted_at", null).order("name")
+    supabase.from("study_tests").select("id,name,subject,reward_minutes,reward_mode,pass_pct,attempts,methods,kind,sections,time_limit_min,pass_grade,reward_by_grade").is("deleted_at", null).order("name")
       .then(({ data }) => setStudyTests((data ?? []) as typeof studyTests));
   }, []);
   const [groupTaskList, setGroupTaskList] = useState<Array<{ id: string; title: string; mandatory: boolean }>>([]);
@@ -637,7 +637,9 @@ export default function TaskEdit() {
         </div>
         {f.kind === "test" && (() => {
           const st = studyTests.find((t) => t.id === f.test_id);
-          const q = st ? Object.values(st.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0) : 0;
+          const school = !!st && (st.kind ?? "practice") !== "practice";
+          const q = !st ? 0 : school ? (st.sections ?? []).reduce((a, x) => a + (Number(x.count) || 0), 0) : Object.values(st.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0);
+          const pts = (st?.sections ?? []).reduce((a, x) => a + (Number(x.points) || 0), 0);
           return (
             <div className="extra-group">
               <label className="field"><span>Ders</span>
@@ -652,19 +654,21 @@ export default function TaskEdit() {
                   setF((x) => ({ ...x, test_id: e.target.value, reward_on: t ? true : x.reward_on, reward_minutes: t ? String(t.reward_minutes) : x.reward_minutes, title: x.title.trim() ? x.title : t?.name ?? x.title }));
                 }}>
                   <option value="">Test seç…</option>
-                  {studyTests.filter((t) => t.subject === "fr").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  {studyTests.filter((t) => t.subject === "fr").map((t) => <option key={t.id} value={t.id}>{t.kind === "school_exam" ? "🎓 " : t.kind === "school_test" ? "🏫 " : ""}{t.name}</option>)}
                 </select>
               </label>
               {!studyTests.length && <span className="muted tiny">Henüz test yok. <Link to="/vocab?tab=tests">Test oluştur</Link></span>}
-              {st && <span className="muted tiny">{q} soru · {st.reward_mode === "bar" ? `baraj %${st.pass_pct}, geçerse tam süre` : "doğru başına süre"} · {st.attempts} hak · her gün yeni sorular · <Link to="/vocab?tab=tests">testleri düzenle</Link></span>}
-              {st && (
+              {st && school && <span className="muted tiny">{q} soru · {pts} puan{st.time_limit_min ? ` · ⏱ ${st.time_limit_min} dk` : ""} · 1–6 not · {st.reward_mode === "grade"
+                ? `nota göre: ${Object.entries(st.reward_by_grade ?? {}).map(([g, m]) => `${g}→${m} dk`).join(", ")}` : st.reward_mode === "bar" ? `not ${st.pass_grade ?? 3} ve üstü → tam süre` : "puan oranında süre"} · {st.attempts} hak · her denemede yeni sorular · <Link to="/vocab?tab=tests">testleri düzenle</Link></span>}
+              {st && !school && <span className="muted tiny">{q} soru · {st.reward_mode === "bar" ? `baraj %${st.pass_pct}, geçerse tam süre` : "doğru başına süre"} · {st.attempts} hak · her gün yeni sorular · <Link to="/vocab?tab=tests">testleri düzenle</Link></span>}
+              {st && !(school && st.reward_mode === "grade") && (
                 <div className="extra-row">
                   <span className="muted small">Bu testten en fazla</span>
                   <MinuteStepper value={Number(f.reward_minutes) || 1} onChange={(v) => setF((x) => ({ ...x, reward_on: true, reward_minutes: String(v) }))} min={1} max={600} unit="dk" label="En fazla süre" />
                   <span className="muted small">kazanabilir</span>
                 </div>
               )}
-              {st && <span className="small">{st.reward_mode === "bar"
+              {st && !school && <span className="small">{st.reward_mode === "bar"
                 ? `Örnek: %${st.pass_pct} ve üstü → ${Number(f.reward_minutes) || 0} dk, altı → 0 dk`
                 : `Örnek: ${q} soruda 18 doğru → ${Math.floor(((Number(f.reward_minutes) || 0) * 18) / Math.max(1, q))} dk, hepsi doğru → ${Number(f.reward_minutes) || 0} dk`}</span>}
               <span className="muted tiny">Test bitince görev kendiliğinden tamamlanır ve hesaplanan süre verilir. Barajın altında kalırsa (hakkı da bittiyse) görev yapılmadı sayılır, cezası varsa uygulanır. Aşağıdan ekran kaydı da istersen görev onayına düşer.</span>

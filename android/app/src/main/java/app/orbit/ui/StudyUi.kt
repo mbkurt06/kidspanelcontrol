@@ -108,6 +108,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     val started = remember { System.currentTimeMillis() }
     var finished by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(Unit) { Speak.on = Speak.pref() }
 
     fun finish() {
         if (finished) return
@@ -150,6 +151,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         }
         val introIds = run.items.filter { it.method == "intro" }.map { it.i }.toSet()
         val real = answers.values.filter { it.q.i !in introIds }
+        Text(if (Speak.on) "🔊" else "🔇", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { Speak.on = !Speak.on }.padding(6.dp))
         Muted("${real.size} / $total · ✓ ${real.count { it.correct }}", 13)
     }
     LinearProgressIndicator(progress = { answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
@@ -234,7 +236,7 @@ private fun IntroQ(q: VQ, onResult: (VAns) -> Unit) {
     val limit = with(density) { 110.dp.toPx() }
     val offset = remember { Animatable(0f) }
     fun answer(known: Boolean) = onResult(VAns(if (known) q.copy(method = "flip") else q, known))
-    LaunchedEffect(c.id) { delay(300); tts.say(c.fr, Locale.FRENCH) }
+    LaunchedEffect(c.id) { delay(300); if (Speak.on) tts.say(c.fr, Locale.FRENCH) }
     QLayout(body = {
     Box(
         Modifier.fillMaxWidth()
@@ -354,7 +356,7 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
         val r = if (giveUp) Vocab.Check(Vocab.Grade.WRONG, null) else Vocab.check(input.text, expected)
         given = input.text
         result = r
-        tts.say(expected, loc(!fr))
+        if (Speak.on) tts.say(expected, loc(!fr))
         if (!ok(r)) { input = TextFieldValue(""); runCatching { focus.requestFocus() } }
     }
     QLayout(body = {
@@ -420,7 +422,7 @@ private fun QuizQ(s: VState, q: VQ, onResult: (VAns) -> Unit) {
     if (!confirmed) BigButton("Cevabı onayla", enabled = chosen != null) {
         confirmed = true
         if (first == null) { first = chosen == c.id; firstGiven = options.firstOrNull { it.id == chosen }?.let { if (fr) it.de else it.fr } }
-        tts.say(if (fr) c.de else c.fr, loc(!fr))
+        if (Speak.on) tts.say(if (fr) c.de else c.fr, loc(!fr))
     } else {
         Text(if (chosen == c.id) "✓ Doğru!" else "✗ Doğrusu: ${if (fr) c.de else c.fr}", color = if (chosen == c.id) C.good else C.bad, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -451,7 +453,7 @@ private fun MatchQ(items: List<VQ>, onResult: (List<VAns>) -> Unit) {
             for (q in items) {
                 val isDone = done[q.i] == true
                 MatchCell(left(q), when { isDone -> C.good.copy(alpha = 0.35f); flash?.first == q.i -> C.bad.copy(alpha = 0.4f); sel == q.i -> C.accent.copy(alpha = 0.35f); else -> C.surface2 }, !isDone) {
-                    sel = q.i; tts.say(left(q), loc(fr))
+                    sel = q.i; if (Speak.on) tts.say(left(q), loc(fr))
                 }
             }
         }
@@ -518,7 +520,7 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
         null -> BigButton("Kontrol et", enabled = pool.isEmpty()) {
             checked = Vocab.sameSentence(built, sn.fr)
             if (first == null) { first = checked; firstBuilt = built }
-            tts.say(sn.fr, Locale.FRENCH)
+            if (Speak.on) tts.say(sn.fr, Locale.FRENCH)
         }
         else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (checked == false) Button(onClick = { pool.addAll(placed); placed.clear(); checked = null }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("↻ Tekrar dene", color = C.text) }
@@ -553,7 +555,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
     fun check(giveUp: Boolean) {
         given = input.text
         result = if (giveUp) Vocab.Check(Vocab.Grade.WRONG, null) else Vocab.checkSentence(input.text, expected)
-        tts.say(expected, loc(!fr))
+        if (Speak.on) tts.say(expected, loc(!fr))
         if (!ok()) input = TextFieldValue("")
     }
     QLayout(body = {
@@ -802,4 +804,11 @@ fun streak(s: VState): Int {
 fun lessonsToday(s: VState): Int {
     val zone = java.time.ZoneId.of("Europe/Berlin")
     return s.recent.count { it.source == "learn" && runCatching { java.time.OffsetDateTime.parse(it.at).atZoneSameInstant(zone).toLocalDate() == s.today }.getOrDefault(false) }
+}
+
+/** Otomatik sesli okuma: genel ayar (telefonda saklanır) + o anki çalışmada açıp kapatma */
+object Speak {
+    var on by mutableStateOf(true)
+    fun pref(): Boolean = app.orbit.data.Store.prefs().getBoolean("vocabAutoSpeak", true)
+    fun setPref(v: Boolean) { app.orbit.data.Store.prefs().edit().putBoolean("vocabAutoSpeak", v).apply(); on = v }
 }

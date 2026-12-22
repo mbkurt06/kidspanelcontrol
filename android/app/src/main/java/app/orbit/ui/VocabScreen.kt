@@ -172,6 +172,8 @@ private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (Strin
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Title("🇫🇷 Fransızca")
                 Spacer(Modifier.weight(1f))
+                var speakPref by remember { mutableStateOf(Speak.pref()) }
+                TextButton(onClick = { speakPref = !speakPref; Speak.setPref(speakPref) }) { Text(if (speakPref) "🔊 Sesli okuma açık" else "🔇 Sesli okuma kapalı", fontSize = 12.sp) }
                 TextButton(onClick = { settings = true }) { Text("⚙") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

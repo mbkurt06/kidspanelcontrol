@@ -323,11 +323,16 @@ object Vocab {
         return d[b.length]
     }
 
+    /** Kelime türü / açıklama işaretleri yazılmak zorunda değil: (Adv.), (m.), (fam.), qc, qn, jdn., etw. … */
+    private val SKIP = setOf("qc", "qn", "jdn.", "jdm.", "jds.", "etw.", "…", "...", "+")
+    fun bare(x: String): String = x.replace(Regex("\\([^)]*\\)"), " ").split(Regex("\\s+")).filter { it.isNotBlank() && it.lowercase() !in SKIP }.joinToString(" ")
+
     /** Yazılan cevabı değerlendir: büyük/küçük harf ve boşluk önemsiz; aksan ya da artikel eksikse "neredeyse" (doğru sayılır) */
     fun check(answer: String, expected: String): Check {
-        val a = norm(answer)
+        val a = norm(bare(answer)).ifEmpty { norm(answer) }
         if (a.isEmpty()) return Check(Grade.WRONG, null)
-        val alts = (listOf(expected) + expected.split('/', ';', ',')).map { norm(it) }.filter { it.isNotEmpty() }.distinct()
+        val parts = listOf(expected) + expected.split('/', ';', ',')
+        val alts = (parts.map { norm(it) } + parts.map { norm(bare(it)) }).filter { it.isNotEmpty() }.distinct()
         if (alts.any { it == a }) return Check(Grade.OK, null)
         alts.firstOrNull { noAccent(it) == noAccent(a) }?.let { return Check(Grade.NEAR, "Doğru sayıldı, aksanla: $it") }
         alts.firstOrNull { noArticle(it) == noArticle(a) || noAccent(noArticle(it)) == noAccent(noArticle(a)) }?.let { return Check(Grade.NEAR, "Doğru sayıldı, artikelle: $it") }

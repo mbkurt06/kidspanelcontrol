@@ -416,7 +416,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
         </div>
 
         <div className="field"><span>3 · Test şekilleri ve soru sayısı</span>
-          {Object.entries(METHOD).map(([m, l]) => (
+          {Object.entries(METHOD).filter(([m]) => m !== "test").map(([m, l]) => (
             <div key={m} className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <span className="small">{l}{(m === "build" || m === "sentence") ? <span className="muted tiny"> · kitap cümleleri</span> : null}</span>
               <MinuteStepper value={Number(t.methods[m]) || 0} onChange={(v) => setMethod(m, v)} min={0} max={100} unit="soru" label={l} />

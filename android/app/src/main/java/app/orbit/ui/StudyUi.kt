@@ -45,6 +45,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -180,13 +182,35 @@ private fun BigButton(text: String, color: Color = C.accent, enabled: Boolean = 
     }
 }
 
-/** ✨ Öğren dersinde yeni kelime tanıtımı (puanlanmaz) */
+/** ✨ Öğren dersinde yeni kelime: "Zaten biliyorum" (doğru sayılır) ya da "Yeni, öğreneyim" (puanlanmaz). Sağa / sola kaydırılabilir. */
 @Composable
 private fun IntroQ(q: VQ, onResult: (VAns) -> Unit) {
     val c = q.card ?: return
     val tts = rememberTts()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val limit = with(density) { 110.dp.toPx() }
+    val offset = remember { Animatable(0f) }
+    fun answer(known: Boolean) = onResult(VAns(if (known) q.copy(method = "flip") else q, known))
     LaunchedEffect(c.id) { delay(300); tts.say(c.fr, Locale.FRENCH) }
-    Card {
+    Box(
+        Modifier.fillMaxWidth()
+            .graphicsLayer { translationX = offset.value; rotationZ = offset.value / 40f }
+            .pointerInput(c.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val v = offset.value
+                        scope.launch {
+                            if (kotlin.math.abs(v) > limit) { offset.animateTo(if (v > 0) limit * 4 else -limit * 4, tween(150)); answer(v > 0) }
+                            else offset.animateTo(0f, tween(150))
+                        }
+                    },
+                ) { _, d -> scope.launch { offset.snapTo(offset.value + d) } }
+            }
+            .clip(RoundedCornerShape(20.dp))
+            .background(when { offset.value > limit / 2 -> C.good.copy(alpha = 0.35f); offset.value < -limit / 2 -> C.warn.copy(alpha = 0.35f); else -> C.surface2 })
+            .border(1.dp, C.line, RoundedCornerShape(20.dp)),
+    ) {
         Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Muted("🇫🇷 Fransızca", 13)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +222,11 @@ private fun IntroQ(q: VQ, onResult: (VAns) -> Unit) {
             c.ex?.let { Text("„$it“", color = C.muted, fontSize = 14.sp, textAlign = TextAlign.Center) }
         }
     }
-    BigButton("Anladım ›") { onResult(VAns(q, true)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigButton("📖 Yeni, öğreneyim", C.warn, modifier = Modifier.weight(1f)) { answer(false) }
+        BigButton("✓ Zaten biliyorum", C.good, modifier = Modifier.weight(1f)) { answer(true) }
+    }
+    Muted("Sağa kaydır: biliyorum · Sola kaydır: öğreneyim. Her iki durumda da kelime birazdan alıştırmalarda sorulacak.", 12)
 }
 
 /** 🃏 Kart çevir */

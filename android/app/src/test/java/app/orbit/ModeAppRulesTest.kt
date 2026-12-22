@@ -188,4 +188,28 @@ class ModeAppRulesTest {
         // Açık bölüm sürerken verilen kilit bir sonraki günün açılışına kadar sürer
         assertEquals(at(16).plusDays(1).toInstant().toEpochMilli(), e.lockEnd(c.copy(createdAt = at(17).toInstant().toEpochMilli())))
     }
+
+    @Test
+    fun taskRewardOpensClosedHours() {
+        // 22:30 Tam Kilitli; çocuk testten 20 dk kazandı → telefon açılır, 20 dk sonra tekrar kapanır
+        val reward = app.orbit.engine.Grant("t1", 20, day, null, null, "Unite 1",
+            window = app.orbit.engine.TimeWindow(t("22:30"), t("23:59")), source = "task")
+        val r = rules(mode()).copy(
+            sections = listOf(
+                Section("s3", "p1", "Açık saatler", t("10:00"), t("21:00"), 0, false, SecRule.TIMED, 2),
+                Section("s4", "p1", "Tam Kilitli", t("21:00"), t("23:59"), 0, false, SecRule.BLOCKED, 3, kiosk = true),
+            ),
+            grants = listOf(reward),
+        )
+        val e = RuleEngine(r)
+        val s0 = e.snapshot(at(22, 31), DayUsage(day))
+        assertTrue("görev süresiyle açık olmalı", e.verdict("com.yt", s0, DayUsage(day)).allowed)
+        val u = use(e, DayUsage(day), "com.yt", at(22, 31), 21)
+        e.refreshSpent(u, day)
+        val s1 = e.snapshot(at(22, 53), u)
+        assertFalse("süre bitince kapanmalı", e.verdict("com.yt", s1, u).allowed)
+        // Ebeveynin verdiği (manuel) süre kapalı saati açmaz
+        val e2 = RuleEngine(r.copy(grants = listOf(reward.copy(source = "manual"))))
+        assertFalse(e2.verdict("com.yt", e2.snapshot(at(22, 31), DayUsage(day)), DayUsage(day)).allowed)
+    }
 }

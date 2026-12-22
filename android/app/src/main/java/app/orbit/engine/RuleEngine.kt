@@ -437,7 +437,9 @@ class RuleEngine(private val rules: Rules) {
             val sec = (if (d0 == day) open.lastOrNull { it.start <= t } else open.lastOrNull()) ?: open.firstOrNull()
             if (sec != null) return SectionNow(sec, d0, tw.window!!.end)
         }
-        // Verilen süre (miktar) kapalı saati kendi başına AÇMAZ; sadece ebeveynin açtığı zamanda kullanılır
+        // Görevden kazanılan süre kapalı saatte de telefonu açar: süre bitene kadar (sonra bölüm yine kapalı)
+        activeWindows(day, t).filter { it.source == "task" && !isTempOpen(it) }.minByOrNull { secsToEnd(it, t) }?.let { return windowAsSection(it, day) }
+        // Ebeveynin verdiği süre (miktar) kapalı saati kendi başına AÇMAZ; sadece ebeveynin açtığı zamanda kullanılır
         return null
     }
 

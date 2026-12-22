@@ -14,12 +14,17 @@ type Prog = { child_id: string; card_id: string; box: number; right_count: numbe
 type Study = { child_id: string; deck_id: string };
 type Sess = { child_id: string; day: string; cards: number; known: number; unknown: number; seconds: number; method?: string; direction?: string | null; wrong_cards?: string[]; started_at?: string; source?: string; test_run_id?: string | null };
 type Sent = { id: string; deck_id: string; fr: string; de: string; sort: number | null };
-type TRun = { id: string; child_id: string; test_id: string; task_run_id: string | null; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null; seconds: number | null; started_at: string | null; finished_at: string | null; status: string };
+type TRun = { breakdown?: Record<string, { n: number; good: number }> | null; id: string; child_id: string; test_id: string; task_run_id: string | null; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null; seconds: number | null; started_at: string | null; finished_at: string | null; status: string };
 type STest = { id: string; family_id: string; name: string; subject: string; deck_ids: string[]; source: string; mix: Record<string, unknown> | null; methods: Record<string, number>; direction: string; reward_minutes: number; reward_mode: "per" | "bar"; pass_pct: number; attempts: number };
-const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Kelime yaz", quiz: "✅ Seçmeli test", match: "🔗 Eşleştir", build: "🧩 Cümle kur", sentence: "📝 Cümle çevir", test: "📝 Test" };
+const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Kelime yaz", quiz: "✅ Seçmeli test", match: "🔗 Eşleştir", build: "🧩 Cümle kur", sentence: "📝 Cümle çevir", test: "📝 Test", mixed: "🔀 Karışık", learn: "🚀 Ders" };
+const SRC_LABEL: Record<string, string> = { self: "Kendi", selftest: "🧪 Kendi testi", learn: "🚀 Öğren dersi", task: "📝 Görev testi", test: "📝 Test" };
+const CAT: Record<string, string> = { hard: "Zorlandıkları", due: "Tekrar zamanı gelen", learning: "Çalıştıkları", stale: "Uzun süredir görmediği", new: "Yeni", known: "Bildikleri" };
+const SMART_KEYS = ["hard", "due", "learning", "stale", "new"] as const;
+const SMART_DEF: Record<string, number> = { hard: 30, due: 25, learning: 15, stale: 10, new: 20 };
 const SUBJECTS: Record<string, string> = { fr: "🇫🇷 Fransızca", math: "➗ Matematik", de: "🇩🇪 Almanca" };
-const SOURCE: Record<string, string> = { studied: "Çalıştığı", hard: "Zorlandığı", all: "Ünitenin hepsi", pick: "Tek tek" };
+const SOURCE: Record<string, string> = { smart: "🧠 Akıllı", studied: "Çalıştığı", hard: "Zorlandığı", all: "Ünitenin hepsi", pick: "Tek tek" };
 const SOURCE_HELP: Record<string, string> = {
+  smart: "Orbit çocuğun durumuna göre kelimeleri karıştırır. Oranları aşağıdan değiştirebilirsin.",
   studied: "Önce çalıştığı kelimeler; yetmezse ünitenin yeni kelimeleri eklenir.",
   hard: "Önce çok yanlış yaptığı kelimeler, sonra diğerleri.",
   all: "Seçili ünitelerin tüm kelimelerinden rastgele.",
@@ -162,7 +167,7 @@ export default function Vocab() {
         {kids.map((ch) => {
           const ss = sess.filter((s) => s.child_id === ch.id && s.day >= from);
           const sum = (list: Sess[]) => ({ min: Math.round(list.reduce((a, s) => a + s.seconds, 0) / 60), q: list.reduce((a, s) => a + s.cards, 0), r: list.reduce((a, s) => a + s.known, 0), w: list.reduce((a, s) => a + s.unknown, 0) });
-          const all = sum(ss), self = sum(ss.filter((s) => (s.source ?? "self") === "self")), task = sum(ss.filter((s) => s.source === "task" || s.source === "test"));
+          const all = sum(ss), self = sum(ss.filter((s) => !["task", "test"].includes(s.source ?? "self"))), task = sum(ss.filter((s) => s.source === "task" || s.source === "test"));
           const tr = runs.filter((r) => r.child_id === ch.id && (r.finished_at ?? r.started_at ?? "").slice(0, 10) >= from);
           const hard = prog
             .filter((p) => p.child_id === ch.id && p.wrong_count > 0)
@@ -193,7 +198,7 @@ export default function Vocab() {
                   return (
                     <div key={d.id} className="unit-line clickable" onClick={() => setUnitOpen({ deck: d, child: ch.id })}>
                       <span className="unit-name">{short(d)}</span>
-                      <span className="unit-num">✓ {st.k}/{list.length}{st.l ? ` · ${st.l} çalışılıyor` : ""}{st.h ? ` · ${st.h} zor` : ""}</span>
+                      <span className="unit-num">%{Math.round(list.reduce((a, c) => a + Math.min(5, progOf.get(`${ch.id}|${c.id}`)?.box ?? 0), 0) * 20 / list.length)} · ✓ {st.k}/{list.length}{st.l ? ` · ${st.l} çalışılıyor` : ""}{st.h ? ` · ${st.h} zor` : ""}</span>
                       <span className="unit-bar">
                         <i style={{ width: `${(st.k * 100) / list.length}%`, background: "var(--good, #3fb950)" }} />
                         <i style={{ width: `${(st.l * 100) / list.length}%`, background: "var(--warn, #f2b134)" }} />
@@ -211,7 +216,7 @@ export default function Vocab() {
                       <div className="unit-list" style={{ marginTop: 8 }}>{own.map(line)}</div>
                     </details>
                   )}
-                  <span className="muted tiny">Yeşil: öğrenildi · sarı: çalışılıyor · zor: sık yanlış yaptığı. Kelimeleri ve cümleleri görmek için üniteye dokun.</span>
+                  <span className="muted tiny">%: ünite hakimiyeti (her kelimenin öğrenme seviyesine göre) · yeşil: öğrenildi · sarı: çalışılıyor · zor: sık yanlış yaptığı. Kelimeleri ve cümleleri görmek için üniteye dokun.</span>
                 </>;
               })()}
 
@@ -225,6 +230,7 @@ export default function Vocab() {
                         {r.status === "started" ? <span className="muted">başladı, bitmedi</span> : <>
                           {r.correct}/{r.questions} (%{Math.round((r.correct * 100) / Math.max(1, r.questions))}) · {r.passed ? <span className="good-text">+{r.earned_minutes ?? 0} dk</span> : <span className="danger-text">geçemedi</span>}
                           {r.seconds ? ` · ${Math.round(r.seconds / 60)} dk sürdü` : ""}
+                          {r.breakdown && Object.keys(r.breakdown).length > 0 && <><br /><span className="muted tiny">{Object.entries(r.breakdown).map(([k, v]) => `${CAT[k] ?? k} ${v.good}/${v.n}`).join(" · ")}</span></>}
                         </>}
                       </li>
                     ))}
@@ -240,7 +246,7 @@ export default function Vocab() {
                       const wr = (d.wrong_cards ?? []).map(qText).filter(Boolean).slice(0, 6);
                       return (
                         <li key={i}>
-                          {fmt(d.started_at) || d.day} · {d.source === "task" || d.source === "test" ? <b>📝 Görev testi</b> : "Kendi"} · {METHOD[d.method ?? "flip"] ?? d.method} {d.direction ? DIRS[d.direction] ?? "" : ""}
+                          {fmt(d.started_at) || d.day} · {d.source === "task" || d.source === "test" ? <b>📝 Görev testi</b> : SRC_LABEL[d.source ?? "self"] ?? "Kendi"} · {METHOD[d.method ?? "flip"] ?? d.method} {d.direction ? DIRS[d.direction] ?? "" : ""}
                           {" · "}{d.cards} soru · ✓ {d.known} (%{Math.round((d.known * 100) / Math.max(1, d.cards))}) · ✗ {d.unknown} · {Math.round(d.seconds / 60)} dk
                           {wr.length > 0 && <span className="muted"> · yanlış: {wr.join(", ")}</span>}
                         </li>
@@ -329,7 +335,7 @@ export default function Vocab() {
 }
 
 function newTest(familyId: string): STest {
-  return { id: "", family_id: familyId, name: "", subject: "fr", deck_ids: [], source: "studied", mix: null, methods: { quiz: 10 }, direction: "mixed", reward_minutes: 20, reward_mode: "per", pass_pct: 80, attempts: 1 };
+  return { id: "", family_id: familyId, name: "", subject: "fr", deck_ids: [], source: "smart", mix: { ...SMART_DEF, adaptive: true, auto_methods: false }, methods: { quiz: 10 }, direction: "mixed", reward_minutes: 20, reward_mode: "per", pass_pct: 80, attempts: 1 };
 }
 
 function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Record<string, number>; short: (d: Deck) => string; onClose: () => void; onSaved: () => void; onErr: (e: string) => void }) {
@@ -356,7 +362,9 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
     if (t.source === "pick" && !picked.size) return props.onErr("Tek tek seçimde en az bir kelime seç.");
     setBusy(true);
     const methods = Object.fromEntries(Object.entries(t.methods).filter(([, n]) => Number(n) > 0));
-    const cleanMix = t.source === "pick" ? { cards: [...picked] } : mixSum > 0 ? Object.fromEntries(["hard", "new", "easy", "random"].filter((k) => Number(mix[k]) > 0).map((k) => [k, Number(mix[k])])) : null;
+    const cleanMix = t.source === "pick" ? { cards: [...picked] } : t.source === "smart"
+      ? { ...Object.fromEntries(SMART_KEYS.map((k) => [k, Number(mix[k]) || 0])), adaptive: mix.adaptive !== false, auto_methods: mix.auto_methods === true }
+      : mixSum > 0 ? Object.fromEntries(["hard", "new", "easy", "random"].filter((k) => Number(mix[k]) > 0).map((k) => [k, Number(mix[k])])) : null;
     const row = {
       family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: cleanMix, methods,
       direction: t.direction, reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode,
@@ -401,7 +409,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
         <div className="field"><span>2 · Kelimeler</span>
           <div className="chips">
             {Object.entries(SOURCE).map(([k, l]) => (
-              <button key={k} type="button" className={`chip-btn ${t.source === k ? "on" : ""}`} onClick={() => setT((x) => ({ ...x, source: k, mix: k === "pick" ? { cards: [] } : x.source === "pick" ? null : x.mix }))}>{l}</button>
+              <button key={k} type="button" className={`chip-btn ${t.source === k ? "on" : ""}`} onClick={() => setT((x) => ({ ...x, source: k, mix: k === "pick" ? { cards: [] } : k === "smart" ? { ...SMART_DEF, adaptive: true, auto_methods: false } : x.source === "pick" || x.source === "smart" ? null : x.mix }))}>{l}</button>
             ))}
           </div>
           <span className="muted tiny">{SOURCE_HELP[t.source]}</span>
@@ -425,7 +433,23 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
           <span className="muted tiny">Toplam {total} soru. Eşleştir: her 5 kelime bir ekranda.</span>
         </div>
 
-        {t.source !== "pick" && <div className="field"><span>4 · Karışım (isteğe bağlı) <Info>Boş bırakırsan 2. adımdaki seçim kullanılır. Doldurursan kelime soruları bu oranla seçilir (ör. 5 zorlandığı, 10 yeni, 3 kolay).</Info></span>
+        {t.source === "smart" && (() => {
+          const sum = SMART_KEYS.reduce((a, k) => a + (Number(mix[k]) || 0), 0);
+          return (
+            <div className="field"><span>4 · Akıllı oranlar (%) <Info>Kelime sorularının hangi gruptan ne oranda geleceği. Toplam 100 olmalı; değilse oranlara göre ölçeklenir.</Info></span>
+              {SMART_KEYS.map((k) => (
+                <div key={k} className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                  <span className="small">{CAT[k]}</span>
+                  <MinuteStepper value={Number(mix[k]) || 0} onChange={(v) => setMix(k, v)} min={0} max={100} step={5} unit="%" label={CAT[k]} />
+                </div>
+              ))}
+              <span className={`tiny ${sum === 100 ? "muted" : "danger-text"}`}>Toplam %{sum}</span>
+              <label className="check"><input type="checkbox" checked={mix.adaptive !== false} onChange={(e) => setT((x) => ({ ...x, mix: { ...((x.mix ?? {}) as object), adaptive: e.target.checked } }))} /> Başarıya göre kendini ayarlasın <span className="muted tiny">(son 14 gün %85 üstü → daha çok yeni/zor, %60 altı → daha çok tekrar)</span></label>
+              <label className="check"><input type="checkbox" checked={mix.auto_methods === true} onChange={(e) => setT((x) => ({ ...x, mix: { ...((x.mix ?? {}) as object), auto_methods: e.target.checked } }))} /> Soru şeklini Orbit seçsin <span className="muted tiny">(yeni → eşleştir, zayıf → seçmeli, oturmuş → yaz; kelime soru sayısı 3. adımdaki toplamdır)</span></label>
+            </div>
+          );
+        })()}
+        {t.source !== "pick" && t.source !== "smart" && <div className="field"><span>4 · Karışım (isteğe bağlı) <Info>Boş bırakırsan 2. adımdaki seçim kullanılır. Doldurursan kelime soruları bu oranla seçilir (ör. 5 zorlandığı, 10 yeni, 3 kolay).</Info></span>
           {([["hard", "Zorlandığı"], ["new", "Yeni"], ["easy", "Kolay (bildiği)"], ["random", "Karışık"]] as const).map(([k, l]) => (
             <div key={k} className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
               <span className="small">{l}</span>

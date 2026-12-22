@@ -323,8 +323,11 @@ export default function Tasks() {
   };
 
   async function createGroup() {
+    // Önce ad sorulur: vazgeçilirse boş "Yeni grup" oluşmaz
+    const name = prompt("Yeni grubun adı")?.trim();
+    if (!name) return;
     const kids = childFilter === "all" ? fam.children.map((c) => c.id) : [childFilter];
-    const { data, error } = await supabase.from("task_groups").insert({ ...newGroup(fam.familyId ?? "", kids), sort: groups.length }).select().single();
+    const { data, error } = await supabase.from("task_groups").insert({ ...newGroup(fam.familyId ?? "", kids), name, sort: groups.length }).select().single();
     if (error) return setErr(errorText(error));
     await load();
     select((data as TaskGroup).id, "settings");
@@ -455,6 +458,35 @@ export default function Tasks() {
                 })}
               </div>
 
+              {/* Tüm gruplar: bugün görevi olmayan (boş, kapalı) gruplar da buradan açılıp düzenlenir / silinir */}
+              {otherGroups.length > 0 && (
+                <div className="card">
+                  <div className="section-collapse-head collapse-title" role="button" tabIndex={0} onClick={() => setOthersOpen((v) => !v)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOthersOpen((v) => !v); } }} aria-expanded={othersOpen}>
+                    <span>Diğer gruplar ({otherGroups.length}) <Info>Bugün görevi olmayan, boş ya da kapalı gruplar. Düzenlemek ya da silmek için dokun; sil düğmesi grubun ayarlarında.</Info></span>
+                    <span className={`collapse-arrow${othersOpen ? " open" : ""}`} aria-hidden="true" />
+                  </div>
+                  {othersOpen && otherGroups.map((g) => {
+                    const n = tasks.filter((t) => t.group_id === g.id).length;
+                    return (
+                      <div key={g.id} className="app-row">
+                        <button className="row gap-s grow" style={{ background: "none", border: 0, color: "inherit", textAlign: "left", padding: 0, cursor: "pointer" }} onClick={() => select(g.id, "settings")}>
+                          <Folder />
+                          <div className="grow">
+                            <b>{g.name}</b>
+                            <div className="muted tiny">{n ? `${n} görev` : "boş"} · {repeatText(g)}{g.active ? "" : " · kapalı"}</div>
+                          </div>
+                        </button>
+                        <button className="icon-pill" aria-label={`${g.name} grubunu sil`} title="Grubu sil" onClick={async () => {
+                          if (!confirm(`"${g.name}" grubu silinsin mi?${n ? " İçindeki görevler silinmez, tek görev olarak kalır." : ""}`)) return;
+                          if (n) await supabase.from("tasks").update({ group_id: null }).eq("group_id", g.id);
+                          const { error } = await supabase.from("task_groups").delete().eq("id", g.id);
+                          if (error) setErr(errorText(error)); else load();
+                        }}>🗑</button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               {/* "Bugün olmayan görevler" bölümü kaldırıldı: biten görevler Görev geçmişinde görünür */}
               {false && (otherGroups.length > 0 || otherSingles.length > 0) && (
                 <div className="card">

@@ -15,12 +15,22 @@ import java.time.LocalDate
 data class VCard(
     val id: String, val fr: String, val de: String, val ex: String?, val mine: Boolean,
     val box: Int, val due: LocalDate?, val right: Int, val wrong: Int, val opt: Boolean = false,
+    val last: java.time.Instant? = null,
 ) {
     val isNew get() = box == 0
     val learned get() = box >= 4
     /** Zorlandığı kelime: yanlışı var ve henüz oturmamış */
     val hard get() = wrong > 0 && (box <= 2 || wrong >= right)
     fun dueOn(day: LocalDate) = !isNew && (due == null || !due.isAfter(day))
+    /** Akıllı seçim grubu: hard | due | learning | stale | known | new */
+    fun cat(day: LocalDate): String = when {
+        isNew -> "new"
+        hard -> "hard"
+        due != null && !due.isAfter(day) -> "due"
+        box >= 4 && last != null && last.isBefore(java.time.Instant.now().minusSeconds(14 * 86400L)) -> "stale"
+        box >= 4 -> "known"
+        else -> "learning"
+    }
 }
 
 /** Kitaptaki örnek / diyalog cümlesi */
@@ -109,6 +119,7 @@ object Vocab {
                             c.getString("id"), c.optString("fr"), c.optString("de"), c.optString("ex").takeIf { !c.isNull("ex") && it.isNotBlank() },
                             c.optBoolean("mine"), c.optInt("box"), if (c.isNull("due")) null else runCatching { LocalDate.parse(c.optString("due")) }.getOrNull(),
                             c.optInt("right"), c.optInt("wrong"), c.optBoolean("opt"),
+                            if (c.isNull("last") || !c.has("last")) null else runCatching { java.time.OffsetDateTime.parse(c.optString("last")).toInstant() }.getOrNull(),
                         )
                     },
                     book = d.optString("book").takeIf { !d.isNull("book") && it.isNotBlank() },
@@ -189,12 +200,12 @@ object Vocab {
     }
 
     /** Kendi çalışması bitti (6 yöntemin hepsi): cevaplar, ilerleme, oturum */
-    fun finishStudy(startedAt: Long, seconds: Int, method: String, dir: String, deckIds: List<String>, answers: List<VAns>): JSONObject? {
+    fun finishStudy(startedAt: Long, seconds: Int, method: String, dir: String, deckIds: List<String>, answers: List<VAns>, source: String = "self"): JSONObject? {
         if (answers.isEmpty()) return null
         val body = JSONObject()
             .put("p_started", java.time.Instant.ofEpochMilli(startedAt).toString())
             .put("p_seconds", seconds).put("p_method", method).put("p_direction", dir)
-            .put("p_deck_ids", JSONArray(deckIds)).put("p_answers", answersJson(answers))
+            .put("p_deck_ids", JSONArray(deckIds)).put("p_answers", answersJson(answers)).put("p_source", source)
         return send("device_study_session", body)
     }
 
@@ -272,6 +283,12 @@ object Vocab {
         val p = Store.prefs()
         return Triple(p.getString("vocabMethod", "flip") ?: "flip", p.getString("vocabDir", null) ?: (state.value?.settings?.direction ?: "fr_de"), p.getInt("vocabCount", 20))
     }
+    /** Çocuğun kaydettiği kendi testleri (telefonda saklanır) */
+    fun myTests(): List<JSONObject> = runCatching {
+        val a = JSONArray(Store.prefs().getString("vocabMyTests", "[]")); (0 until a.length()).map { a.getJSONObject(it) }
+    }.getOrDefault(emptyList())
+    fun saveMyTests(list: List<JSONObject>) { Store.prefs().edit().putString("vocabMyTests", JSONArray(list).toString()).apply() }
+
     fun savePick(method: String, dir: String, count: Int) {
         Store.prefs().edit().putString("vocabMethod", method).putString("vocabDir", dir).putInt("vocabCount", count).apply()
     }

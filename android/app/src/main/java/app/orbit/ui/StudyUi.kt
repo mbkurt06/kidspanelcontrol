@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.orbit.data.VAns
 import app.orbit.data.VCard
+import app.orbit.data.VDeck
 import app.orbit.data.VQ
 import app.orbit.data.VState
 import app.orbit.data.VTest
@@ -86,6 +87,8 @@ fun isSentenceMethod(m: String) = m == "build" || m == "sentence"
 data class VRun(
     val items: List<VQ>, val method: String, val dir: String, val deckIds: List<String>,
     val title: String, val test: VTest? = null, val regen: (() -> List<VQ>)? = null, val id: Long = System.nanoTime(),
+    /** self | selftest | learn */
+    val source: String = "self",
 )
 
 @Composable
@@ -93,7 +96,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     val scope = rememberCoroutineScope()
     val selfStudy = run.test == null
     val queue = remember { mutableStateListOf<VQ>().apply { addAll(run.items) } }
-    val total = remember { run.items.size }
+    val total = remember { run.items.count { it.method != "intro" } }
     val answers = remember { mutableStateMapOf<Int, VAns>() }
     val started = remember { System.currentTimeMillis() }
     var finished by remember { mutableStateOf(false) }
@@ -102,12 +105,12 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     fun finish() {
         if (finished) return
         finished = true
-        val list = run.items.mapNotNull { answers[it.i] }
+        val list = run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }
         val secs = ((System.currentTimeMillis() - started) / 1000).toInt()
         scope.launch {
             summary = withContext(Dispatchers.IO) {
                 if (run.test != null) Vocab.finishTest(run.test, secs, list)
-                else Vocab.finishStudy(started, secs, run.method, run.dir, run.deckIds, list)
+                else Vocab.finishStudy(started, secs, run.method, run.dir, run.deckIds, list, run.source)
             } ?: JSONObject().put("offline", true)
         }
     }
@@ -118,12 +121,15 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         val wrong = res.filter { !it.correct }.map { it.q }
         queue.removeAll { it.i in done }
         // Kendi çalışmasında kart / yazma: yanlış bilinen birkaç soru sonra tekrar gelir (puan ilk cevaptan)
-        if (selfStudy) for (q in wrong) if (q.method == "flip" || q.method == "write") queue.add(minOf(3, queue.size), q)
+        if (selfStudy && run.source == "learn") {
+            // Öğren dersi: yanlış yapılan soru dersin sonunda tekrar gelir (eşleştirme hariç)
+            for (q in wrong) if (q.method != "match" && q.method != "intro") queue.add(q)
+        } else if (selfStudy) for (q in wrong) if (q.method == "flip" || q.method == "write") queue.add(minOf(3, queue.size), q)
         if (queue.isEmpty()) finish()
     }
 
     if (finished || queue.isEmpty()) {
-        ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }, summary, onExit, onRun)
+        ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }, summary, onExit, onRun)
         return
     }
     val q = queue.first()
@@ -131,10 +137,11 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }) { Text("‹ Bitir") }
         Text(run.title, color = C.muted, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
-        Muted("${answers.size} / $total · ✓ ${answers.values.count { it.correct }}", 13)
+        val real = answers.values.filter { it.q.method != "intro" }
+        Muted("${real.size} / $total · ✓ ${real.count { it.correct }}", 13)
     }
-    LinearProgressIndicator(progress = { answers.size.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
-    Muted(methodName(q.method), 12)
+    LinearProgressIndicator(progress = { answers.values.count { it.q.method != "intro" }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
+    Muted(if (q.method == "intro") "✨ Yeni kelime" else methodName(q.method), 12)
     key(q.i, queue.size) {
         when (q.method) {
             "write" -> WriteQ(q) { record(listOf(it)) }
@@ -142,6 +149,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             "match" -> MatchQ(group) { record(it) }
             "build" -> BuildQ(q) { record(listOf(it)) }
             "sentence" -> SentenceQ(q) { record(listOf(it)) }
+            "intro" -> IntroQ(q) { record(listOf(it)) }
             else -> FlipQ(q) { record(listOf(it)) }
         }
     }
@@ -170,6 +178,27 @@ private fun BigButton(text: String, color: Color = C.accent, enabled: Boolean = 
     Button(enabled = enabled, onClick = onClick, modifier = modifier.height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = color)) {
         Text(text, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
+}
+
+/** ✨ Öğren dersinde yeni kelime tanıtımı (puanlanmaz) */
+@Composable
+private fun IntroQ(q: VQ, onResult: (VAns) -> Unit) {
+    val c = q.card ?: return
+    val tts = rememberTts()
+    LaunchedEffect(c.id) { delay(300); tts.say(c.fr, Locale.FRENCH) }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Muted("🇫🇷 Fransızca", 13)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(c.fr, color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+                TextButton(onClick = { tts.say(c.fr, Locale.FRENCH) }) { Text("🔊", fontSize = 22.sp) }
+            }
+            Muted("🇩🇪 Almanca", 13)
+            Text(c.de, color = C.text, fontSize = 22.sp, textAlign = TextAlign.Center)
+            c.ex?.let { Text("„$it“", color = C.muted, fontSize = 14.sp, textAlign = TextAlign.Center) }
+        }
+    }
+    BigButton("Anladım ›") { onResult(VAns(q, true)) }
 }
 
 /** 🃏 Kart çevir */
@@ -520,7 +549,12 @@ private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSO
                     .onFailure { err = "Başlatılamadı (internet?)"; starting = false }
             }
         }
-    } else run.regen?.let { g -> BigButton("↻ Testi baştan yap (yeni sorular)", C.accent) { onRun(run.copy(items = g(), id = System.nanoTime())) } }
+    } else run.regen?.let { g ->
+        BigButton(if (run.source == "learn") "▶ Sonraki ders" else "↻ Testi baştan yap (yeni sorular)", C.accent) {
+            val items = g()
+            if (items.isEmpty()) err = "Bu ünitede yeni ders kalmadı 🎉" else onRun(run.copy(items = items, id = System.nanoTime()))
+        }
+    }
     Button(onClick = onExit, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Tamam", color = C.text) }
 }
 
@@ -563,4 +597,108 @@ fun genItems(decks: List<app.orbit.data.VDeck>, method: String, dir: String, src
         else -> all.sortedWith(compareBy<VCard>({ it.learned }, { it.box }, { -it.wrong }).thenBy { Math.random() })
     }
     return pool.take(n).shuffled().mapIndexed { k, c -> VQ(method, card = c, dir = d(), i = k) }
+}
+
+/** Akıllı seçim oranları (yüzde) */
+val SMART_DEFAULT = linkedMapOf("hard" to 30, "due" to 25, "learning" to 15, "stale" to 10, "new" to 20)
+val CAT_NAME = mapOf("hard" to "Zorlandıklarım", "due" to "Tekrar zamanı gelenler", "learning" to "Çalıştıklarım", "stale" to "Uzun süredir görmediklerim", "new" to "Yeniler", "known" to "Bildiklerim")
+
+/** Son 14 günün başarı oranı (10 sorudan azsa null) */
+fun recentAccuracy(s: VState): Double? {
+    val cutoff = java.time.Instant.now().minusSeconds(14 * 86400L).toString()
+    val r = s.recent.filter { it.at >= cutoff }
+    val n = r.sumOf { it.cards }
+    return if (n < 10) null else r.sumOf { it.known }.toDouble() / n
+}
+
+/** Kelime seç: smart | hard | new | all | pick */
+fun pickWords(s: VState, cards: List<VCard>, src: String, n: Int, picked: Set<String> = emptySet(), ratios: Map<String, Int> = SMART_DEFAULT): List<VCard> {
+    val all = cards.distinctBy { it.id }
+    if (n <= 0 || all.isEmpty()) return emptyList()
+    val byCat = all.shuffled().groupBy { it.cat(s.today) }
+    val res = mutableListOf<VCard>()
+    fun take(list: List<VCard>, k: Int) {
+        var added = 0
+        for (c in list) { if (res.size >= n || added >= k) break; if (res.none { it.id == c.id }) { res.add(c); added++ } }
+    }
+    when (src) {
+        "pick" -> return all.filter { it.id in picked }.shuffled().take(n)
+        "hard" -> { take(byCat["hard"].orEmpty(), n); take(byCat["due"].orEmpty() + byCat["learning"].orEmpty(), n) }
+        "new" -> take(byCat["new"].orEmpty(), n)
+        "smart" -> {
+            val w = ratios.toMutableMap()
+            recentAccuracy(s)?.let { acc ->
+                if (acc >= 0.85) { w["new"] = (w["new"] ?: 0) + 10; w["hard"] = (w["hard"] ?: 0) + 5; w["due"] = ((w["due"] ?: 0) - 10).coerceAtLeast(0); w["learning"] = ((w["learning"] ?: 0) - 5).coerceAtLeast(0) }
+                else if (acc < 0.6) { w["new"] = ((w["new"] ?: 0) - 10).coerceAtLeast(0); w["due"] = (w["due"] ?: 0) + 5; w["learning"] = (w["learning"] ?: 0) + 5 }
+            }
+            val tot = w.values.sum().coerceAtLeast(1)
+            for ((cat, pct) in w) take(byCat[cat].orEmpty(), Math.round(n * pct / tot.toDouble()).toInt())
+        }
+    }
+    // Eksik kalırsa: önce zor/tekrar/çalışılan, sonra yeni, en son bilinenler
+    for (cat in listOf("hard", "due", "learning", "stale", "new", "known")) for (c in byCat[cat].orEmpty()) { if (res.size >= n) break; if (res.none { it.id == c.id }) res.add(c) }
+    return res.shuffled()
+}
+
+/** Kelimenin durumuna göre soru şekli: yeni → eşleştir, zayıf → seçmeli, oturmuş → yaz */
+fun autoMethod(c: VCard, day: java.time.LocalDate): String = when (c.cat(day)) {
+    "new" -> "match"
+    "hard" -> "quiz"
+    else -> if (c.box <= 2) "quiz" else "write"
+}
+
+/** Karışık / seçili şekillerle soru listesi. methods boşsa Orbit seçer. */
+fun buildQuestions(s: VState, decks: List<VDeck>, src: String, words: Int, methods: Map<String, Int>, dir: String, picked: Set<String> = emptySet(), ratios: Map<String, Int> = SMART_DEFAULT, sentences: Int = 0): List<VQ> {
+    fun d() = if (dir == "mixed") (if (Math.random() < 0.5) "fr_de" else "de_fr") else dir
+    val cards = decks.flatMap { it.cards }
+    val sents = decks.flatMap { it.sentences }.shuffled()
+    val out = mutableListOf<VQ>()
+    if (methods.isEmpty()) {
+        val ws = pickWords(s, cards, src, words, picked, ratios)
+        val grouped = ws.map { it to autoMethod(it, s.today) }.let { l -> if (l.count { it.second == "match" } < 2) l.map { if (it.second == "match") it.first to "quiz" else it } else l }
+        for (m in listOf("match", "quiz", "write")) for ((c, mm) in grouped) if (mm == m) out.add(VQ(m, card = c, dir = d()))
+        val sn = if (sentences > 0) sentences else (words / 5)
+        sents.take(sn).forEachIndexed { k, x -> out.add(VQ(if (k % 2 == 0) "build" else "sentence", sent = x, dir = if (k % 2 == 0) "de_fr" else d())) }
+    } else {
+        val wordTotal = methods.filterKeys { !isSentenceMethod(it) }.values.sum()
+        val ws = pickWords(s, cards, src, wordTotal, picked, ratios)
+        var pos = 0
+        for ((m, n) in methods) {
+            if (n <= 0) continue
+            if (isSentenceMethod(m)) sents.filter { x -> out.none { it.sent?.id == x.id } }.take(n).forEach { out.add(VQ(m, sent = it, dir = if (m == "build") "de_fr" else d())) }
+            else { ws.drop(pos).take(n).forEach { out.add(VQ(m, card = it, dir = d())) }; pos += n }
+        }
+    }
+    return out.mapIndexed { k, q -> q.copy(i = k) }
+}
+
+/** Öğren dersi: 5 yeni kelime (tanıt → eşleştir → seç → yaz) + 5 tekrar + 2 cümle */
+fun buildLesson(s: VState, d: VDeck): List<VQ> {
+    val fresh = d.cards.filter { it.isNew && !it.opt }.ifEmpty { d.cards.filter { it.isNew } }.take(5)
+    val review = d.cards.filter { !it.isNew && !it.learned }.sortedWith(compareBy<VCard>({ it.cat(s.today) != "hard" }, { it.cat(s.today) != "due" }, { it.box })).take(10 - fresh.size)
+        .ifEmpty { d.cards.filter { it.learned }.shuffled().take(10 - fresh.size) }
+    if (fresh.isEmpty() && review.isEmpty()) return emptyList()
+    val out = mutableListOf<VQ>()
+    fresh.forEach { out.add(VQ("intro", card = it, dir = "fr_de")) }
+    if (fresh.size >= 2) fresh.shuffled().forEach { out.add(VQ("match", card = it, dir = "fr_de")) }
+    (fresh + review).shuffled().forEach { out.add(VQ("quiz", card = it, dir = if (Math.random() < 0.5) "fr_de" else "de_fr")) }
+    (fresh + review.filter { it.box >= 2 }).shuffled().take(5).forEach { out.add(VQ("write", card = it, dir = "de_fr")) }
+    val sents = d.sentences.shuffled().take(2)
+    sents.forEachIndexed { k, x -> out.add(VQ(if (k == 0) "build" else "sentence", sent = x, dir = "de_fr")) }
+    return out.mapIndexed { k, q -> q.copy(i = k) }
+}
+
+/** Günlük seri: art arda çalışılan gün sayısı */
+fun streak(s: VState): Int {
+    val zone = java.time.ZoneId.of("Europe/Berlin")
+    val days = s.recent.mapNotNull { runCatching { java.time.OffsetDateTime.parse(it.at).atZoneSameInstant(zone).toLocalDate() }.getOrNull() }.toSet()
+    var d = s.today
+    if (d !in days) d = d.minusDays(1)
+    var n = 0
+    while (d in days) { n++; d = d.minusDays(1) }
+    return n
+}
+fun lessonsToday(s: VState): Int {
+    val zone = java.time.ZoneId.of("Europe/Berlin")
+    return s.recent.count { it.source == "learn" && runCatching { java.time.OffsetDateTime.parse(it.at).atZoneSameInstant(zone).toLocalDate() == s.today }.getOrDefault(false) }
 }

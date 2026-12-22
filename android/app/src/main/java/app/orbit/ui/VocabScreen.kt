@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -135,7 +136,9 @@ fun VocabScreen() {
             val d = s.decks.firstOrNull { it.id == page.removePrefix("unit:") }
             if (d == null) page = "home" else UnitScreen(s, d, onBack = { page = "home" }, onWords = { page = "deck:${d.id}" }, onStart = { run = it })
         }
-        else -> VocabHome(s, note, testErr, onTest = { startTest(it) }, onUnit = { page = "unit:$it" }, onStart = { run = it })
+        page == "learn" -> LearnScreen(s, onBack = { page = "home" }, onStart = { run = it })
+        page == "custom" -> CustomTestScreen(s, onBack = { page = "home" }, onStart = { run = it })
+        else -> VocabHome(s, note, testErr, onTest = { startTest(it) }, onUnit = { page = "unit:$it" }, onStart = { run = it }, onPage = { page = it })
     }
 }
 
@@ -158,7 +161,7 @@ private fun counts(cards: List<VCard>) = Triple(cards.count { it.isNew }, cards.
 private fun recentWrong(s: VState): Set<String> = s.recent.take(20).flatMap { it.wrong }.toSet()
 
 @Composable
-private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (String) -> Unit, onUnit: (String) -> Unit, onStart: (VRun) -> Unit) {
+private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (String) -> Unit, onUnit: (String) -> Unit, onStart: (VRun) -> Unit, onPage: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var newDeck by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
@@ -194,6 +197,17 @@ private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (Strin
         }
     }
     testErr?.let { Text(it, color = C.warn, fontSize = 14.sp) }
+    val st = remember(s) { streak(s) }
+    val lt = remember(s) { lessonsToday(s) }
+    BigTile("🚀", "Öğren", "Ders ders ilerle · bugün $lt / 2 ders" + if (st > 0) " · 🔥 $st gün" else "", C.accent) { onPage("learn") }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigTile("🧪", "Kendi testim", "Seç, oluştur, çöz", C.surface2, Modifier.weight(1f)) { onPage("custom") }
+        BigTile("🎲", "Rastgele test", "15 soru, karışık", C.surface2, Modifier.weight(1f)) {
+            val decks = s.decks.filter { it.book != null && it.cards.any { c -> !c.isNew } }.ifEmpty { s.decks.filter { it.book != null } }
+            val gen = { buildQuestions(s, decks, "smart", 12, emptyMap(), "mixed", sentences = 3) }
+            onStart(VRun(gen(), "mixed", "mixed", decks.map { it.id }, "🎲 Rastgele test", regen = gen, source = "selftest"))
+        }
+    }
     val due = remember(s) { Vocab.buildSession(s) }
     if (due.isNotEmpty() && s.decks.any { it.study }) Button(
         onClick = { onStart(VRun(due.mapIndexed { k, c -> VQ("flip", card = c, dir = s.settings.direction, i = k) }, "flip", s.settings.direction, emptyList(), "Bugünkü tekrar")) },
@@ -228,6 +242,188 @@ private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (Strin
         )
     }
     if (settings) VocabSettingsDialog(s) { settings = false }
+}
+
+@Composable
+private fun BigTile(icon: String, title: String, sub: String, bg: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(18.dp)).background(bg).border(1.dp, C.line, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(icon, fontSize = 30.sp)
+        Column {
+            Text(title, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(sub, color = C.text.copy(alpha = 0.75f), fontSize = 12.sp)
+        }
+    }
+}
+
+/** 🚀 Öğren: ünite ünite dersler (hepsi açık) */
+@Composable
+private fun LearnScreen(s: VState, onBack: () -> Unit, onStart: (VRun) -> Unit) {
+    val units = s.decks.filter { it.book != null && it.cards.isNotEmpty() }.sortedBy { it.unit ?: 99 }
+    val st = streak(s); val lt = lessonsToday(s)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onBack) { Text("‹ Geri") }
+        Text("🚀 Öğren", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    }
+    Card {
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatBox("🔥", "$st gün", Modifier.weight(1f), C.warn)
+            StatBox("🎯", "$lt / 2 ders", Modifier.weight(1f), if (lt >= 2) C.good else C.text)
+            StatBox("✓", "${s.decks.filter { it.book != null }.sumOf { d -> d.cards.count { it.learned } }} kelime", Modifier.weight(1f), C.good)
+        }
+    }
+    Muted("Her ders yaklaşık 5 dakika: yeni kelimeler önce tanıtılır, sonra eşleştir, seç, yaz ve cümle kur. Bir kelime farklı günlerde birkaç kez doğru bilinince \"öğrenildi\" olur.", 12)
+    for (d in units) {
+        val total = d.cards.size
+        val learned = d.cards.count { it.learned }
+        val started = d.cards.count { !it.isNew }
+        val lessons = (total + 4) / 5
+        val done = (started / 5).coerceAtMost(lessons)
+        val (u, title) = d.shortName
+        Card(Modifier.clickable {
+            val gen = { buildLesson(s, d) }
+            val items = gen()
+            if (items.isNotEmpty()) onStart(VRun(items, "learn", "mixed", listOf(d.id), "$u · Ders ${(done + 1).coerceAtMost(lessons)}", regen = gen, source = "learn"))
+        }) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(u, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        if (title.isNotBlank()) Muted(title, 12)
+                    }
+                    Text(if (learned == total) "🏆" else "▶ Ders ${(done + 1).coerceAtMost(lessons)}/$lessons", color = C.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.surface2)) {
+                    if (learned > 0) Box(Modifier.weight(learned.toFloat()).fillMaxHeight().background(C.good))
+                    if (started - learned > 0) Box(Modifier.weight((started - learned).toFloat()).fillMaxHeight().background(C.warn))
+                    if (total - started > 0) Box(Modifier.weight((total - started).toFloat()).fillMaxHeight())
+                }
+                Muted("✓ $learned öğrenildi · $started başlandı · $total kelime", 12)
+            }
+        }
+    }
+}
+
+/** 🧪 Kendi testini oluştur / kayıtlı testlerim */
+@Composable
+private fun CustomTestScreen(s: VState, onBack: () -> Unit, onStart: (VRun) -> Unit) {
+    val decks = s.decks.filter { it.cards.isNotEmpty() }.sortedWith(compareBy({ it.book == null }, { it.unit ?: 99 }, { it.name }))
+    val sel = remember { mutableStateMapOf<String, Boolean>() }
+    var src by remember { mutableStateOf("smart") }
+    var mixed by remember { mutableStateOf(true) }
+    val counts = remember { mutableStateMapOf("quiz" to 10) }
+    var total by remember { mutableIntStateOf(15) }
+    var dir by remember { mutableStateOf("mixed") }
+    var picking by remember { mutableStateOf(false) }
+    val picked = remember { mutableStateMapOf<String, Boolean>() }
+    var saveName by remember { mutableStateOf<String?>(null) }
+    var mine by remember { mutableStateOf(Vocab.myTests()) }
+    val chosen = decks.filter { sel[it.id] == true }
+
+    fun specJson(name: String) = org.json.JSONObject().put("name", name).put("decks", org.json.JSONArray(chosen.map { it.id })).put("src", src)
+        .put("mixed", mixed).put("total", total).put("dir", dir)
+        .put("counts", org.json.JSONObject(counts.filterValues { it > 0 }.toMap()))
+        .put("picked", org.json.JSONArray(picked.filterValues { it }.keys.toList()))
+    fun runFrom(o: org.json.JSONObject): VRun? {
+        val ds = (0 until (o.optJSONArray("decks")?.length() ?: 0)).mapNotNull { k -> s.decks.firstOrNull { it.id == o.getJSONArray("decks").getString(k) } }
+        if (ds.isEmpty()) return null
+        val cs = o.optJSONObject("counts")?.let { c -> c.keys().asSequence().associateWith { c.optInt(it) } } ?: emptyMap()
+        val pk = o.optJSONArray("picked")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+        val isMixed = o.optBoolean("mixed", true)
+        val tot = o.optInt("total", 15)
+        val gen = { buildQuestions(s, ds, o.optString("src", "smart"), if (isMixed) (tot * 4 / 5).coerceAtLeast(1) else 0, if (isMixed) emptyMap() else cs, o.optString("dir", "mixed"), pk, sentences = if (isMixed) tot - (tot * 4 / 5) else 0) }
+        val items = gen()
+        if (items.isEmpty()) return null
+        return VRun(items, "mixed", o.optString("dir", "mixed"), ds.map { it.id }, "🧪 " + o.optString("name").ifBlank { "Kendi testim" }, regen = gen, source = "selftest")
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onBack) { Text("‹ Geri") }
+        Text("🧪 Kendi testim", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    }
+    if (mine.isNotEmpty()) {
+        Title("Testlerim")
+        for (o in mine) Card(Modifier.clickable { runFrom(o)?.let(onStart) }) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(o.optString("name"), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Muted("${o.optJSONArray("decks")?.length() ?: 0} ünite · " + (if (o.optBoolean("mixed", true)) "karışık · ${o.optInt("total")} soru" else "seçili şekiller") + " · her seferinde yeni sorular", 12)
+                }
+                Text("▶", color = C.accent, fontSize = 18.sp)
+                TextButton(onClick = { mine = mine.filter { it !== o }; Vocab.saveMyTests(mine) }) { Text("🗑") }
+            }
+        }
+    }
+    Card {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Title("Yeni test")
+            Muted("1 · Üniteler", 13)
+            FlowChips(decks, { sel[it.id] == true }, { d -> if (d.book != null) d.shortName.first else d.name }) { sel[it.id] = sel[it.id] != true }
+            Muted("2 · Kelimeler", 13)
+            for (row in listOf(listOf("smart" to "🧠 Akıllı", "hard" to "✗ Zorlandıklarım", "new" to "✨ Yeniler"), listOf("all" to "📚 Hepsi", "pick" to "☑️ Tek tek"))) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((k, l) in row) Pick(l, src == k, Modifier.weight(1f)) { src = k; if (k == "pick") picking = true }
+            }
+            if (src == "smart") Muted("Orbit zorlandığın, tekrar zamanı gelen, yeni ve uzun süredir görmediğin kelimeleri karıştırır.", 12)
+            Muted("3 · Soru şekilleri", 13)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pick("🔀 Karışık", mixed, Modifier.weight(1f), "Orbit seçsin") { mixed = true }
+                Pick("🎛 Ben seçeyim", !mixed, Modifier.weight(1f)) { mixed = false }
+            }
+            if (mixed) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (x in listOf(10, 15, 20, 30)) Pick("$x", total == x, Modifier.weight(1f)) { total = x } }
+            } else {
+                for ((m, l, _) in STUDY_METHODS) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(l, color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { counts[m] = ((counts[m] ?: 0) - 5).coerceAtLeast(0) }) { Text("−", fontSize = 20.sp) }
+                    Text("${counts[m] ?: 0}", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { counts[m] = ((counts[m] ?: 0) + 5).coerceAtMost(50) }) { Text("+", fontSize = 20.sp) }
+                }
+            }
+            Muted("Yön", 13)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for ((k, lb) in DIRS) Pick(lb, dir == k, Modifier.weight(1f)) { dir = k } }
+            val ok = chosen.isNotEmpty() && (mixed || counts.values.sum() > 0)
+            Button(enabled = ok, onClick = { runFrom(specJson("Kendi testim"))?.let(onStart) }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.accent)) { Text("▶ Başla") }
+            TextButton(enabled = ok, onClick = { saveName = chosen.joinToString(", ") { if (it.book != null) it.shortName.first else it.name } }) { Text("💾 Testlerime kaydet") }
+            if (chosen.isEmpty()) Muted("Önce en az bir ünite seç.", 12)
+        }
+    }
+    if (picking) {
+        val pool = chosen.flatMap { it.cards }
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Kelimeleri seç") },
+            text = {
+                Column(Modifier.height(420.dp).verticalScroll(rememberScrollState())) {
+                    if (pool.isEmpty()) Muted("Önce ünite seç.", 12)
+                    for (c in pool) Row(Modifier.fillMaxWidth().clickable { picked[c.id] = picked[c.id] != true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (picked[c.id] == true) "☑" else "☐", color = C.accent, fontSize = 20.sp)
+                        Text("  ${c.fr} – ${c.de}", color = if (c.hard) C.warn else C.text, fontSize = 15.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = false }) { Text("Tamam (${picked.count { it.value }})") } },
+        )
+    }
+    saveName?.let { n0 ->
+        var name by remember { mutableStateOf(n0) }
+        AlertDialog(
+            onDismissRequest = { saveName = null },
+            title = { Text("Testi kaydet") },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Ad") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { mine = mine + specJson(name.trim()); Vocab.saveMyTests(mine); saveName = null }) { Text("Kaydet") } },
+            dismissButton = { TextButton(onClick = { saveName = null }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FlowChips(decks: List<VDeck>, on: (VDeck) -> Boolean, label: (VDeck) -> String, toggle: (VDeck) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (d in decks) Pick(label(d), on(d), sub = null) { toggle(d) }
+    }
 }
 
 @Composable

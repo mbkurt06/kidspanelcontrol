@@ -209,7 +209,7 @@ private fun QuestionBox(label: String, text: String, sub: String?, sayFr: Boolea
 private fun ResultLine(r: Vocab.Check, given: String, practice: Boolean, practiceOk: Boolean) {
     val (txt, col) = when {
         practiceOk -> "✓ Güzel, doğru yazdın" to C.good
-        practice -> ("✗ " + (r.note ?: "Yanlış") + " · doğrusunu yaz") to C.bad
+        practice -> ("✗ " + (r.note ?: "Yanlış") + " · istersen doğrusunu yazıp dene") to C.bad
         r.grade == Vocab.Grade.NEAR -> "≈ ${r.note}" to C.warn
         else -> "✓ Doğru!" to C.good
     }
@@ -350,7 +350,7 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
     val practiceOk = practice && ok(Vocab.check(input.text, expected))
     fun next() { onResult(VAns(q, ok(result), given)) }
     fun submit(giveUp: Boolean = false) {
-        if (result != null) { if (!practice || practiceOk) next(); return }
+        if (result != null) { next(); return }
         val r = if (giveUp) Vocab.Check(Vocab.Grade.WRONG, null) else Vocab.check(input.text, expected)
         given = input.text
         result = r
@@ -363,7 +363,7 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
     result?.let { ResultLine(it, given, practice, practiceOk) }
     OutlinedTextField(
         input, { if (result == null || practice) input = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
-        singleLine = true, label = { Text(if (practice) "✍️ Şimdi doğrusunu yaz" else flag(!fr)) },
+        singleLine = true, label = { Text(if (practice) "✍️ Doğrusunu yazıp dene (isteğe bağlı)" else flag(!fr)) },
         isError = practice && input.text.isNotBlank() && !practiceOk,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -376,7 +376,7 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
         if (result == null) {
             Button(onClick = { submit(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { submit() }
-        } else BigButton(if (practice && !practiceOk) "Önce doğrusunu yaz" else "Devam ›", enabled = !practice || practiceOk) { next() }
+        } else BigButton("Devam ›") { next() }
     }
     })
 }
@@ -390,6 +390,8 @@ private fun QuizQ(s: VState, q: VQ, onResult: (VAns) -> Unit) {
     val options = remember(c.id) { Vocab.optionCards(s, c, answerFr = !fr) }
     var chosen by remember { mutableStateOf<String?>(null) }
     var confirmed by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf<Boolean?>(null) } // ilk cevap puanlanır
+    var firstGiven by remember { mutableStateOf<String?>(null) }
     QLayout(body = {
     QuestionBox(flag(fr), if (fr) c.fr else c.de, if (fr) "Almancası hangisi?" else "Fransızcası hangisi?", fr, tts)
     for (o in options) {
@@ -417,10 +419,14 @@ private fun QuizQ(s: VState, q: VQ, onResult: (VAns) -> Unit) {
     }, actions = {
     if (!confirmed) BigButton("Cevabı onayla", enabled = chosen != null) {
         confirmed = true
+        if (first == null) { first = chosen == c.id; firstGiven = options.firstOrNull { it.id == chosen }?.let { if (fr) it.de else it.fr } }
         tts.say(if (fr) c.de else c.fr, loc(!fr))
     } else {
-        Text(if (chosen == c.id) "✓ Doğru!" else "✗ Doğrusu: ${if (fr) c.de else c.fr}", color = if (chosen == c.id) C.good else C.bad, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        BigButton("Devam ›") { onResult(VAns(q, chosen == c.id, options.firstOrNull { it.id == chosen }?.let { if (fr) it.de else it.fr })) }
+        Text(if (chosen == c.id) "✓ Doğru!" else "✗ Doğrusu: ${if (fr) c.de else c.fr}", color = if (chosen == c.id) C.good else C.bad, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (chosen != c.id) Button(onClick = { confirmed = false; chosen = null }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("↻ Tekrar dene", color = C.text) }
+            BigButton("Devam ›", modifier = Modifier.weight(1f)) { onResult(VAns(q, first == true, firstGiven)) }
+        }
     }
     })
 }
@@ -491,6 +497,8 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
     val pool = remember { mutableStateListOf<Int>().apply { addAll(tokens.indices.shuffled().let { if (tokens.size > 1 && it == tokens.indices.toList()) it.reversed() else it }) } }
     val placed = remember { mutableStateListOf<Int>() }
     var checked by remember { mutableStateOf<Boolean?>(null) }
+    var first by remember { mutableStateOf<Boolean?>(null) } // ilk deneme puanlanır
+    var firstBuilt by remember { mutableStateOf("") }
     val built = placed.joinToString(" ") { tokens[it] }
     QLayout(body = {
     QuestionBox(flag(false), sn.de, "Fransızca cümleyi kur", false, tts)
@@ -509,9 +517,13 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
     when (checked) {
         null -> BigButton("Kontrol et", enabled = pool.isEmpty()) {
             checked = Vocab.sameSentence(built, sn.fr)
+            if (first == null) { first = checked; firstBuilt = built }
             tts.say(sn.fr, Locale.FRENCH)
         }
-        else -> BigButton("Devam ›") { onResult(VAns(q, checked == true, built)) }
+        else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (checked == false) Button(onClick = { pool.addAll(placed); placed.clear(); checked = null }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("↻ Tekrar dene", color = C.text) }
+            BigButton("Devam ›", modifier = Modifier.weight(1f)) { onResult(VAns(q, first == true, firstBuilt)) }
+        }
     }
     })
 }
@@ -550,7 +562,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
     result?.let { ResultLine(it, given, practice, practiceOk) }
     OutlinedTextField(
         input, { if (result == null || practice) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        label = { Text(if (practice) "✍️ Şimdi doğrusunu yaz" else flag(!fr)) },
+        label = { Text(if (practice) "✍️ Doğrusunu yazıp dene (isteğe bağlı)" else flag(!fr)) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     )
     val r = result
@@ -561,7 +573,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
             Button(onClick = { check(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { check(false) }
         }
-    } else BigButton(if (practice && !practiceOk) "Önce doğrusunu yaz" else "Devam ›", enabled = !practice || practiceOk) { onResult(VAns(q, ok(), given)) }
+    } else BigButton("Devam ›") { onResult(VAns(q, ok(), given)) }
     })
 }
 

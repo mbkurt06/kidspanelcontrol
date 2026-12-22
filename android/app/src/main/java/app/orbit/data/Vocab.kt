@@ -79,6 +79,8 @@ data class VTest(
     /** practice | school_test | school_exam */
     val kind: String = "practice", val sections: List<VSection> = emptyList(), val timeLimitMin: Int = 0,
     val startedAt: Long = System.currentTimeMillis(), val passGrade: Int = 3,
+    /** fr | math; matematikte cevap şekli: mc | write | mixed */
+    val subject: String = "fr", val answerMode: String = "mc",
 ) {
     val school: Boolean get() = kind != "practice"
     val deadline: Long? get() = if (timeLimitMin > 0) startedAt + timeLimitMin * 60_000L else null
@@ -254,7 +256,9 @@ object Vocab {
                 VSection(x.optString("type"), x.optString("title").ifBlank { sectionName(x.optString("type")) }, x.optDouble("points", 0.0)) } } }.orEmpty(),
             timeLimitMin = o.optInt("time_limit_min", 0),
             startedAt = runCatching { java.time.OffsetDateTime.parse(o.optString("started_at")).toInstant().toEpochMilli() }.getOrDefault(System.currentTimeMillis()),
-            passGrade = o.optInt("pass_grade", 3))
+            passGrade = o.optInt("pass_grade", 3),
+            subject = o.optString("subject", "fr").ifBlank { "fr" },
+            answerMode = o.optString("answer_mode", "mc").let { if (it == "mixed" || it.isBlank()) (if (Math.random() < 0.5) "mc" else "write") else it })
     }
 
     /** Görev testi bitti: sunucu puanı ve kazanılan süreyi hesaplar, görevi kapatır */

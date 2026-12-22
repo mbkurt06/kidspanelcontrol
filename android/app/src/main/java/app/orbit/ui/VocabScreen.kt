@@ -136,6 +136,7 @@ fun VocabScreen() {
             val d = s.decks.firstOrNull { it.id == page.removePrefix("unit:") }
             if (d == null) page = "home" else UnitScreen(s, d, onBack = { page = "home" }, onWords = { page = "deck:${d.id}" }, onStart = { run = it })
         }
+        page == "math" -> MathScreen(onBack = { page = "home"; app.orbit.data.Vocab.openRun.value = null }, onStart = { run = it })
         page == "learn" -> LearnScreen(s, onBack = { page = "home" }, onStart = { run = it })
         page == "custom" -> CustomTestScreen(s, onBack = { page = "home" }, onStart = { run = it })
         else -> VocabHome(s, note, testErr, onTest = { startTest(it) }, onUnit = { page = "unit:$it" }, onStart = { run = it }, onPage = { page = it })
@@ -714,14 +715,14 @@ fun rememberTts(): Tts {
 @Composable
 fun LessonsScreen(open: (Screen) -> Unit) {
     Title("📖 Dersler")
-    val lessons = listOf(Triple("🇫🇷", "Fransızca", Screen.VOCAB))
-    for ((icon, name, sc) in lessons) Card(Modifier.clickable { open(sc) }) {
+    val lessons = listOf(Triple("🇫🇷", "Fransızca", "home"), Triple("➗", "Matematik", "math"))
+    for ((icon, name, pg) in lessons) Card(Modifier.clickable { StudyState.page.value = pg; StudyState.run.value = null; open(Screen.VOCAB) }) {
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(icon, fontSize = 30.sp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Muted("Öğren, kendi testin, üniteler", 12)
+                Muted(if (pg == "math") "Konular, kitaptaki sorular, karışık test" else "Öğren, kendi testin, üniteler", 12)
             }
             Text("›", color = C.muted, fontSize = 22.sp)
         }

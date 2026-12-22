@@ -1,0 +1,446 @@
+package app.orbit.ui
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.orbit.data.MDeck
+import app.orbit.data.MathEval
+import app.orbit.data.MathItems
+import app.orbit.data.VAns
+import app.orbit.data.VQ
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Matematik soru türleri */
+val MATH_METHODS = setOf("num", "term", "mc", "multi", "error", "open")
+
+fun mathMethodName(m: String) = when (m) {
+    "num" -> "🔢 Hesapla"; "term" -> "✏️ Terim"; "mc" -> "✅ Seçmeli"; "multi" -> "☑️ Birden fazla"
+    "error" -> "🔍 Hatayı bul"; "open" -> "📝 Çözüm yolu"; else -> m
+}
+
+private fun JSONArray?.strs(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
+
+// ---------------- Matematik yazımı: 3/4 kesir, x^2 üs, {..} grup ----------------
+private sealed class MN {
+    data class T(val s: String) : MN()
+    data class Fr(val n: List<MN>, val d: List<MN>) : MN()
+    data class Sup(val e: List<MN>) : MN()
+}
+
+private class MParser(val s: String) {
+    var i = 0
+    fun parse(stop: Char? = null): List<MN> {
+        val out = ArrayList<MN>(); val buf = StringBuilder()
+        fun flush() { if (buf.isNotEmpty()) { out.add(MN.T(buf.toString())); buf.clear() } }
+        while (i < s.length) {
+            val c = s[i]
+            if (stop != null && c == stop) { i++; break }
+            when {
+                c == '{' -> { i++; flush(); val g = parse('}'); if (peekSlash()) { i++; out.add(MN.Fr(g, operand())) } else out.addAll(g) }
+                c == '^' -> { i++; flush(); out.add(MN.Sup(supOperand())) }
+                c.isDigit() || c.isLetter() -> {
+                    val st = i
+                    while (i < s.length && (s[i].isLetterOrDigit() || (s[i] == ',' && i + 1 < s.length && s[i + 1].isDigit()))) i++
+                    val tok = s.substring(st, i)
+                    if (peekSlash() && isFracSide(tok) && nextIsOperand()) {
+                        i++; flush()
+                        // "3x/7" → 3 x/7 değil, bütün halinde kesir
+                        out.add(MN.Fr(listOf(MN.T(tok)), operand()))
+                    } else buf.append(tok)
+                }
+                else -> { buf.append(c); i++ }
+            }
+        }
+        flush(); return out
+    }
+    private fun peekSlash() = i < s.length && s[i] == '/'
+    private fun nextIsOperand() = i + 1 < s.length && (s[i + 1].isLetterOrDigit() || s[i + 1] == '{')
+    private fun isFracSide(t: String) = t.any { it.isDigit() } || t.length == 1
+    private fun operand(): List<MN> {
+        if (i < s.length && s[i] == '{') { i++; return parse('}') }
+        val st = i
+        while (i < s.length && (s[i].isLetterOrDigit() || (s[i] == ',' && i + 1 < s.length && s[i + 1].isDigit()))) i++
+        return listOf(MN.T(s.substring(st, i)))
+    }
+    private fun supOperand(): List<MN> {
+        if (i < s.length && (s[i] == '(' || s[i] == '{')) {
+            val close = if (s[i] == '(') ')' else '}'
+            i++; return parse(close)
+        }
+        val st = i
+        if (i < s.length && s[i] == '-') i++
+        while (i < s.length && s[i].isLetterOrDigit()) i++
+        return listOf(MN.T(s.substring(st, i)))
+    }
+}
+
+private fun pretty(s: String) = s.replace("*", "·").replace(" - ", " − ").replace("(-", "(−").let { if (it.startsWith("-")) "−" + it.drop(1) else it }
+
+@Composable
+private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        for (n in nodes) when (n) {
+            is MN.T -> Text(pretty(n.s), fontSize = size, color = color, fontWeight = if (bold) FontWeight.SemiBold else null)
+            is MN.Fr -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp).width(IntrinsicSize.Max)) {
+                MNodes(n.n, size * 0.8f, color, bold)
+                Box(Modifier.fillMaxWidth().widthIn(min = 12.dp).height(1.5.dp).background(color))
+                MNodes(n.d, size * 0.8f, color, bold)
+            }
+            is MN.Sup -> Box(Modifier.padding(bottom = (size.value * 0.6f).dp)) { MNodes(n.e, size * 0.65f, color, bold) }
+        }
+    }
+}
+
+/** Kesirleri üst üste, üsleri yukarıda gösterir; uzun metin kelime kelime satır kırar */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MathText(text: String, size: TextUnit = 18.sp, color: Color = C.text, bold: Boolean = false, center: Boolean = false) {
+    val words = remember(text) { text.split(' ').filter { it.isNotEmpty() } }
+    FlowRow(
+        horizontalArrangement = if (center) Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.Center, modifier = if (center) Modifier.fillMaxWidth() else Modifier,
+    ) {
+        // "3/7 + 6/7" gibi ifadelerde kelime grubu: operatörleri komşusuyla bir arada tut
+        for (w in words) Box(Modifier.align(Alignment.CenterVertically)) { MNodes(MParser(w).parse(), size, color, bold) }
+    }
+}
+
+@Composable
+private fun Figure(data: JSONObject) {
+    val src = data.optString("img").takeIf { it.startsWith("data:image") } ?: return
+    val bmp = remember(src) { runCatching { val b = Base64.decode(src.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() } ?: return
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(6.dp), contentAlignment = Alignment.Center) {
+        Image(bmp, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp))
+    }
+}
+
+@Composable
+private fun MathHead(q: VQ) {
+    val d = q.data ?: return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row { Text(d.optString("src"), color = C.muted, fontSize = 11.sp, modifier = Modifier.weight(1f)); if (d.optString("tag") == "teste") Text("Teste dich!", color = C.accent, fontSize = 11.sp) }
+        MathText(d.optString("q"), 16.sp)
+        d.optString("expr").takeIf { it.isNotBlank() }?.let { MathText(it, 24.sp, bold = true, center = true) }
+        Figure(d)
+    }
+}
+
+private fun scoreCol(f: Double) = when { f >= 0.999 -> C.good; f > 0 -> C.warn; else -> C.bad }
+
+@Composable
+private fun MathVerdict(f: Double, right: String?, sol: String?) {
+    Text(when { f >= 0.999 -> "✓ Doğru!"; f > 0 -> "≈ Kısmen doğru"; else -> "✗ Yanlış" }, color = scoreCol(f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    if (f < 0.999 && right != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Doğrusu: ", color = C.text, fontSize = 15.sp); MathText(right, 18.sp, bold = true) }
+    sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) { Muted("Çözüm", 11); MathText(it, 14.sp) } }
+}
+
+@Composable
+private fun OptionBox(text: String, state: Int, enabled: Boolean, onClick: () -> Unit) {
+    // state: 0 normal, 1 seçili, 2 doğru, 3 yanlış seçilmiş
+    val bg = when (state) { 1 -> C.accent.copy(alpha = 0.3f); 2 -> C.good.copy(alpha = 0.3f); 3 -> C.bad.copy(alpha = 0.3f); else -> C.surface2 }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, if (state == 1) C.accent else C.line, RoundedCornerShape(12.dp))
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp)) {
+        MathText(text, 18.sp)
+    }
+}
+
+/** Matematik sorusu. mode: mc (num/term seçmeli) | write (yazarak) */
+@Composable
+fun MathQ(q: VQ, mode: String, onResult: (VAns) -> Unit) {
+    val d = q.data ?: return
+    val asMc = q.method == "mc" || ((q.method == "num" || q.method == "term") && mode != "write" && (d.optJSONArray("wrong")?.length() ?: 0) > 0)
+    when {
+        q.method == "multi" -> MultiQ(q, onResult)
+        q.method == "error" -> ErrorQ(q, onResult)
+        q.method == "open" -> OpenQ(q, onResult)
+        asMc -> McQ(q, onResult)
+        else -> WriteMathQ(q, onResult)
+    }
+}
+
+@Composable
+private fun McQ(q: VQ, onResult: (VAns) -> Unit) {
+    val d = q.data!!
+    val opts = remember(q.i) {
+        if (q.method == "mc") d.optJSONArray("options").strs().mapIndexed { k, s -> s to (k == d.optInt("answer")) }.shuffled()
+        else (listOf(d.optString("answer") to true) + d.optJSONArray("wrong").strs().take(3).map { it to false }).shuffled()
+    }
+    var pick by remember { mutableStateOf<Int?>(null) }
+    var done by remember { mutableStateOf(false) }
+    val ok = pick?.let { opts[it].second } == true
+    QLayout(body = {
+        MathHead(q)
+        opts.forEachIndexed { k, (s, right) ->
+            OptionBox(s, when { done && right -> 2; done && pick == k -> 3; pick == k -> 1; else -> 0 }, !done) { pick = k }
+        }
+        if (done) MathVerdict(if (ok) 1.0 else 0.0, opts.first { it.second }.first, d.optString("sol"))
+    }, actions = {
+        if (!done) BigButton("Kontrol et", enabled = pick != null) { done = true }
+        else BigButton("Devam ›") { onResult(VAns(q, ok, pick?.let { opts[it].first }, if (ok) 1.0 else 0.0)) }
+    })
+}
+
+@Composable
+private fun MultiQ(q: VQ, onResult: (VAns) -> Unit) {
+    val d = q.data!!
+    val opts = d.optJSONArray("options").strs()
+    val right = d.optJSONArray("answer")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: emptySet()
+    val sel = remember { mutableStateListOf<Int>() }
+    var f by remember { mutableStateOf<Double?>(null) }
+    QLayout(body = {
+        MathHead(q)
+        Muted("Birden fazla doğru olabilir.", 12)
+        opts.forEachIndexed { k, s ->
+            val st = when { f != null && k in right -> 2; f != null && k in sel -> 3; k in sel -> 1; else -> 0 }
+            OptionBox((if (k in sel) "☑ " else "☐ ") + s, st, f == null) { if (k in sel) sel.remove(k) else sel.add(k) }
+        }
+        f?.let { MathVerdict(it, null, d.optString("sol")) }
+    }, actions = {
+        if (f == null) BigButton("Kontrol et", enabled = sel.isNotEmpty()) {
+            // her doğru işaret +, her yanlış işaret − (0'ın altına inmez)
+            val hit = sel.count { it in right }; val bad = sel.count { it !in right }
+            f = ((hit - bad).toDouble() / right.size.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+        } else BigButton("Devam ›") { onResult(VAns(q, (f ?: 0.0) >= 0.999, sel.sorted().joinToString(",") { opts[it] }, f)) }
+    })
+}
+
+@Composable
+private fun ErrorQ(q: VQ, onResult: (VAns) -> Unit) {
+    val d = q.data!!
+    val steps = d.optJSONArray("steps").strs()
+    val answer = d.optInt("answer", -1)
+    var pick by remember { mutableStateOf<Int?>(null) }
+    var done by remember { mutableStateOf(false) }
+    val ok = pick == answer
+    QLayout(body = {
+        MathHead(q)
+        Muted("Hatalı satıra dokun:", 12)
+        steps.forEachIndexed { k, s ->
+            OptionBox(s, when { done && k == answer -> 2; done && pick == k -> 3; pick == k -> 1; else -> 0 }, !done) { pick = k }
+        }
+        OptionBox("Hata yok", when { done && answer == -1 -> 2; done && pick == -1 -> 3; pick == -1 -> 1; else -> 0 }, !done) { pick = -1 }
+        if (done) MathVerdict(if (ok) 1.0 else 0.0, if (answer >= 0) "${answer + 1}. satır" else "Hata yok", d.optString("sol"))
+    }, actions = {
+        if (!done) BigButton("Kontrol et", enabled = pick != null) { done = true }
+        else BigButton("Devam ›") { onResult(VAns(q, ok, pick?.let { if (it < 0) "Hata yok" else steps.getOrNull(it) }, if (ok) 1.0 else 0.0)) }
+    })
+}
+
+@Composable
+private fun KeyRow(value: TextFieldValue, set: (TextFieldValue) -> Unit, term: Boolean) {
+    androidx.compose.foundation.layout.Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val keys = (if (term) listOf("x", "a", "y") else emptyList()) + listOf("/", "-", "+", ",", "·", "(", ")", "^2")
+        for (k in keys) Box(Modifier.clip(RoundedCornerShape(8.dp)).background(C.surface2).clickable {
+            val t = value.text; val a = value.selection.start.coerceIn(0, t.length); val b = value.selection.end.coerceIn(0, t.length)
+            set(TextFieldValue(t.substring(0, a) + k + t.substring(b), TextRange(a + k.length)))
+        }.padding(horizontal = 12.dp, vertical = 7.dp)) { Text(k, color = C.text, fontSize = 17.sp) }
+    }
+}
+
+@Composable
+private fun WriteMathQ(q: VQ, onResult: (VAns) -> Unit) {
+    val d = q.data!!
+    val term = q.method == "term"
+    val answer = d.optString("answer")
+    var input by remember { mutableStateOf(TextFieldValue("")) }
+    var f by remember { mutableStateOf<Double?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    fun check(giveUp: Boolean) {
+        if (giveUp) { f = 0.0; return }
+        val g = input.text
+        f = if (term) {
+            val factor = d.optString("factor").takeIf { it.isNotBlank() }
+            when {
+                !MathEval.sameTerm(g, answer) -> 0.0
+                factor != null && !MathEval.factored(g, factor) -> { note = "Eşdeğer ama istenen biçimde değil: $factor · ( … ) şeklinde ayır"; 0.5 }
+                else -> 1.0
+            }
+        } else if (MathEval.sameNumber(g, answer)) 1.0 else 0.0
+    }
+    QLayout(body = {
+        MathHead(q)
+        if (input.text.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) { Muted("Cevabın: ", 13); MathText(input.text, 18.sp) }
+        f?.let { MathVerdict(it, answer, d.optString("sol")) }
+        note?.let { Text(it, color = C.warn, fontSize = 13.sp) }
+        OutlinedTextField(input, { if (f == null) input = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (term) "Terim (ör. 3x + 2)" else "Sonuç (ör. 3/4 ya da 0,75)" + (d.optString("unit").takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")) },
+            keyboardOptions = KeyboardOptions(keyboardType = if (term) KeyboardType.Text else KeyboardType.Text, capitalization = KeyboardCapitalization.None))
+        if (f == null) KeyRow(input, { input = it }, term)
+    }, actions = {
+        if (f == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { check(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum", color = C.text) }
+            BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { check(false) }
+        } else BigButton("Devam ›") { onResult(VAns(q, (f ?: 0.0) >= 0.999, input.text, f)) }
+    })
+}
+
+@Composable
+private fun OpenQ(q: VQ, onResult: (VAns) -> Unit) {
+    val d = q.data!!
+    var input by remember { mutableStateOf(TextFieldValue("")) }
+    var sent by remember { mutableStateOf(false) }
+    QLayout(body = {
+        MathHead(q)
+        OutlinedTextField(input, { if (!sent) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
+            label = { Text("Çözüm yolun / gerekçen") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+        if (!sent) KeyRow(input, { input = it }, true)
+        if (sent) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) {
+            Muted("Örnek çözüm", 11); MathText(d.optString("answer"), 15.sp)
+            Muted("Testte bu soruyu ebeveynin puanlar.", 11)
+        }
+    }, actions = {
+        if (!sent) BigButton("Teslim et", enabled = input.text.isNotBlank()) { sent = true }
+        else BigButton("Devam ›") { onResult(VAns(q, false, input.text, 0.0)) }
+    })
+}
+
+fun mathText(q: VQ): Pair<String, String> {
+    val d = q.data ?: return "" to ""
+    val qq = d.optString("expr").ifBlank { d.optString("q").take(70) }
+    val a = when (q.method) {
+        "mc" -> d.optJSONArray("options").strs().getOrElse(d.optInt("answer")) { "" }
+        "multi" -> d.optJSONArray("answer")?.let { a -> val o = d.optJSONArray("options").strs(); (0 until a.length()).joinToString(", ") { o.getOrElse(a.optInt(it)) { "" } } } ?: ""
+        "error" -> d.optInt("answer", -1).let { if (it < 0) "Hata yok" else "${it + 1}. satır" }
+        else -> d.optString("answer")
+    }
+    return qq to a
+}
+
+// ---------------- Matematik ana ekranı (telefon) ----------------
+@Composable
+fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val decks by MathItems.state.collectAsState()
+    var note by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf<MDeck?>(null) }
+    val picked = remember { mutableStateListOf<String>() }
+    var mode by remember { mutableStateOf(MathPrefs.mathMode()) }
+    LaunchedEffect(Unit) { MathItems.cached(); note = withContext(Dispatchers.IO) { MathItems.load() } }
+    val ds = decks
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (open != null) TextButton(onClick = { open = null }) { Text("‹ Geri") }
+        Title(open?.name ?: "➗ Matematik")
+    }
+    if (ds == null) { Muted(note ?: "Yükleniyor…"); return }
+    if (ds.isEmpty()) { Card { Column(Modifier.padding(16.dp)) { Muted("Henüz matematik konusu yok.") } }; return }
+    Card {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Cevap şekli", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            for ((k, l) in listOf("mc" to "✅ Seçmeli", "write" to "✏️ Yazarak")) {
+                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(14.dp)).background(if (mode == k) C.accent else C.surface2)
+                    .clickable { mode = k; MathPrefs.setMathMode(k) }.padding(horizontal = 12.dp, vertical = 7.dp)) { Text(l, color = if (mode == k) Color.White else C.text, fontSize = 13.sp) }
+            }
+        }
+    }
+    fun run(items: List<app.orbit.data.MItem>, title: String, deckIds: List<String>) {
+        if (items.isEmpty()) return
+        onStart(VRun(items.mapIndexed { k, it -> MathItems.q(it, k) }, "math", "math", deckIds, title, mode = mode,
+            regen = { items.shuffled().mapIndexed { k, it -> MathItems.q(it, k) } }))
+    }
+    val o = open
+    if (o != null) {
+        Card {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Muted("${o.items.size} soru · ${o.done} çözüldü · ${o.right} doğru", 13)
+                BigButton("▶ Tüm sorular (${o.items.size})") { run(o.items, o.name, listOf(o.id)) }
+                if (o.items.size > 10) BigButton("🎲 Rastgele 10 soru", C.surface2) { run(o.items.shuffled().take(10), o.name, listOf(o.id)) }
+                val wrong = o.items.filter { it.last == false }
+                if (wrong.isNotEmpty()) BigButton("↻ Yanlış yaptıklarım (${wrong.size})", C.warn) { run(wrong, o.name + " · yanlışlar", listOf(o.id)) }
+                val fresh = o.items.filter { it.last == null }
+                if (fresh.isNotEmpty() && fresh.size < o.items.size) BigButton("✨ Henüz çözmediklerim (${fresh.size})", C.surface2) { run(fresh, o.name + " · yeni", listOf(o.id)) }
+                val teste = o.items.filter { it.data.optString("tag") == "teste" || it.data.optString("tag") == "test" }
+                if (teste.isNotEmpty()) BigButton("📝 Teste dich! soruları (${teste.size})", C.surface2) { run(teste, o.name + " · Teste dich", listOf(o.id)) }
+            }
+        }
+        return
+    }
+    if (picked.isNotEmpty()) Card {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val sel = ds.filter { it.id in picked }
+            val all = sel.flatMap { it.items }
+            Muted("${sel.size} konu seçili · ${all.size} soru", 13)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Hepsi", modifier = Modifier.weight(1f)) { run(all.shuffled(), "Karışık test", picked.toList()) }
+                BigButton("15 soru", C.surface2, modifier = Modifier.weight(1f)) { run(all.shuffled().take(15), "Karışık test", picked.toList()) }
+            }
+            TextButton(onClick = { picked.clear() }) { Text("Seçimi temizle") }
+        }
+    }
+    for ((unit, list) in ds.groupBy { it.unit }) {
+        Text(romanUnit(unit) + " · " + (list.first().book ?: ""), color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        for (d in list) Card(Modifier.clickable { open = d }) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(d.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    val pct = if (d.done == 0) null else d.right * 100 / d.done
+                    Muted("${d.items.size} soru · ${d.done} çözüldü" + (pct?.let { " · %$it doğru" } ?: ""), 12)
+                }
+                val on = d.id in picked
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) C.accent else C.surface2).clickable { if (on) picked.remove(d.id) else picked.add(d.id) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)) { Text(if (on) "✓" else "+", color = if (on) Color.White else C.text, fontSize = 15.sp) }
+            }
+        }
+    }
+    Muted("Konuya dokun: tüm soruları ya da yanlışlarını çöz. + ile birden fazla konuyu seçip karışık test yap. Kendi çalışman süre kazandırmaz.", 12)
+}
+
+private fun romanUnit(u: Int) = listOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII").getOrElse(u) { u.toString() }
+
+private object MathPrefs {
+    fun mathMode(): String = app.orbit.data.Store.prefs().getString("mathMode", "mc") ?: "mc"
+    fun setMathMode(m: String) = app.orbit.data.Store.prefs().edit().putString("mathMode", m).apply()
+}

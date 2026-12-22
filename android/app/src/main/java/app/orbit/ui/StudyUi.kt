@@ -96,6 +96,8 @@ data class VRun(
     val title: String, val test: VTest? = null, val regen: (() -> List<VQ>)? = null, val id: Long = System.nanoTime(),
     /** self | selftest | learn */
     val source: String = "self",
+    /** matematik: mc (seçmeli) | write (yazarak) */
+    val mode: String = "mc",
 )
 
 @Composable
@@ -165,6 +167,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
                 q.method == "intro" -> "✨ Yeni kelime"
                 secName != null -> "${('A' + q.sec)} · $secName"
                 q.method in SCHOOL_METHODS -> schoolMethodName(q.method)
+                q.method in MATH_METHODS -> mathMethodName(q.method)
                 else -> methodName(q.method)
             }, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
@@ -189,6 +192,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             "sentence" -> SentenceQ(q) { record(listOf(it)) }
             "intro" -> IntroQ(q) { record(listOf(it)) }
             in SCHOOL_METHODS -> SchoolQ(q) { record(listOf(it)) }
+            in MATH_METHODS -> MathQ(q, run.test?.answerMode ?: run.mode) { record(listOf(it)) }
             else -> FlipQ(q) { record(listOf(it)) }
         }
     }
@@ -604,7 +608,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
 }
 
 private fun qText(q: VQ): Pair<String, String> {
-    if (q.item != null) return schoolText(q)
+    if (q.item != null) return if (q.method in MATH_METHODS) mathText(q) else schoolText(q)
     val fr = askFr(q)
     q.card?.let { return if (fr) it.fr to it.de else it.de to it.fr }
     q.sent?.let { return if (q.method == "build" || !fr) it.de to it.fr else it.fr to it.de }
@@ -667,9 +671,9 @@ private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSO
     }
     err?.let { Text(it, color = C.bad, fontSize = 14.sp) }
     }, actions = {
-    val again = wrong.filter { it.q.item == null }
-    if (again.isNotEmpty()) BigButton("↻ Yanlış kelimeleri tekrar çalış" + if (run.test != null) " (süre kazandırmaz)" else "", C.warn) {
-        onRun(VRun(again.mapIndexed { k, a -> a.q.copy(i = k, sec = -1) }, run.method, run.dir, run.deckIds, "Yanlışlar"))
+    val again = wrong.filter { it.q.item == null || it.q.method in MATH_METHODS }
+    if (again.isNotEmpty()) BigButton("↻ Yanlışları tekrar çalış" + if (run.test != null) " (süre kazandırmaz)" else "", C.warn) {
+        onRun(VRun(again.mapIndexed { k, a -> a.q.copy(i = k, sec = -1) }, if (again.any { it.q.method in MATH_METHODS }) "math" else run.method, run.dir, run.deckIds, "Yanlışlar", mode = run.test?.answerMode ?: run.mode))
     }
     val t = run.test
     if (t != null) {

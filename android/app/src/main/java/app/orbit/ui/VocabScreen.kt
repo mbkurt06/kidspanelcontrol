@@ -86,8 +86,8 @@ fun VocabScreen() {
     val live by Live.state.collectAsState()
     val openRun by Vocab.openRun.collectAsState()
     var note by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableStateOf("home") } // home | unit:<id> | deck:<id>
-    var run by remember { mutableStateOf<VRun?>(null) }
+    var page by StudyState.page // home | learn | custom | unit:<id> | deck:<id>
+    var run by StudyState.run
     var testErr by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         Vocab.cached()
@@ -724,4 +724,10 @@ fun LessonsScreen(open: (Screen) -> Unit) {
             Text("›", color = C.muted, fontSize = 22.sp)
         }
     }
+}
+
+/** Çalışma ekranı durumu: ekran düzeni değişse de (sabit / kayan) kaybolmaz */
+object StudyState {
+    val page = mutableStateOf("home")
+    val run = mutableStateOf<VRun?>(null)
 }

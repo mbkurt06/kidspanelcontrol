@@ -238,7 +238,10 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                 } else MessagesScreen()
                 return@Column
             }
-            if (screen == Screen.AGENDA || screen == Screen.ALARMS || screen == Screen.TIMER) {
+            if (screen == Screen.VOCAB && StudyState.run.value != null) {
+                // Çalışma / test: ekran kaymaz, düğmeler altta sabit (klavye açılınca klavyenin üstünde)
+                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 8.dp)) { VocabScreen() }
+            } else if (screen == Screen.AGENDA || screen == Screen.ALARMS || screen == Screen.TIMER) {
                 Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     when (screen) {
                         Screen.AGENDA -> AgendaScreen { if (visible(Screen.TASKS)) screen = Screen.TASKS }

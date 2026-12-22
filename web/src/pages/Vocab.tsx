@@ -3,9 +3,10 @@ import { createPortal } from "react-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
 import { ChildChips } from "../components/ChildChips";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MinuteStepper } from "../components/MinuteStepper";
 import { Info } from "../components/Info";
+import { Icon } from "../components/Icon";
 
 type Deck = { id: string; name: string; created_by_child: string | null; created_at: string; book?: string | null; unit_no?: number | null };
 type Card = { id: string; deck_id: string; fr: string; de: string; example: string | null; created_by_child: string | null; created_at: string };
@@ -15,7 +16,7 @@ type Sess = { child_id: string; day: string; cards: number; known: number; unkno
 type TRun = { id: string; child_id: string; test_id: string; task_run_id: string | null; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null; seconds: number | null; started_at: string | null; finished_at: string | null; status: string };
 type STest = { id: string; family_id: string; name: string; subject: string; deck_ids: string[]; source: string; mix: Record<string, unknown> | null; methods: Record<string, number>; direction: string; reward_minutes: number; reward_mode: "per" | "bar"; pass_pct: number; attempts: number };
 const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Kelime yaz", quiz: "✅ Seçmeli test", match: "🔗 Eşleştir", build: "🧩 Cümle kur", sentence: "📝 Cümle çevir", test: "📝 Test" };
-const SUBJECTS: Record<string, string> = { fr: "🇫🇷 Fransızca", math: "Matematik", physics: "Fizik", biology: "Biyoloji", history: "Tarih", geo: "Coğrafya" };
+const SUBJECTS: Record<string, string> = { fr: "🇫🇷 Fransızca", math: "➗ Matematik", de: "🇩🇪 Almanca" };
 const SOURCE: Record<string, string> = { studied: "Çalıştığı", hard: "Zorlandığı", all: "Ünitenin hepsi", pick: "Tek tek" };
 const SOURCE_HELP: Record<string, string> = {
   studied: "Önce çalıştığı kelimeler; yetmezse ünitenin yeni kelimeleri eklenir.",
@@ -107,7 +108,7 @@ export default function Vocab() {
     return { n, l, k, h };
   };
   const ordered = useMemo(() => [...decks].sort((a, b) => (a.book ?? "~").localeCompare(b.book ?? "~") || (a.unit_no ?? 99) - (b.unit_no ?? 99) || a.name.localeCompare(b.name)), [decks]);
-  const short = (d: Deck) => { const p = d.name.split(" · "); return d.book && p.length >= 3 ? `${p[1]} · ${p.slice(2).join(" · ")}` : d.name; };
+  const short = (d: Deck) => (d.book && d.name.startsWith(`${d.book} · `) ? d.name.slice(d.book.length + 3) : d.name);
 
   async function addDeck() {
     if (!newName.trim() || !fam.family) return;
@@ -137,7 +138,7 @@ export default function Vocab() {
 
   return (
     <div className="stack">
-      <header className="page-head"><h1>🇫🇷 Fransızca</h1></header>
+      <header className="page-head"><Link to="/lessons" className="icon-btn" aria-label="Geri"><Icon name="back" /></Link><h1>🇫🇷 Fransızca</h1><span /></header>
       <div className="seg-tabs">
         <button className={tab === "report" ? "on" : ""} onClick={() => setTab("report")}>Rapor</button>
         <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
@@ -173,30 +174,40 @@ export default function Vocab() {
                 <div><b className="good-text">✓ {all.r}</b><span>doğru</span></div>
                 <div><b className="danger-text">✗ {all.w}</b><span>yanlış</span></div>
               </div>
-              <p className="muted small">Kendi çalışması: {self.min} dk · {self.q} soru · ✓ {self.r} ✗ {self.w} &nbsp;|&nbsp; 📝 Görev testleri: {task.min} dk · {task.q} soru · ✓ {task.r} ✗ {task.w}</p>
-
-              <div>
-                <b className="small">Üniteler</b>
-                <div className="stack" style={{ gap: 6 }}>
-                  {ordered.filter((d) => d.book || study.some((s) => s.child_id === ch.id && s.deck_id === d.id)).map((d) => {
-                    const list = cards.filter((c) => c.deck_id === d.id);
-                    if (!list.length) return null;
-                    const st = stat(ch.id, list);
-                    const pct = Math.round(((st.k + st.l * 0.4) * 100) / list.length);
-                    return (
-                      <div key={d.id} className="small">
-                        <div className="row" style={{ justifyContent: "space-between" }}>
-                          <span>{short(d)}</span>
-                          <span className="muted">öğrenildi {st.k}/{list.length} · çalışıldı {st.k + st.l} · zor {st.h}</span>
-                        </div>
-                        <div style={{ height: 6, borderRadius: 4, background: "var(--surface-2)", overflow: "hidden" }}>
-                          <div style={{ width: `${pct}%`, height: "100%", background: "var(--good, #3fb950)" }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+              <div className="split-stats">
+                <div><span className="muted tiny">Kendi çalışması</span><b>{self.min} dk · {self.q} soru</b><span>✓ {self.r} · ✗ {self.w}</span></div>
+                <div><span className="muted tiny">📝 Görev testleri</span><b>{task.min} dk · {task.q} soru</b><span>✓ {task.r} · ✗ {task.w}</span></div>
               </div>
+
+              {(() => {
+                const line = (d: Deck) => {
+                  const list = cards.filter((c) => c.deck_id === d.id);
+                  if (!list.length) return null;
+                  const st = stat(ch.id, list);
+                  return (
+                    <div key={d.id} className="unit-line">
+                      <span className="unit-name">{short(d)}</span>
+                      <span className="unit-num">✓ {st.k}/{list.length}{st.l ? ` · ${st.l} çalışılıyor` : ""}{st.h ? ` · ${st.h} zor` : ""}</span>
+                      <span className="unit-bar">
+                        <i style={{ width: `${(st.k * 100) / list.length}%`, background: "var(--good, #3fb950)" }} />
+                        <i style={{ width: `${(st.l * 100) / list.length}%`, background: "var(--warn, #f2b134)" }} />
+                      </span>
+                    </div>
+                  );
+                };
+                const book = ordered.filter((d) => d.book);
+                const own = ordered.filter((d) => !d.book && study.some((s) => s.child_id === ch.id && s.deck_id === d.id));
+                return <>
+                  {book.length > 0 && <div><b className="small">📘 {book[0].book}</b><div className="unit-list">{book.map(line)}</div></div>}
+                  {own.length > 0 && (
+                    <details>
+                      <summary className="small"><b>Kendi desteleri ({own.length})</b></summary>
+                      <div className="unit-list" style={{ marginTop: 8 }}>{own.map(line)}</div>
+                    </details>
+                  )}
+                  <span className="muted tiny">Yeşil: öğrenildi · sarı: çalışılıyor · zor: sık yanlış yaptığı</span>
+                </>;
+              })()}
 
               {tr.length > 0 && (
                 <div>

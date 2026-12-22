@@ -2589,3 +2589,19 @@ code.copy { cursor: pointer; word-break: break-all; background: var(--surface-2)
 .loc-rule.off { opacity: .55; }
 .loc-rule-edit { padding: 10px; border: 1px dashed var(--line, rgba(255,255,255,.15)); border-radius: 12px; }
 .link-like { background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; }
+
+.lesson-row { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--text); padding: 16px; }
+.lesson-row .grow { display: flex; flex-direction: column; gap: 2px; }
+.lesson-row.disabled { opacity: 0.5; }
+.lesson-icon { font-size: 28px; width: 36px; text-align: center; }
+.inline-badge { position: static; margin-left: 8px; display: inline-block; }
+.menu-toggle { position: relative; }
+.menu-toggle .badge { position: absolute; top: -4px; right: -4px; }
+.unit-list { display: flex; flex-direction: column; gap: 8px; }
+.unit-line { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; font-size: 13px; }
+.unit-line .unit-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.unit-line .unit-num { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.unit-bar { grid-column: 1 / -1; display: flex; height: 6px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.unit-bar i { display: block; height: 100%; }
+.split-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.split-stats > div { background: var(--surface-2); border-radius: 12px; padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }

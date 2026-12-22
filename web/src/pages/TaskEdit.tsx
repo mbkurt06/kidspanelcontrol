@@ -643,7 +643,7 @@ export default function TaskEdit() {
               <label className="field"><span>Ders</span>
                 <select value="fr" onChange={() => undefined}>
                   <option value="fr">🇫🇷 Fransızca</option>
-                  {["Matematik", "Fizik", "Biyoloji", "Tarih", "Coğrafya"].map((x) => <option key={x} disabled>{x} (yakında)</option>)}
+                  {["➗ Matematik", "🇩🇪 Almanca"].map((x) => <option key={x} disabled>{x} (yakında)</option>)}
                 </select>
               </label>
               <label className="field"><span>Test</span>

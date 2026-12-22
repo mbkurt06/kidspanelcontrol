@@ -24,6 +24,7 @@ import TaskEdit from "./pages/TaskEdit";
 import AppRuleEdit from "./pages/AppRuleEdit";
 import Vault from "./pages/Vault";
 import Vocab from "./pages/Vocab";
+import Lessons from "./pages/Lessons";
 import { Icon } from "./components/Icon";
 import { authenticateBiometric, biometricDue, biometricEnabled, markSeen } from "./lib/biometric";
 
@@ -261,7 +262,7 @@ function ShellContent() {
   }, [loc.pathname]);
   return (
     <div className="shell">
-      <button className="menu-toggle" aria-label="Menüyü aç" onClick={() => setMenuOpen(true)}>☰</button>
+      <button className="menu-toggle" aria-label="Menüyü aç" onClick={() => setMenuOpen(true)}>☰{fam.unreadMessages > 0 && <span className="badge">{fam.unreadMessages}</span>}</button>
       {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}><aside className="side-menu" onClick={(e) => e.stopPropagation()}>
         <div className="side-menu-head"><b>Orbit</b><button className="icon-btn" onClick={() => setMenuOpen(false)} aria-label="Menüyü kapat">×</button></div>
         <div className="side-menu-list">
@@ -269,7 +270,7 @@ function ShellContent() {
           {fam.children.map((c) => <button key={c.id} className={fam.selectedChildId === c.id ? "selected" : ""} onClick={() => { fam.setSelectedChildId(c.id); setMenuOpen(false); }}><span className="dot" style={{ background: c.color }} />{c.name}</button>)}
         </div>
         <NavLink to="/events" className="side-menu-link" onClick={() => setMenuOpen(false)}>🔔 Olaylar</NavLink>
-        <NavLink to="/vocab" className="side-menu-link" onClick={() => setMenuOpen(false)}>🇫🇷 Fransızca</NavLink>
+        <NavLink to="/messages" className="side-menu-link" onClick={() => setMenuOpen(false)}>💬 Mesajlar{fam.unreadMessages > 0 && <span className="badge inline-badge">{fam.unreadMessages}</span>}</NavLink>
         <div className="side-menu-bottom"><NavLink to="/settings" onClick={() => setMenuOpen(false)} aria-label="Web sayfası ayarları"><Icon name="gear" /></NavLink></div>
       </aside></div>}
       <div className="scroller" id="scroller">
@@ -297,6 +298,7 @@ function ShellContent() {
           <Route path="/tasks/:id" element={<TaskEdit />} />
           <Route path="/agenda" element={<Agenda />} />
           <Route path="/vocab" element={<Vocab />} />
+          <Route path="/lessons" element={<Lessons />} />
           <Route path="/events" element={<Events />} />
           <Route path="/messages" element={<MessagesList />} />
           <Route path="/messages/:id" element={<MessagesChat />} />
@@ -318,10 +320,9 @@ function ShellContent() {
           <Icon name="calendar" />
           <span>Ajanda</span>
         </NavLink>
-        <NavLink to="/messages">
-          <Icon name="chat" />
-          <span>Mesajlar</span>
-          {fam.unreadMessages > 0 && <span className="badge">{fam.unreadMessages}</span>}
+        <NavLink to="/lessons" className={() => (/^\/(lessons|vocab)/.test(loc.pathname) ? "active" : "")}>
+          <Icon name="book" />
+          <span>Ders</span>
         </NavLink>
         <NavLink to="/rules">
           <Icon name="rules" />

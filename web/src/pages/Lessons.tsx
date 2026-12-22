@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 const LESSONS = [
   { key: "fr", icon: "🇫🇷", name: "Fransızca", to: "/vocab", note: "Rapor, testler, üniteler" },
-  { key: "math", icon: "➗", name: "Matematik", to: null, note: "Yakında" },
+  { key: "math", icon: "➗", name: "Matematik", to: "/math", note: "Rapor, testler, konular (Lambacher Schweizer 7)" },
   { key: "de", icon: "🇩🇪", name: "Almanca", to: null, note: "Yakında" },
 ];
 

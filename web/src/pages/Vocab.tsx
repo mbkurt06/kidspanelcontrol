@@ -87,14 +87,14 @@ export default function Vocab() {
   const load = useCallback(async () => {
     const since = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10);
     const [d, c, p, s, ss, ch, tr, st, sn] = await Promise.all([
-      supabase.from("vocab_decks").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
+      supabase.from("vocab_decks").select("*").eq("subject", "fr").is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("vocab_cards").select("*").is("deleted_at", null).order("sort", { nullsFirst: false }).order("created_at").range(0, 9999),
       supabase.from("vocab_progress").select("child_id,card_id,box,right_count,wrong_count,due_on").range(0, 19999),
       supabase.from("vocab_study").select("child_id,deck_id"),
-      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds,method,direction,wrong_cards,started_at,source,test_run_id,deck_ids").gte("day", since).order("started_at", { ascending: false }).range(0, 4999),
+      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds,method,direction,wrong_cards,started_at,source,test_run_id,deck_ids").eq("subject", "fr").gte("day", since).order("started_at", { ascending: false }).range(0, 4999),
       supabase.from("children").select("id,vocab_settings"),
       supabase.from("test_runs").select("*").gte("started_at", since).order("started_at", { ascending: false }).range(0, 1999),
-      supabase.from("study_tests").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
+      supabase.from("study_tests").select("*").eq("subject", "fr").is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("vocab_sentences").select("id,deck_id,fr,de,sort").is("deleted_at", null).order("sort").range(0, 9999),
     ]);
     const e = d.error || c.error || p.error || s.error || ss.error || ch.error || tr.error || st.error || sn.error;
@@ -104,7 +104,8 @@ export default function Vocab() {
     setProg((p.data ?? []) as Prog[]);
     setStudy((s.data ?? []) as Study[]);
     setSess((ss.data ?? []) as Sess[]);
-    setRuns((tr.data ?? []) as TRun[]);
+    const frTests = new Set(((st.data ?? []) as STest[]).map((x) => x.id));
+    setRuns(((tr.data ?? []) as TRun[]).filter((r) => frTests.has(r.test_id)));
     setTests((st.data ?? []) as STest[]);
     const cnt: Record<string, number> = {};
     for (const x of (sn.data ?? []) as Sent[]) cnt[x.deck_id] = (cnt[x.deck_id] ?? 0) + 1;

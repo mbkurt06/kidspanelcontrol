@@ -24,6 +24,7 @@ import TaskEdit from "./pages/TaskEdit";
 import AppRuleEdit from "./pages/AppRuleEdit";
 import Vault from "./pages/Vault";
 import Vocab from "./pages/Vocab";
+import MathPage from "./pages/Math";
 import Lessons from "./pages/Lessons";
 import { Icon } from "./components/Icon";
 import { authenticateBiometric, biometricDue, biometricEnabled, markSeen } from "./lib/biometric";
@@ -298,6 +299,7 @@ function ShellContent() {
           <Route path="/tasks/:id" element={<TaskEdit />} />
           <Route path="/agenda" element={<Agenda />} />
           <Route path="/vocab" element={<Vocab />} />
+          <Route path="/math" element={<MathPage />} />
           <Route path="/lessons" element={<Lessons />} />
           <Route path="/events" element={<Events />} />
           <Route path="/messages" element={<MessagesList />} />
@@ -320,7 +322,7 @@ function ShellContent() {
           <Icon name="calendar" />
           <span>Ajanda</span>
         </NavLink>
-        <NavLink to="/lessons" className={() => (/^\/(lessons|vocab)/.test(loc.pathname) ? "active" : "")}>
+        <NavLink to="/lessons" className={() => (/^\/(lessons|vocab|math)/.test(loc.pathname) ? "active" : "")}>
           <Icon name="book" />
           <span>Ders</span>
         </NavLink>

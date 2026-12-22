@@ -362,12 +362,21 @@ fun TasksCard(tasks: List<TaskItem>) {
                 if (t.test != null && (t.open || t.test.last != null)) {
                     val tt = t.test
                     val tctx = androidx.compose.ui.platform.LocalContext.current
+                    fun n(x: Double) = "%.1f".format(java.util.Locale.US, x).removeSuffix(".0")
                     Text(
-                        "📝 ${tt.name} · ${tt.questions} soru · en fazla ${tt.maxMinutes} dk · " +
+                        if (tt.school) "🏫 ${tt.name} · ${tt.questions} soru" + (tt.maxScore?.let { " · ${n(it)} puan" } ?: "") +
+                            (if (tt.timeLimit > 0) " · ⏱ ${tt.timeLimit} dk" else "") + " · en fazla ${tt.maxMinutes} dk · " +
+                            (if (tt.mode == "bar") "en az not ${tt.passGrade}" else "nota göre süre") + " · hak ${tt.left}/${tt.attempts}"
+                        else "📝 ${tt.name} · ${tt.questions} soru · en fazla ${tt.maxMinutes} dk · " +
                             (if (tt.mode == "bar") "baraj %${tt.passPct}" else "doğru başına süre") + " · hak ${tt.left}/${tt.attempts}",
                         color = C.muted, fontSize = 13.sp,
                     )
-                    tt.last?.let { Text("Son test: ${it.correct}/${it.questions} doğru · ${it.earned} dk" + if (it.passed) "" else " · geçemedin", color = if (it.passed) C.good else C.warn, fontSize = 13.sp) }
+                    tt.last?.let {
+                        val txt = if (tt.school && it.score != null) "Son sınav: ${n(it.score)}/${n(it.maxScore ?: 0.0)} puan" + (it.grade?.let { g -> " · not $g" } ?: "") +
+                            (if (it.review) " · yazma puanı bekleniyor" else " · ${it.earned} dk")
+                        else "Son test: ${it.correct}/${it.questions} doğru · ${it.earned} dk" + if (it.passed) "" else " · geçemedin"
+                        Text(txt, color = if (it.passed) C.good else C.warn, fontSize = 13.sp)
+                    }
                     if (t.open && (tt.left > 0 || tt.pending)) androidx.compose.material3.Button(
                         onClick = {
                             app.orbit.data.Vocab.openRun.value = t.runId
@@ -376,7 +385,7 @@ fun TasksCard(tasks: List<TaskItem>) {
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),
-                    ) { Text(if (tt.pending) "📝 Teste devam et" else "📝 Teste başla") }
+                    ) { Text(if (tt.school) (if (tt.pending) "🏫 Sınava devam et" else "🏫 Sınava başla" + if (tt.timeLimit > 0) " (⏱ ${tt.timeLimit} dk)" else "") else if (tt.pending) "📝 Teste devam et" else "📝 Teste başla") }
                 }
                 if (t.open && t.vocabCards != null) {
                     val vctx = androidx.compose.ui.platform.LocalContext.current

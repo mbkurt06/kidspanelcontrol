@@ -61,18 +61,37 @@ data class VState(
 }
 
 /** Bir soru: yöntem (flip | write | quiz | match | build | sentence), kelime ya da cümle, yön (fr_de = Fransızca sorulur) */
-data class VQ(val method: String, val card: VCard? = null, val sent: VSent? = null, val dir: String = "fr_de", val i: Int = 0)
+data class VQ(
+    val method: String, val card: VCard? = null, val sent: VSent? = null, val dir: String = "fr_de", val i: Int = 0,
+    /** Okul testi: gramer / okuma / yazma sorusu (study_items), bölüm ve puan */
+    val item: String? = null, val data: JSONObject? = null, val sec: Int = -1, val points: Double = 0.0,
+)
 /** Bir sorunun ilk cevabı */
-data class VAns(val q: VQ, val correct: Boolean, val given: String? = null)
+data class VAns(val q: VQ, val correct: Boolean, val given: String? = null, val score: Double? = null) {
+    /** 0–1 arası puan payı */
+    val frac: Double get() = score ?: if (correct) 1.0 else 0.0
+}
 
 /** Görev testi: sunucunun ürettiği sorular */
 data class VTest(
     val testRunId: String, val runId: String, val title: String, val name: String, val attempt: Int, val attempts: Int,
     val mode: String, val passPct: Int, val maxMinutes: Int, val items: List<VQ>, val questions: Int,
-)
+    /** practice | school_test | school_exam */
+    val kind: String = "practice", val sections: List<VSection> = emptyList(), val timeLimitMin: Int = 0,
+    val startedAt: Long = System.currentTimeMillis(), val passGrade: Int = 3,
+) {
+    val school: Boolean get() = kind != "practice"
+    val deadline: Long? get() = if (timeLimitMin > 0) startedAt + timeLimitMin * 60_000L else null
+}
+data class VSection(val type: String, val title: String, val points: Double)
 
 /** Çalışmada bir kartın sonucu: ilk cevabı biliyor muydu, kaç kez soruldu */
 data class VResult(val cardId: String, val known: Boolean, val asked: Int)
+
+fun sectionName(t: String) = when (t) {
+    "words" -> "Kelime"; "translate" -> "Çeviri"; "conj" -> "Fiil çekimi"; "adjtable" -> "Sıfat tablosu"; "adjagree" -> "Sıfat uyumu"
+    "order" -> "Cümle kur"; "reading" -> "Okuma"; "writing" -> "Yazma"; else -> t
+}
 
 private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 
@@ -195,8 +214,8 @@ object Vocab {
 
     private fun answersJson(answers: List<VAns>) = JSONArray().apply {
         for (a in answers) put(JSONObject().put("correct", a.correct).put("method", a.q.method).put("dir", a.q.dir)
-            .put("given", a.given ?: JSONObject.NULL)
-            .apply { a.q.card?.let { put("card", it.id) }; a.q.sent?.let { put("sentence", it.id) } })
+            .put("given", a.given ?: JSONObject.NULL).put("i", a.q.i)
+            .apply { a.q.card?.let { put("card", it.id) }; a.q.sent?.let { put("sentence", it.id) }; a.q.item?.let { put("item", it) }; a.score?.let { put("score", it) } })
     }
 
     /** Kendi çalışması bitti (6 yöntemin hepsi): cevaplar, ilerleme, oturum */
@@ -218,12 +237,24 @@ object Vocab {
             val it = items.getJSONObject(k)
             val card = it.optString("card").takeIf { c -> c.isNotBlank() && !it.isNull("card") }?.let { c -> st?.card(c) }
             val sent = it.optString("sentence").takeIf { c -> c.isNotBlank() && !it.isNull("sentence") }?.let { c -> st?.sentence(c) }
-            if (card == null && sent == null) null else VQ(it.optString("method"), card, sent, it.optString("dir", "fr_de"), it.optInt("i", k))
+            val item = it.optString("item").takeIf { c -> c.isNotBlank() && !it.isNull("item") }
+            val sec = it.optInt("sec", -1); val pts = it.optDouble("points", 0.0).let { p -> if (p.isNaN()) 0.0 else p }
+            when {
+                item != null -> VQ(it.optString("method"), dir = "de_fr", i = it.optInt("i", k), item = item, data = it.optJSONObject("data") ?: JSONObject(), sec = sec, points = pts)
+                card == null && sent == null -> null
+                else -> VQ(it.optString("method"), card, sent, it.optString("dir", "fr_de"), it.optInt("i", k), sec = sec, points = pts)
+            }
         }
         var qs = resolve()
         if (qs.size < items.length()) { load(); st = state.value; qs = resolve() }
         VTest(o.getString("test_run_id"), runId, o.optString("title"), o.optString("name"), o.optInt("attempt", 1), o.optInt("attempts", 1),
-            o.optString("reward_mode", "per"), o.optInt("pass_pct", 80), o.optInt("max_minutes"), qs, o.optInt("questions", qs.size))
+            o.optString("reward_mode", "per"), o.optInt("pass_pct", 80), o.optInt("max_minutes"), qs, o.optInt("questions", qs.size),
+            kind = o.optString("kind", "practice").ifBlank { "practice" },
+            sections = o.optJSONArray("sections")?.let { a -> (0 until a.length()).map { j -> a.getJSONObject(j).let { x ->
+                VSection(x.optString("type"), x.optString("title").ifBlank { sectionName(x.optString("type")) }, x.optDouble("points", 0.0)) } } }.orEmpty(),
+            timeLimitMin = o.optInt("time_limit_min", 0),
+            startedAt = runCatching { java.time.OffsetDateTime.parse(o.optString("started_at")).toInstant().toEpochMilli() }.getOrDefault(System.currentTimeMillis()),
+            passGrade = o.optInt("pass_grade", 3))
     }
 
     /** Görev testi bitti: sunucu puanı ve kazanılan süreyi hesaplar, görevi kapatır */
@@ -313,7 +344,7 @@ object Vocab {
 
     private val ARTICLES = listOf("l'", "l’", "le ", "la ", "les ", "un ", "une ", "des ", "der ", "die ", "das ", "ein ", "eine ", "den ", "dem ")
     fun norm(x: String) = x.trim().lowercase().replace(Regex("\\s+"), " ").trimEnd('.', '!', '?', ',', ';')
-    private fun noAccent(x: String) = java.text.Normalizer.normalize(x.replace("œ", "oe").replace("æ", "ae").replace("ß", "ss"), java.text.Normalizer.Form.NFD)
+    fun noAccent(x: String) = java.text.Normalizer.normalize(x.replace("œ", "oe").replace("æ", "ae").replace("ß", "ss"), java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "").replace("’", "'")
     private fun noArticle(x: String): String { val l = x.replace("’", "'"); for (a in ARTICLES) if (l.startsWith(a.replace("’", "'"))) return l.removePrefix(a.replace("’", "'")).trim(); return l }
     private fun lev(a: String, b: String): Int {

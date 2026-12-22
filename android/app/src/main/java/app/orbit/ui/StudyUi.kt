@@ -109,6 +109,8 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     var finished by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(Unit) { Speak.on = Speak.pref() }
+    val deadline = run.test?.deadline
+    var left by remember { mutableStateOf(deadline?.let { it - System.currentTimeMillis() }) }
 
     fun finish() {
         if (finished) return
@@ -136,6 +138,16 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         if (queue.isEmpty()) finish()
     }
 
+    // Okul sınavı süresi: süre bitince cevaplananlar teslim edilir
+    LaunchedEffect(deadline) {
+        if (deadline == null) return@LaunchedEffect
+        while (!finished) {
+            left = deadline - System.currentTimeMillis()
+            if ((left ?: 0L) <= 0L) { finish(); break }
+            delay(1000)
+        }
+    }
+
     if (finished || queue.isEmpty()) {
         Column(Modifier.fillMaxSize()) { ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }, summary, onExit, onRun) }
         return
@@ -144,10 +156,21 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     val group = if (q.method == "match") queue.takeWhile { it.method == "match" }.distinctBy { it.card?.id }.take(5) else listOf(q)
     Column(Modifier.fillMaxSize()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹ Bitir") }
+        val school = run.test?.school == true
+        TextButton(onClick = { if (answers.isEmpty() && !school) onExit() else finish() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text(if (school) "‹ Teslim et" else "‹ Bitir") }
         Column(Modifier.weight(1f)) {
             Text(run.title, color = C.muted, fontSize = 12.sp, maxLines = 1)
-            Text(if (q.method == "intro") "✨ Yeni kelime" else methodName(q.method), color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            val secName = run.test?.sections?.getOrNull(q.sec)?.title
+            Text(when {
+                q.method == "intro" -> "✨ Yeni kelime"
+                secName != null -> "${('A' + q.sec)} · $secName"
+                q.method in SCHOOL_METHODS -> schoolMethodName(q.method)
+                else -> methodName(q.method)
+            }, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        left?.let { ms ->
+            val sec = (ms / 1000).coerceAtLeast(0)
+            Text("⏱ %d:%02d".format(sec / 60, sec % 60), color = if (sec < 120) C.bad else C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
         }
         val introIds = run.items.filter { it.method == "intro" }.map { it.i }.toSet()
         val real = answers.values.filter { it.q.i !in introIds }
@@ -165,6 +188,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             "build" -> BuildQ(q) { record(listOf(it)) }
             "sentence" -> SentenceQ(q) { record(listOf(it)) }
             "intro" -> IntroQ(q) { record(listOf(it)) }
+            in SCHOOL_METHODS -> SchoolQ(q) { record(listOf(it)) }
             else -> FlipQ(q) { record(listOf(it)) }
         }
     }
@@ -172,13 +196,13 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     }
 }
 
-private fun askFr(q: VQ) = q.dir != "de_fr"
-private fun loc(fr: Boolean) = if (fr) Locale.FRENCH else Locale.GERMAN
-private fun flag(fr: Boolean) = if (fr) "🇫🇷 Fransızca" else "🇩🇪 Almanca"
+internal fun askFr(q: VQ) = q.dir != "de_fr"
+internal fun loc(fr: Boolean) = if (fr) Locale.FRENCH else Locale.GERMAN
+internal fun flag(fr: Boolean) = if (fr) "🇫🇷 Fransızca" else "🇩🇪 Almanca"
 
 /** Soru düzeni: üstte içerik (gerekirse kendi içinde kayar), altta sabit düğmeler; klavye açılınca düğmeler klavyenin hemen üstünde kalır */
 @Composable
-private fun QLayout(body: @Composable ColumnScope.() -> Unit, actions: @Composable ColumnScope.() -> Unit) {
+internal fun QLayout(body: @Composable ColumnScope.() -> Unit, actions: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = actions)
@@ -188,10 +212,10 @@ private fun QLayout(body: @Composable ColumnScope.() -> Unit, actions: @Composab
 /** Klavye açık mı (açıkken soru kutusu küçülür) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun imeOpen(): Boolean = WindowInsets.isImeVisible
+internal fun imeOpen(): Boolean = WindowInsets.isImeVisible
 
 @Composable
-private fun QuestionBox(label: String, text: String, sub: String?, sayFr: Boolean, tts: Tts, answer: String? = null, answerColor: Color = C.good) {
+internal fun QuestionBox(label: String, text: String, sub: String?, sayFr: Boolean, tts: Tts, answer: String? = null, answerColor: Color = C.good) {
     val small = imeOpen()
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(horizontal = 12.dp, vertical = if (small) 6.dp else 12.dp),
@@ -220,7 +244,7 @@ private fun ResultLine(r: Vocab.Check, given: String, practice: Boolean, practic
 }
 
 @Composable
-private fun BigButton(text: String, color: Color = C.accent, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+internal fun BigButton(text: String, color: Color = C.accent, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
     Button(enabled = enabled, onClick = onClick, modifier = modifier.height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = color)) {
         Text(text, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
@@ -321,7 +345,7 @@ private fun FlipQ(q: VQ, onResult: (VAns) -> Unit) {
 
 /** Almanca / Fransızca özel harfler: imlecin olduğu yere eklenir */
 @Composable
-private fun CharRow(fr: Boolean, value: TextFieldValue, set: (TextFieldValue) -> Unit) {
+internal fun CharRow(fr: Boolean, value: TextFieldValue, set: (TextFieldValue) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (ch in if (!fr) listOf("ä", "ö", "ü", "ß", "Ä", "Ö", "Ü") else listOf("é", "è", "ê", "à", "â", "ç", "ô", "û", "î", "ï", "ë", "ù", "œ", "’", "«", "»")) {
             Box(Modifier.clip(RoundedCornerShape(8.dp)).background(C.surface2).clickable {
@@ -508,11 +532,11 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
         .border(2.dp, when (checked) { true -> C.good; false -> C.bad; null -> C.line }, RoundedCornerShape(14.dp)).padding(8.dp)) {
         if (placed.isEmpty()) Muted("Aşağıdaki kelimelere sırayla dokun", 13)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (k in placed.toList()) Chip(tokens[k], C.accent.copy(alpha = 0.3f), checked == null) { placed.remove(k); pool.add(k) }
+            for (k in placed.toList()) QChip(tokens[k], C.accent.copy(alpha = 0.3f), checked == null) { placed.remove(k); pool.add(k) }
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (k in pool.toList()) Chip(tokens[k], C.surface2, checked == null) { pool.remove(k); placed.add(k) }
+        for (k in pool.toList()) QChip(tokens[k], C.surface2, checked == null) { pool.remove(k); placed.add(k) }
     }
     if (checked != null) Text(if (checked == true) "✓ Doğru!" else "✗ Doğrusu: ${sn.fr}", color = if (checked == true) C.good else C.bad, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }, actions = {
@@ -531,7 +555,7 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
 }
 
 @Composable
-private fun Chip(text: String, bg: Color, enabled: Boolean, onClick: () -> Unit) {
+internal fun QChip(text: String, bg: Color, enabled: Boolean, onClick: () -> Unit) {
     Box(Modifier.clip(RoundedCornerShape(10.dp)).background(bg).border(1.dp, C.line, RoundedCornerShape(10.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(text, color = C.text, fontSize = 17.sp)
@@ -580,6 +604,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
 }
 
 private fun qText(q: VQ): Pair<String, String> {
+    if (q.item != null) return schoolText(q)
     val fr = askFr(q)
     q.card?.let { return if (fr) it.fr to it.de else it.de to it.fr }
     q.sent?.let { return if (q.method == "build" || !fr) it.de to it.fr else it.fr to it.de }
@@ -591,7 +616,7 @@ private fun qText(q: VQ): Pair<String, String> {
 private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSONObject?, onExit: () -> Unit, onRun: (VRun) -> Unit) {
     val scope = rememberCoroutineScope()
     val good = answers.count { it.correct }
-    val wrong = answers.filter { !it.correct }
+    val wrong = answers.filter { it.frac < 0.999 && it.q.method != "writing" }
     val total = answers.size
     var starting by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -604,12 +629,16 @@ private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSO
                 return@Column
             }
             val t = run.test
-            Text(if (t != null) "📝 ${t.name}" else "🎉 Bitti", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(if (t != null) (if (t.school) "🏫 " else "📝 ") + t.name else "🎉 Bitti", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (t?.school == true) SchoolOutcome(t, answers, summary)
+            else {
             Text("$good / ${t?.questions ?: total}", color = C.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Text("✓ $good doğru · ✗ ${(t?.questions ?: total) - good} yanlış", color = C.text, fontSize = 15.sp)
+            }
             when {
                 summary == null -> Muted("Kaydediliyor…")
                 summary.optBoolean("offline") -> Muted(if (t != null) "İnternet yok; sonuç internet gelince gönderilecek ve süren o zaman hesaplanacak." else "İnternet yok; sonuç sonra gönderilecek.")
+                t?.school == true -> {}
                 t != null -> TestOutcome(t, summary)
                 else -> {
                     val prev = summary.optJSONObject("prev")
@@ -638,8 +667,9 @@ private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSO
     }
     err?.let { Text(it, color = C.bad, fontSize = 14.sp) }
     }, actions = {
-    if (wrong.isNotEmpty()) BigButton("↻ Yanlışları tekrar çalış" + if (run.test != null) " (süre kazandırmaz)" else "", C.warn) {
-        onRun(VRun(wrong.mapIndexed { k, a -> a.q.copy(i = k) }, run.method, run.dir, run.deckIds, "Yanlışlar"))
+    val again = wrong.filter { it.q.item == null }
+    if (again.isNotEmpty()) BigButton("↻ Yanlış kelimeleri tekrar çalış" + if (run.test != null) " (süre kazandırmaz)" else "", C.warn) {
+        onRun(VRun(again.mapIndexed { k, a -> a.q.copy(i = k, sec = -1) }, run.method, run.dir, run.deckIds, "Yanlışlar"))
     }
     val t = run.test
     if (t != null) {
@@ -678,6 +708,48 @@ private fun TestOutcome(t: VTest, o: JSONObject) {
     Muted(when (o.optString("outcome")) {
         "approved" -> "Görev tamamlandı, süre eklendi."
         "submitted" -> "Diğer kanıtlarla birlikte onaya gönderildi."
+        "retry" -> "Görev tamamlanmadı. Tekrar deneyebilirsin."
+        "failed" -> "Görev tamamlanmadı; deneme hakkın bitti."
+        else -> ""
+    }, 13)
+}
+
+/** Okul testi / sınavı sonucu: puan, not, bölümler */
+@Composable
+private fun SchoolOutcome(t: VTest, answers: List<VAns>, o: JSONObject?) {
+    fun n(x: Double) = "%.1f".format(Locale.US, x).removeSuffix(".0")
+    val byI = answers.associateBy { it.q.i }
+    val localMax = t.items.sumOf { it.points }
+    val localScore = t.items.sumOf { (byI[it.i]?.frac ?: 0.0) * it.points }
+    val score = o?.optDouble("score")?.takeIf { !it.isNaN() } ?: localScore
+    val max = o?.optDouble("max_score")?.takeIf { !it.isNaN() && it > 0 } ?: localMax
+    val grade = o?.optInt("grade", 0)?.takeIf { it in 1..6 }
+    Text("${n(score)} / ${n(max)} puan", color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    grade?.let { g ->
+        Text("Not: $g", color = when { g <= 2 -> C.good; g <= 4 -> C.warn; else -> C.bad }, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    }
+    val secs = o?.optJSONObject("sections")
+    t.sections.forEachIndexed { k, sc ->
+        val its = t.items.filter { it.sec == k }
+        if (its.isEmpty()) return@forEachIndexed
+        val sx = secs?.optJSONObject(k.toString())
+        val got = sx?.optDouble("score")?.takeIf { !it.isNaN() } ?: its.sumOf { (byI[it.i]?.frac ?: 0.0) * it.points }
+        val mx = sx?.optDouble("max")?.takeIf { !it.isNaN() } ?: its.sumOf { it.points }
+        Row(Modifier.fillMaxWidth()) {
+            Text("${('A' + k)} · ${sc.title}", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text("${n(got)} / ${n(mx)}", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    if (o == null) return
+    if (o.optBoolean("offline")) return
+    val earned = o.optInt("earned")
+    if (o.optBoolean("needs_review")) Muted("✍️ Yazma bölümünü ebeveynin puanlayacak; not ve süre sonra kesinleşir.", 13)
+    else Text(if (earned > 0) "⏳ $earned dk kazandın" else "Süre kazanılmadı", color = if (earned > 0) C.good else C.muted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    if (o.optString("mode") == "bar" && !o.optBoolean("needs_review")) Muted("Gereken not: ${o.optInt("pass_grade", t.passGrade)} veya daha iyi", 13)
+    Muted(when (o.optString("outcome")) {
+        "approved" -> "Görev tamamlandı, süre eklendi."
+        "submitted" -> "Diğer kanıtlarla birlikte onaya gönderildi."
+        "review" -> "Ebeveyn onayına gönderildi."
         "retry" -> "Görev tamamlanmadı. Tekrar deneyebilirsin."
         "failed" -> "Görev tamamlanmadı; deneme hakkın bitti."
         else -> ""

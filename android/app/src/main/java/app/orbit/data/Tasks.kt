@@ -3,11 +3,12 @@ package app.orbit.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class TaskTestResult(val correct: Int, val questions: Int, val earned: Int, val passed: Boolean)
+data class TaskTestResult(val correct: Int, val questions: Int, val earned: Int, val passed: Boolean, val score: Double? = null, val maxScore: Double? = null, val grade: Int? = null, val review: Boolean = false)
 data class TaskTest(
     val name: String, val subject: String, val questions: Int, val attempts: Int, val used: Int,
     val maxMinutes: Int, val mode: String, val passPct: Int, val last: TaskTestResult?, val pending: Boolean,
-) { val left get() = (attempts - used).coerceAtLeast(0) }
+    val kind: String = "practice", val timeLimit: Int = 0, val passGrade: Int = 3, val maxScore: Double? = null,
+) { val left get() = (attempts - used).coerceAtLeast(0); val school get() = kind != "practice" }
 
 /** Çocuğun ekranındaki bir görev (sunucudaki device_tasks cevabından). */
 data class TaskItem(
@@ -170,8 +171,12 @@ object Tasks {
                 TaskTest(
                     x.optString("name"), x.optString("subject", "fr"), x.optInt("questions"), x.optInt("attempts", 1), x.optInt("used"),
                     x.optInt("max_minutes"), x.optString("reward_mode", "per"), x.optInt("pass_pct", 80),
-                    last?.let { TaskTestResult(it.optInt("correct"), it.optInt("questions"), it.optInt("earned"), it.optBoolean("passed")) },
+                    last?.let { TaskTestResult(it.optInt("correct"), it.optInt("questions"), it.optInt("earned"), it.optBoolean("passed"),
+                        if (it.isNull("score")) null else it.optDouble("score"), if (it.isNull("max_score")) null else it.optDouble("max_score"),
+                        if (it.isNull("grade")) null else it.optInt("grade"), it.optBoolean("needs_review")) },
                     !x.isNull("pending") && x.optString("pending").isNotBlank(),
+                    kind = x.optString("kind", "practice").ifBlank { "practice" }, timeLimit = x.optInt("time_limit_min", 0),
+                    passGrade = x.optInt("pass_grade", 3), maxScore = if (x.isNull("max_score") || !x.has("max_score")) null else x.optDouble("max_score"),
                 )
             },
             rewardText = o.s("reward_text"),

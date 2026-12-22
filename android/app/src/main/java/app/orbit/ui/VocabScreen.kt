@@ -707,3 +707,21 @@ fun rememberTts(): Tts {
     return t
 }
 
+
+/** 📖 Dersler: ders listesi (şimdilik sadece Fransızca) */
+@Composable
+fun LessonsScreen(open: (Screen) -> Unit) {
+    Title("📖 Dersler")
+    val lessons = listOf(Triple("🇫🇷", "Fransızca", Screen.VOCAB))
+    for ((icon, name, sc) in lessons) Card(Modifier.clickable { open(sc) }) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 30.sp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Muted("Öğren, kendi testin, üniteler", 12)
+            }
+            Text("›", color = C.muted, fontSize = 22.sp)
+        }
+    }
+}

@@ -72,6 +72,7 @@ enum class Screen(val icon: String, val title: String) {
     PLAN("📋", "Planım"),
     AGENDA("🗓", "Ajanda"),
     GRADES("📝", "Notlarım"),
+    LESSONS("📖", "Dersler"),
     VOCAB("🇫🇷", "Fransızca"),
     MESSAGES("💬", "Mesajlar"),
     TIMER("⏱", "Sayaç"),
@@ -152,10 +153,10 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                     }
                     Spacer(Modifier.height(12.dp))
                     for (s in Screen.entries) {
-                        if (s == Screen.PROFILE) continue
+                        if (s == Screen.PROFILE || s == Screen.VOCAB) continue
                         if (!visible(s)) continue
                         if (s == Screen.MESSAGES && focusNow?.messagesAllowed == false) continue
-                        val on = s == screen
+                        val on = s == screen || (s == Screen.LESSONS && screen == Screen.VOCAB)
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(if (on) C.surface2 else Color.Transparent)
@@ -267,6 +268,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                     Screen.MUSIC -> MusicScreen()
                     Screen.VIDEOS -> VideosScreen()
                     Screen.VOCAB -> VocabScreen()
+                    Screen.LESSONS -> LessonsScreen { screen = it }
                     Screen.AGENDA -> Unit
                     Screen.ALARMS -> Unit
                 }

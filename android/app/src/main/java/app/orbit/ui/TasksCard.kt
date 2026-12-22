@@ -485,7 +485,10 @@ fun TasksCard(tasks: List<TaskItem>) {
                 val needBefore = t.needsProof && t.beforeCount < t.beforePhotoMin
                 val needAfter = t.needsProof && t.afterCount < t.afterPhotoMin
                 val recordFirst = t.needsRecording && !t.recordingDone && !needBefore
-                if (t.open && !recordFirst && !(t.needsRecording && app.orbit.data.Recorder.current()?.let { it.runId == t.runId && it.active } == true)) {
+                // Ders · test görevi: test bitince kendiliğinden tamamlanır; "Tamamladım" sadece başka kanıt da istenirse test geçildikten sonra
+                val testOnly = t.test != null && !t.needsProof && !t.needsRecording && t.screenshotMin == null && t.screenRecMinutes == null
+                val testPending = t.test != null && t.test.last?.passed != true
+                if (t.open && !testOnly && !testPending && !recordFirst && !(t.needsRecording && app.orbit.data.Recorder.current()?.let { it.runId == t.runId && it.active } == true)) {
                     val busy = busyRun == t.runId
                     Button(
                         onClick = {

@@ -39,7 +39,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** Tam kilitte açık olabilecek Orbit ekranları ve anahtarları */
-fun Screen.kioskKey(): String = name.lowercase()
+fun Screen.kioskKey(): String = if (this == Screen.LESSONS) "vocab" else name.lowercase()
 
 /** Tam kilit ana ekranı: saat, ebeveynin mesajı, bitiş ve izin verilen ekranlar. */
 @OptIn(ExperimentalLayoutApi::class)

@@ -1207,6 +1207,18 @@ function ChildCard({ child }: { child: Child }) {
             <div className="stack-s">
               {infoLines.map((l, n) => <p key={n} className="small" style={{ margin: 0 }}>{l}</p>)}
             </div>
+            {kioskItems.length > 0 && (
+              <div className="stack-s">
+                <b className="small">🔒 Kilitliyken açık uygulamalar{kioskMin > 0 ? ` · toplam ${minutesText(kioskMin)}` : ""}</b>
+                {kioskItems.map((x) => (
+                  <div key={x.key} className="row between small" style={{ gap: 8 }}>
+                    <span><b>{x.label}</b> <span className="muted tiny">· {x.rule}</span></span>
+                    <span className={x.min === 0 ? "danger-text" : "good-text"} style={{ whiteSpace: "nowrap" }}>{x.min === 0 ? "bitti" : `${x.left} kaldı`.replace("∞ kaldı", "∞")}</span>
+                  </div>
+                ))}
+                {kioskMin > 0 && <span className="muted tiny">Halkadaki "{minutesText(kioskMin)} kiosk" bu uygulamaların kalan süresidir; telefon kilitliyken sadece bunlar açılabilir.</span>}
+              </div>
+            )}
             <div className="pop-actions">
               <button className="pill-btn ghost" onClick={() => setInfoOpen(false)}>Kapat</button>
             </div>

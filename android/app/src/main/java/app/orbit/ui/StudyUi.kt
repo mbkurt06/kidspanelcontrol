@@ -325,34 +325,42 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
     val expected = if (fr) c.de else c.fr
     var input by remember { mutableStateOf(TextFieldValue("")) }
     var result by remember { mutableStateOf<Vocab.Check?>(null) }
+    var given by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun ok(r: Vocab.Check?) = r?.grade == Vocab.Grade.OK || r?.grade == Vocab.Grade.NEAR
-    fun next() { onResult(VAns(q, ok(result), input.text)) }
+    // Yanlış / bilmiyorum: doğrusunu yazarak alıştırma yapar (puan ilk cevaptan)
+    val practice = result != null && !ok(result)
+    val practiceOk = practice && ok(Vocab.check(input.text, expected))
+    fun next() { onResult(VAns(q, ok(result), given)) }
     fun submit(giveUp: Boolean = false) {
-        if (result != null) { next(); return }
+        if (result != null) { if (!practice || practiceOk) next(); return }
         val r = if (giveUp) Vocab.Check(Vocab.Grade.WRONG, null) else Vocab.check(input.text, expected)
+        given = input.text
         result = r
-        if (ok(r)) tts.say(expected, loc(!fr))
+        tts.say(expected, loc(!fr))
+        if (!ok(r)) { input = TextFieldValue(""); runCatching { focus.requestFocus() } }
         if (r.grade == Vocab.Grade.OK) scope.launch { delay(900); if (result === r) next() }
     }
     QLayout(body = {
     QuestionBox(flag(fr), question, if (fr) "Almancasını yaz" else "Fransızcasını yaz", fr, tts)
     OutlinedTextField(
-        input, { if (result == null) input = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
-        singleLine = true, label = { Text(flag(!fr)) },
+        input, { if (result == null || practice) input = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        singleLine = true, label = { Text(if (practice) "✍️ Şimdi doğrusunu yaz" else flag(!fr)) },
+        isError = practice && input.text.isNotBlank() && !practiceOk,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
     )
     val r = result
-    if (r == null) CharRow(!fr, input) { input = it }
-    if (r != null) Feedback(r, input.text, expected, c.ex)
+    if (r == null || practice) CharRow(!fr, input) { input = it }
+    if (r != null) Feedback(r, given, expected, c.ex)
+    if (practiceOk) Text("✓ Güzel, doğru yazdın", color = C.good, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }, actions = {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (result == null) {
             Button(onClick = { submit(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { submit() }
-        } else BigButton("Devam ›") { next() }
+        } else BigButton(if (practice && !practiceOk) "Doğrusunu yaz, sonra devam" else "Devam ›", enabled = !practice || practiceOk) { next() }
     }
     })
 }
@@ -526,25 +534,34 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
     val expected = if (fr) sn.de else sn.fr
     var input by remember { mutableStateOf(TextFieldValue("")) }
     var result by remember { mutableStateOf<Vocab.Check?>(null) }
+    var given by remember { mutableStateOf("") }
     fun ok() = result?.grade == Vocab.Grade.OK || result?.grade == Vocab.Grade.NEAR
+    val practice = result != null && !ok()
+    val practiceOk = practice && Vocab.checkSentence(input.text, expected).grade != Vocab.Grade.WRONG
+    fun check(giveUp: Boolean) {
+        given = input.text
+        result = if (giveUp) Vocab.Check(Vocab.Grade.WRONG, null) else Vocab.checkSentence(input.text, expected)
+        tts.say(expected, loc(!fr))
+        if (!ok()) input = TextFieldValue("")
+    }
     QLayout(body = {
     QuestionBox(flag(fr), question, if (fr) "Almancaya çevir" else "Fransızcaya çevir", fr, tts)
     OutlinedTextField(
-        input, { if (result == null) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-        label = { Text(flag(!fr)) },
+        input, { if (result == null || practice) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+        label = { Text(if (practice) "✍️ Şimdi doğrusunu yaz" else flag(!fr)) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     )
     val r = result
-    if (r == null) CharRow(!fr, input) { input = it } else Feedback(r, input.text, expected, null)
+    if (r == null || practice) CharRow(!fr, input) { input = it }
+    if (r != null) Feedback(r, given, expected, null)
+    if (practiceOk) Text("✓ Güzel, doğru yazdın", color = C.good, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }, actions = {
     if (result == null) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { result = Vocab.Check(Vocab.Grade.WRONG, null) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
-            BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) {
-                result = Vocab.checkSentence(input.text, expected); tts.say(expected, loc(!fr))
-            }
+            Button(onClick = { check(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
+            BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { check(false) }
         }
-    } else BigButton("Devam ›") { onResult(VAns(q, ok(), input.text)) }
+    } else BigButton(if (practice && !practiceOk) "Doğrusunu yaz, sonra devam" else "Devam ›", enabled = !practice || practiceOk) { onResult(VAns(q, ok(), given)) }
     })
 }
 

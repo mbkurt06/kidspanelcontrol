@@ -9,10 +9,11 @@ import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
 
 type Deck = { id: string; name: string; created_by_child: string | null; created_at: string; book?: string | null; unit_no?: number | null };
-type Card = { id: string; deck_id: string; fr: string; de: string; example: string | null; created_by_child: string | null; created_at: string };
+type Card = { id: string; deck_id: string; fr: string; de: string; example: string | null; created_by_child: string | null; created_at: string; optional?: boolean };
 type Prog = { child_id: string; card_id: string; box: number; right_count: number; wrong_count: number; due_on: string | null };
 type Study = { child_id: string; deck_id: string };
 type Sess = { child_id: string; day: string; cards: number; known: number; unknown: number; seconds: number; method?: string; direction?: string | null; wrong_cards?: string[]; started_at?: string; source?: string; test_run_id?: string | null };
+type Sent = { id: string; deck_id: string; fr: string; de: string; sort: number | null };
 type TRun = { id: string; child_id: string; test_id: string; task_run_id: string | null; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null; seconds: number | null; started_at: string | null; finished_at: string | null; status: string };
 type STest = { id: string; family_id: string; name: string; subject: string; deck_ids: string[]; source: string; mix: Record<string, unknown> | null; methods: Record<string, number>; direction: string; reward_minutes: number; reward_mode: "per" | "bar"; pass_pct: number; attempts: number };
 const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Kelime yaz", quiz: "✅ Seçmeli test", match: "🔗 Eşleştir", build: "🧩 Cümle kur", sentence: "📝 Cümle çevir", test: "📝 Test" };
@@ -53,6 +54,8 @@ export default function Vocab() {
   const [runs, setRuns] = useState<TRun[]>([]);
   const [tests, setTests] = useState<STest[]>([]);
   const [sentN, setSentN] = useState<Record<string, number>>({});
+  const [sents, setSents] = useState<Sent[]>([]);
+  const [unitOpen, setUnitOpen] = useState<{ deck: Deck; child: string | null } | null>(null);
   const [sets, setSets] = useState<Record<string, VSet>>({});
   const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -71,7 +74,7 @@ export default function Vocab() {
       supabase.from("children").select("id,vocab_settings"),
       supabase.from("test_runs").select("*").gte("started_at", since).order("started_at", { ascending: false }).range(0, 1999),
       supabase.from("study_tests").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
-      supabase.from("vocab_sentences").select("deck_id").is("deleted_at", null).range(0, 9999),
+      supabase.from("vocab_sentences").select("id,deck_id,fr,de,sort").is("deleted_at", null).order("sort").range(0, 9999),
     ]);
     const e = d.error || c.error || p.error || s.error || ss.error || ch.error || tr.error || st.error || sn.error;
     if (e) return setErr(errorText(e));
@@ -83,8 +86,9 @@ export default function Vocab() {
     setRuns((tr.data ?? []) as TRun[]);
     setTests((st.data ?? []) as STest[]);
     const cnt: Record<string, number> = {};
-    for (const x of (sn.data ?? []) as { deck_id: string }[]) cnt[x.deck_id] = (cnt[x.deck_id] ?? 0) + 1;
+    for (const x of (sn.data ?? []) as Sent[]) cnt[x.deck_id] = (cnt[x.deck_id] ?? 0) + 1;
     setSentN(cnt);
+    setSents((sn.data ?? []) as Sent[]);
     setSets(Object.fromEntries(((ch.data ?? []) as { id: string; vocab_settings: VSet }[]).map((x) => [x.id, x.vocab_settings])));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -187,7 +191,7 @@ export default function Vocab() {
                   if (!list.length) return null;
                   const st = stat(ch.id, list);
                   return (
-                    <div key={d.id} className="unit-line">
+                    <div key={d.id} className="unit-line clickable" onClick={() => setUnitOpen({ deck: d, child: ch.id })}>
                       <span className="unit-name">{short(d)}</span>
                       <span className="unit-num">✓ {st.k}/{list.length}{st.l ? ` · ${st.l} çalışılıyor` : ""}{st.h ? ` · ${st.h} zor` : ""}</span>
                       <span className="unit-bar">
@@ -207,7 +211,7 @@ export default function Vocab() {
                       <div className="unit-list" style={{ marginTop: 8 }}>{own.map(line)}</div>
                     </details>
                   )}
-                  <span className="muted tiny">Yeşil: öğrenildi · sarı: çalışılıyor · zor: sık yanlış yaptığı</span>
+                  <span className="muted tiny">Yeşil: öğrenildi · sarı: çalışılıyor · zor: sık yanlış yaptığı. Kelimeleri ve cümleleri görmek için üniteye dokun.</span>
                 </>;
               })()}
 
@@ -267,6 +271,12 @@ export default function Vocab() {
         })}
       </>}
 
+      {unitOpen && (
+        <UnitSheet deck={unitOpen.deck} title={short(unitOpen.deck)} cards={cards.filter((c) => c.deck_id === unitOpen.deck.id)} sents={sents.filter((x) => x.deck_id === unitOpen.deck.id)}
+          child={unitOpen.child ? fam.children.find((c) => c.id === unitOpen.child) ?? null : null}
+          prog={(cid) => (unitOpen.child ? progOf.get(`${unitOpen.child}|${cid}`) : undefined)} onClose={() => setUnitOpen(null)} />
+      )}
+
       {tab === "tests" && <>
         <section className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
@@ -310,7 +320,8 @@ export default function Vocab() {
         {decks.length === 0 && <p className="muted">Henüz deste yok.</p>}
         {ordered.map((d) => (
           <DeckBox key={d.id} deck={d} cards={cards.filter((c) => c.deck_id === d.id)} open={open === d.id} onToggle={() => setOpen(open === d.id ? null : d.id)}
-            by={d.book ? `${sentN[d.id] ?? 0} cümle · kitap` : `${nameOf(d.created_by_child)} ekledi`} kids={fam.children} study={study} stat={stat} familyId={fam.family?.id ?? ""} onChange={load} onErr={setErr} />
+            by={d.book ? `${sentN[d.id] ?? 0} cümle · kitap` : `${nameOf(d.created_by_child)} ekledi`} kids={fam.children} study={study} stat={stat} familyId={fam.family?.id ?? ""} onChange={load} onErr={setErr}
+            onShow={() => setUnitOpen({ deck: d, child: fam.selectedChildId !== "all" ? fam.selectedChildId : null })} />
         ))}
       </section>}
     </div>
@@ -467,7 +478,7 @@ function DeckBox(props: {
   deck: Deck; cards: Card[]; open: boolean; onToggle: () => void; by: string;
   kids: { id: string; name: string; color: string }[]; study: Study[];
   stat: (childId: string, list: Card[]) => { n: number; l: number; k: number; h: number };
-  familyId: string; onChange: () => void; onErr: (e: string) => void;
+  familyId: string; onChange: () => void; onErr: (e: string) => void; onShow: () => void;
 }) {
   const { deck, cards, kids, study } = props;
   const [text, setText] = useState("");
@@ -542,6 +553,7 @@ function DeckBox(props: {
           {text.trim() && <p className="muted tiny">{parsed.length} kelime algılandı</p>}
           <div className="row gap-xs">
             <button className="btn primary" disabled={!parsed.length || busy} onClick={add}>{busy ? "Ekleniyor…" : "Ekle"}</button>
+            <button className="btn ghost" onClick={props.onShow}>📖 Kelimeler ve cümleler</button>
             <button className="btn ghost danger-text" onClick={removeDeck}>Desteyi sil</button>
           </div>
           <div className="vocab-cards">
@@ -570,5 +582,55 @@ function DeckBox(props: {
         document.body,
       )}
     </div>
+  );
+}
+
+function UnitSheet(props: { deck: Deck; title: string; cards: Card[]; sents: Sent[]; child: { name: string } | null; prog: (cardId: string) => Prog | undefined; onClose: () => void }) {
+  const [view, setView] = useState<"words" | "sents">("words");
+  const [q, setQ] = useState("");
+  const f = q.trim().toLowerCase();
+  const words = props.cards.filter((c) => !f || c.fr.toLowerCase().includes(f) || c.de.toLowerCase().includes(f));
+  const ss = props.sents.filter((x) => !f || x.fr.toLowerCase().includes(f) || x.de.toLowerCase().includes(f));
+  const badge = (c: Card) => {
+    const p = props.prog(c.id);
+    if (!props.child) return null;
+    if (!p || p.box === 0) return <span className="muted tiny">yeni</span>;
+    const t = p.box >= 4 ? "✓ öğrenildi" : "çalışılıyor";
+    return <span className={`tiny ${p.box >= 4 ? "good-text" : ""}`}>{t}{p.wrong_count ? <span className="danger-text"> · ✗{p.wrong_count}</span> : null}{p.right_count ? ` · ✓${p.right_count}` : ""}</span>;
+  };
+  return createPortal(
+    <div className="sheet-backdrop" onClick={props.onClose}>
+      <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "90vh", overflowY: "auto" }}>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <h2 style={{ margin: 0 }}>{props.title}</h2>
+          <button className="icon-btn" onClick={props.onClose} aria-label="Kapat">×</button>
+        </div>
+        {props.child && <span className="muted tiny">{props.child.name} için durum</span>}
+        <div className="seg-tabs">
+          <button className={view === "words" ? "on" : ""} onClick={() => setView("words")}>Kelimeler ({props.cards.length})</button>
+          <button className={view === "sents" ? "on" : ""} onClick={() => setView("sents")}>Cümleler ({props.sents.length})</button>
+        </div>
+        <input placeholder="Ara…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {view === "words" ? (
+          <div className="unit-words">
+            {words.map((c) => (
+              <div key={c.id} className="unit-word">
+                <span><b>{c.fr}</b>{c.optional ? <span className="muted tiny"> · ek</span> : null}<br /><span className="muted small">{c.de}</span>{c.example ? <><br /><span className="muted tiny">„{c.example}“</span></> : null}</span>
+                {badge(c)}
+              </div>
+            ))}
+            {!words.length && <p className="muted small">Kelime yok.</p>}
+          </div>
+        ) : (
+          <div className="unit-words">
+            {ss.map((x) => (
+              <div key={x.id} className="unit-word"><span><b>{x.fr}</b><br /><span className="muted small">{x.de}</span></span></div>
+            ))}
+            {!ss.length && <p className="muted small">Bu ünitede cümle yok.</p>}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }

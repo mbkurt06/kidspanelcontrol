@@ -8,7 +8,6 @@ data class TaskTest(
     val name: String, val subject: String, val questions: Int, val attempts: Int, val used: Int,
     val maxMinutes: Int, val mode: String, val passPct: Int, val last: TaskTestResult?, val pending: Boolean,
     val kind: String = "practice", val timeLimit: Int = 0, val passGrade: Int = 3, val maxScore: Double? = null,
-    val subject: String = "fr",
 ) { val left get() = (attempts - used).coerceAtLeast(0); val school get() = kind != "practice" }
 
 /** Çocuğun ekranındaki bir görev (sunucudaki device_tasks cevabından). */
@@ -177,7 +176,6 @@ object Tasks {
                         if (it.isNull("grade")) null else it.optInt("grade"), it.optBoolean("needs_review")) },
                     !x.isNull("pending") && x.optString("pending").isNotBlank(),
                     kind = x.optString("kind", "practice").ifBlank { "practice" }, timeLimit = x.optInt("time_limit_min", 0),
-                    subject = x.optString("subject", "fr").ifBlank { "fr" },
                     passGrade = x.optInt("pass_grade", 3), maxScore = if (x.isNull("max_score") || !x.has("max_score")) null else x.optDouble("max_score"),
                 )
             },

@@ -38,6 +38,9 @@ type Form = {
   fail_target: "today" | "wallet" | "vault";
   vocab_on: boolean;
   vocab_cards: string;
+  /** Görev türü: normal | test (Ders · test) */
+  kind: "normal" | "test";
+  test_id: string;
   reward_text: string;
   reward_validity: RewardValidity;
   reward_date: string;
@@ -184,6 +187,8 @@ const empty = (childIds: string[], defaults?: { task_before_photo_min?: number; 
   fail_target: "today",
   vocab_on: false,
   vocab_cards: "20",
+  kind: "normal",
+  test_id: "",
   reward_text: "",
   reward_validity: "today",
   reward_date: todayISO("Europe/Berlin", 1),
@@ -268,6 +273,11 @@ export default function TaskEdit() {
   const defaultsApplied = useRef(false);
   const group = groups.find((g) => g.id === f.group_id) ?? null;
   // Gruptaki diğer görevler: "Süre ne zaman kazanılır" ve "Göreve başlama" seçimleri için
+  const [studyTests, setStudyTests] = useState<Array<{ id: string; name: string; subject: string; reward_minutes: number; reward_mode: string; pass_pct: number; attempts: number; methods: Record<string, number> }>>([]);
+  useEffect(() => {
+    supabase.from("study_tests").select("id,name,subject,reward_minutes,reward_mode,pass_pct,attempts,methods").is("deleted_at", null).order("name")
+      .then(({ data }) => setStudyTests((data ?? []) as typeof studyTests));
+  }, []);
   const [groupTaskList, setGroupTaskList] = useState<Array<{ id: string; title: string; mandatory: boolean }>>([]);
   useEffect(() => {
     if (!f.group_id) return setGroupTaskList([]);
@@ -363,6 +373,8 @@ export default function TaskEdit() {
             fail_target: t.fail_target ?? "today",
             vocab_on: t.vocab_cards != null,
             vocab_cards: String(t.vocab_cards ?? 20),
+            kind: (t as Task & { test_id?: string | null }).test_id ? "test" : "normal",
+            test_id: (t as Task & { test_id?: string | null }).test_id ?? "",
             reward_text: t.reward_text ?? "",
             reward_validity: t.reward_validity,
             reward_date: t.reward_date ?? todayISO("Europe/Berlin", 1),
@@ -440,6 +452,7 @@ export default function TaskEdit() {
     if (!f.title.trim()) return setErr("Görev adı yaz.");
     if (!f.child_ids.length) return setErr("En az bir çocuk seç.");
     if (f.recurrence === "days" && !f.days.length) return setErr("Tekrar günlerini seç.");
+    if (f.kind === "test" && !f.test_id) return setErr("Bir test seç (yoksa Fransızca → Testler'den oluştur).");
     const rewardMinutes = f.reward_on && f.reward_minutes.trim() !== "" ? Number(f.reward_minutes) : null;
     if (rewardMinutes != null && (!Number.isInteger(rewardMinutes) || rewardMinutes < 1 || rewardMinutes > 1440)) return setErr("Kazanılacak süre 1–1440 dakika arasında olmalı.");
     const failMinutes = f.fail_on ? Number(f.fail_minutes) : null;
@@ -466,7 +479,8 @@ export default function TaskEdit() {
       reward_minutes: rewardMinutes,
       fail_minutes: failMinutes,
       fail_target: f.fail_target,
-      vocab_cards: f.vocab_on && Number(f.vocab_cards) > 0 ? Math.min(500, Number(f.vocab_cards)) : null,
+      vocab_cards: f.kind !== "test" && f.vocab_on && Number(f.vocab_cards) > 0 ? Math.min(500, Number(f.vocab_cards)) : null,
+      test_id: f.kind === "test" && f.test_id ? f.test_id : null,
       reward_text: f.reward_text.trim() || null,
       reward_validity: f.reward_validity,
       reward_date: f.reward_validity === "date" ? f.reward_date : null,
@@ -614,6 +628,46 @@ export default function TaskEdit() {
           <span>Görev</span>
           <input value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="Odanı topla" />
         </label>
+        <div className="field">
+          <span>Görev türü</span>
+          <div className="chips">
+            <button type="button" className={`chip-btn ${f.kind === "normal" ? "on" : ""}`} onClick={() => set("kind", "normal")}>Normal görev</button>
+            <button type="button" className={`chip-btn ${f.kind === "test" ? "on" : ""}`} onClick={() => setF((x) => ({ ...x, kind: "test", vocab_on: false }))}>📝 Ders · test</button>
+          </div>
+        </div>
+        {f.kind === "test" && (() => {
+          const st = studyTests.find((t) => t.id === f.test_id);
+          const q = st ? Object.values(st.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0) : 0;
+          return (
+            <div className="extra-group">
+              <label className="field"><span>Ders</span>
+                <select value="fr" onChange={() => undefined}>
+                  <option value="fr">🇫🇷 Fransızca</option>
+                  {["Matematik", "Fizik", "Biyoloji", "Tarih", "Coğrafya"].map((x) => <option key={x} disabled>{x} (yakında)</option>)}
+                </select>
+              </label>
+              <label className="field"><span>Test</span>
+                <select value={f.test_id} onChange={(e) => {
+                  const t = studyTests.find((x) => x.id === e.target.value);
+                  setF((x) => ({ ...x, test_id: e.target.value, reward_on: t ? true : x.reward_on, reward_minutes: t ? String(t.reward_minutes) : x.reward_minutes, title: x.title.trim() ? x.title : t?.name ?? x.title }));
+                }}>
+                  <option value="">Test seç…</option>
+                  {studyTests.filter((t) => t.subject === "fr").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </label>
+              {!studyTests.length && <span className="muted tiny">Henüz test yok. <Link to="/vocab?tab=tests">Test oluştur</Link></span>}
+              {st && <span className="muted tiny">{q} soru · {st.reward_mode === "bar" ? `baraj %${st.pass_pct}, geçerse tam süre` : "doğru başına süre"} · {st.attempts} hak · her gün yeni sorular · <Link to="/vocab?tab=tests">testleri düzenle</Link></span>}
+              {st && (
+                <div className="extra-row">
+                  <span className="muted small">Bu testten en fazla</span>
+                  <MinuteStepper value={Number(f.reward_minutes) || 1} onChange={(v) => setF((x) => ({ ...x, reward_on: true, reward_minutes: String(v) }))} min={1} max={600} unit="dk" label="En fazla süre" />
+                  <span className="muted small">kazanabilir</span>
+                </div>
+              )}
+              <span className="muted tiny">Test bitince görev kendiliğinden tamamlanır ve hesaplanan süre verilir. Barajın altında kalırsa (hakkı da bittiyse) görev yapılmadı sayılır, cezası varsa uygulanır. Aşağıdan ekran kaydı da istersen görev onayına düşer.</span>
+            </div>
+          );
+        })()}
         <label className="field">
           <span>Açıklama <Info>Çocuğun görevin ayrıntılarını görür.</Info></span>
           <input value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="Yatağını yap, yerleri topla" />
@@ -702,17 +756,10 @@ export default function TaskEdit() {
         </div>
       </div>}
 
-      <div className="card">
-        <h2>📚 Kelime kartları <Info>Çocuk Orbit'teki kelime kartlarında bugün bu kadar kart çalışınca görev kendiliğinden tamamlanır ve ödül verilir; onay gerekmez. Aşağıdan kanıt da istersen (ör. ekran kaydı) görev kendiliğinden tamamlanmaz: çocuk kanıtla gönderir, sen onaylarsın.</Info></h2>
-        <label className="check">
-          <input type="checkbox" checked={f.vocab_on} onChange={(e) => setF((x) => ({ ...x, vocab_on: e.target.checked }))} />
-          Kelime kartı hedefi
-        </label>
-        {f.vocab_on && <div className="field">
-          <span>Bugün kaç kart çalışsın</span>
-          <MinuteStepper value={Number(f.vocab_cards) || 1} onChange={(v) => set("vocab_cards", String(v))} min={1} max={500} unit="kart" label="Kart sayısı" />
-        </div>}
-      </div>
+      {f.vocab_on && f.kind !== "test" && <div className="card soft">
+        <span className="small">📚 Bu eski görevde kelime kartı hedefi var: bugün {f.vocab_cards} kart. </span>
+        <button type="button" className="btn ghost small" onClick={() => set("vocab_on", false)}>Kaldır</button>
+      </div>}
 
       {<div className="card">
         <h2>Kanıt <Info>Çocuk yalnızca Orbit kamerasıyla kanıt gönderir (fotoğraf ve/veya kamera kaydı); onay veya redden sonra dosya silinir. Kayıt galeriden seçilemez.</Info></h2>

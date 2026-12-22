@@ -3,17 +3,30 @@ import { createPortal } from "react-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
 import { ChildChips } from "../components/ChildChips";
+import { useSearchParams } from "react-router-dom";
+import { MinuteStepper } from "../components/MinuteStepper";
+import { Info } from "../components/Info";
 
-type Deck = { id: string; name: string; created_by_child: string | null; created_at: string };
+type Deck = { id: string; name: string; created_by_child: string | null; created_at: string; book?: string | null; unit_no?: number | null };
 type Card = { id: string; deck_id: string; fr: string; de: string; example: string | null; created_by_child: string | null; created_at: string };
 type Prog = { child_id: string; card_id: string; box: number; right_count: number; wrong_count: number; due_on: string | null };
 type Study = { child_id: string; deck_id: string };
-type Sess = { child_id: string; day: string; cards: number; known: number; unknown: number; seconds: number; method?: string; direction?: string | null; wrong_cards?: string[]; started_at?: string };
-const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Yazarak", quiz: "✅ Test" };
+type Sess = { child_id: string; day: string; cards: number; known: number; unknown: number; seconds: number; method?: string; direction?: string | null; wrong_cards?: string[]; started_at?: string; source?: string; test_run_id?: string | null };
+type TRun = { id: string; child_id: string; test_id: string; task_run_id: string | null; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null; seconds: number | null; started_at: string | null; finished_at: string | null; status: string };
+type STest = { id: string; family_id: string; name: string; subject: string; deck_ids: string[]; source: string; mix: Record<string, unknown> | null; methods: Record<string, number>; direction: string; reward_minutes: number; reward_mode: "per" | "bar"; pass_pct: number; attempts: number };
+const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Kelime yaz", quiz: "✅ Seçmeli test", match: "🔗 Eşleştir", build: "🧩 Cümle kur", sentence: "📝 Cümle çevir", test: "📝 Test" };
+const SUBJECTS: Record<string, string> = { fr: "🇫🇷 Fransızca", math: "Matematik", physics: "Fizik", biology: "Biyoloji", history: "Tarih", geo: "Coğrafya" };
+const SOURCE: Record<string, string> = { studied: "Çalıştığı", hard: "Zorlandığı", all: "Ünitenin hepsi", pick: "Tek tek" };
+const SOURCE_HELP: Record<string, string> = {
+  studied: "Önce çalıştığı kelimeler; yetmezse ünitenin yeni kelimeleri eklenir.",
+  hard: "Önce çok yanlış yaptığı kelimeler, sonra diğerleri.",
+  all: "Seçili ünitelerin tüm kelimelerinden rastgele.",
+  pick: "Sadece aşağıda işaretlediğin kelimeler.",
+};
 const DIRS: Record<string, string> = { de_fr: "🇩🇪→🇫🇷", fr_de: "🇫🇷→🇩🇪", mixed: "🔀" };
 type VSet = { direction: string; daily_goal: number; allow_closed: boolean };
 
-const DIR: Record<string, string> = { fr_de: "Önce Fransızca", de_fr: "Önce Almanca", mixed: "Karışık" };
+const DIR: Record<string, string> = { de_fr: "🇩🇪 → 🇫🇷", fr_de: "🇫🇷 → 🇩🇪", mixed: "🔀 Karışık" };
 
 /** "le chat - die Katze" satırları (ayraç: tab, " = ", " - ", " – ", ";") */
 function parseLines(t: string) {
@@ -28,33 +41,49 @@ function parseLines(t: string) {
 
 export default function Vocab() {
   const fam = useFamily();
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get("tab") as "report" | "tests" | "decks") || "report";
+  const setTab = (t: string) => setParams((p) => { p.set("tab", t); return p; }, { replace: true });
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [prog, setProg] = useState<Prog[]>([]);
   const [study, setStudy] = useState<Study[]>([]);
   const [sess, setSess] = useState<Sess[]>([]);
+  const [runs, setRuns] = useState<TRun[]>([]);
+  const [tests, setTests] = useState<STest[]>([]);
+  const [sentN, setSentN] = useState<Record<string, number>>({});
   const [sets, setSets] = useState<Record<string, VSet>>({});
   const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [newName, setNewName] = useState("");
+  const [period, setPeriod] = useState<"today" | "7" | "30">("today");
+  const [editTest, setEditTest] = useState<STest | null>(null);
 
   const load = useCallback(async () => {
-    const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-    const [d, c, p, s, ss, ch] = await Promise.all([
+    const since = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10);
+    const [d, c, p, s, ss, ch, tr, st, sn] = await Promise.all([
       supabase.from("vocab_decks").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
-      supabase.from("vocab_cards").select("*").is("deleted_at", null).order("created_at"),
-      supabase.from("vocab_progress").select("child_id,card_id,box,right_count,wrong_count,due_on"),
+      supabase.from("vocab_cards").select("*").is("deleted_at", null).order("sort", { nullsFirst: false }).order("created_at").range(0, 9999),
+      supabase.from("vocab_progress").select("child_id,card_id,box,right_count,wrong_count,due_on").range(0, 19999),
       supabase.from("vocab_study").select("child_id,deck_id"),
-      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds,method,direction,wrong_cards,started_at").gte("day", since).order("started_at", { ascending: false }),
+      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds,method,direction,wrong_cards,started_at,source,test_run_id,deck_ids").gte("day", since).order("started_at", { ascending: false }).range(0, 4999),
       supabase.from("children").select("id,vocab_settings"),
+      supabase.from("test_runs").select("*").gte("started_at", since).order("started_at", { ascending: false }).range(0, 1999),
+      supabase.from("study_tests").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
+      supabase.from("vocab_sentences").select("deck_id").is("deleted_at", null).range(0, 9999),
     ]);
-    const e = d.error || c.error || p.error || s.error || ss.error || ch.error;
+    const e = d.error || c.error || p.error || s.error || ss.error || ch.error || tr.error || st.error || sn.error;
     if (e) return setErr(errorText(e));
     setDecks((d.data ?? []) as Deck[]);
     setCards((c.data ?? []) as Card[]);
     setProg((p.data ?? []) as Prog[]);
     setStudy((s.data ?? []) as Study[]);
     setSess((ss.data ?? []) as Sess[]);
+    setRuns((tr.data ?? []) as TRun[]);
+    setTests((st.data ?? []) as STest[]);
+    const cnt: Record<string, number> = {};
+    for (const x of (sn.data ?? []) as { deck_id: string }[]) cnt[x.deck_id] = (cnt[x.deck_id] ?? 0) + 1;
+    setSentN(cnt);
     setSets(Object.fromEntries(((ch.data ?? []) as { id: string; vocab_settings: VSet }[]).map((x) => [x.id, x.vocab_settings])));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -66,14 +95,19 @@ export default function Vocab() {
     for (const p of prog) m.set(`${p.child_id}|${p.card_id}`, p);
     return m;
   }, [prog]);
+  const cardOf = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const stat = (childId: string, list: Card[]) => {
-    let n = 0, l = 0, k = 0;
+    let n = 0, l = 0, k = 0, h = 0;
     for (const c of list) {
-      const b = progOf.get(`${childId}|${c.id}`)?.box ?? 0;
+      const p = progOf.get(`${childId}|${c.id}`);
+      const b = p?.box ?? 0;
       if (b === 0) n++; else if (b >= 4) k++; else l++;
+      if (p && p.wrong_count > 0 && (p.box <= 2 || p.wrong_count >= p.right_count)) h++;
     }
-    return { n, l, k };
+    return { n, l, k, h };
   };
+  const ordered = useMemo(() => [...decks].sort((a, b) => (a.book ?? "~").localeCompare(b.book ?? "~") || (a.unit_no ?? 99) - (b.unit_no ?? 99) || a.name.localeCompare(b.name)), [decks]);
+  const short = (d: Deck) => { const p = d.name.split(" · "); return d.book && p.length >= 3 ? `${p[1]} · ${p.slice(2).join(" · ")}` : d.name; };
 
   async function addDeck() {
     if (!newName.trim() || !fam.family) return;
@@ -82,108 +116,336 @@ export default function Vocab() {
     setNewName("");
     load();
   }
-
   async function saveSet(childId: string, patch: Partial<VSet>) {
     const next = { ...(sets[childId] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true }), ...patch };
     setSets({ ...sets, [childId]: next });
     const { error } = await supabase.from("children").update({ vocab_settings: next }).eq("id", childId);
     if (error) setErr(errorText(error));
   }
+  async function deleteTest(t: STest) {
+    if (!confirm(`"${t.name}" testi silinsin mi? Bu teste bağlı görevler test olmadan kalır.`)) return;
+    const { error } = await supabase.from("study_tests").update({ deleted_at: new Date().toISOString() }).eq("id", t.id);
+    if (error) return setErr(errorText(error));
+    load();
+  }
+
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
+  const from = period === "today" ? today : new Date(Date.now() - (Number(period) - 1) * 864e5).toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
+  const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+  const testName = (id: string) => tests.find((t) => t.id === id)?.name ?? "Test";
+  const qText = (id: string) => { const c = cardOf.get(id); return c ? `${c.fr} – ${c.de}` : null; };
 
   return (
     <div className="stack">
-      <header className="page-head"><h1>Kelime kartları</h1></header>
-      <ChildChips />
+      <header className="page-head"><h1>🇫🇷 Fransızca</h1></header>
+      <div className="seg-tabs">
+        <button className={tab === "report" ? "on" : ""} onClick={() => setTab("report")}>Rapor</button>
+        <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
+        <button className={tab === "decks" ? "on" : ""} onClick={() => setTab("decks")}>Üniteler ve desteler</button>
+      </div>
       {err && <p className="error">{err}</p>}
 
-      {kids.map((ch) => {
-        const mine = study.filter((s) => s.child_id === ch.id).map((s) => s.deck_id);
-        const myCards = cards.filter((c) => mine.includes(c.deck_id));
-        const st = stat(ch.id, myCards);
-        const days = sess.filter((s) => s.child_id === ch.id);
-        const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
-        const todayCards = days.filter((d) => d.day === today).reduce((a, d) => a + d.cards, 0);
-        const week = days.filter((d) => d.day > new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10));
-        const hard = prog
-          .filter((p) => p.child_id === ch.id && p.wrong_count > 0)
-          .sort((a, b) => b.wrong_count - a.wrong_count || a.box - b.box)
-          .slice(0, 8)
-          .map((p) => ({ p, c: cards.find((c) => c.id === p.card_id) }))
-          .filter((x) => x.c);
-        const vs = sets[ch.id] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true };
-        return (
-          <section className="card stack" key={ch.id}>
-            <h2><span className="dot" style={{ background: ch.color }} /> {ch.name}</h2>
-            <div className="report-stats">
-              <div><b>{todayCards} / {vs.daily_goal}</b><span>bugün kart</span></div>
-              <div><b>{week.reduce((a, d) => a + d.cards, 0)}</b><span>son 7 gün</span></div>
-              <div><b>{st.k} / {myCards.length}</b><span>öğrenildi</span></div>
-            </div>
-            <p className="muted small">Çalışma alanı: {mine.length ? decks.filter((d) => mine.includes(d.id)).map((d) => d.name).join(", ") : "boş"} · yeni {st.n} · öğreniliyor {st.l} · öğrenildi {st.k}</p>
-            {days.length > 0 && (
+      {tab === "report" && <>
+        <ChildChips />
+        <div className="report-seg" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+          {([["today", "Bugün"], ["7", "7 gün"], ["30", "30 gün"]] as const).map(([k, l]) => (
+            <button key={k} className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>{l}</button>
+          ))}
+        </div>
+        {kids.map((ch) => {
+          const ss = sess.filter((s) => s.child_id === ch.id && s.day >= from);
+          const sum = (list: Sess[]) => ({ min: Math.round(list.reduce((a, s) => a + s.seconds, 0) / 60), q: list.reduce((a, s) => a + s.cards, 0), r: list.reduce((a, s) => a + s.known, 0), w: list.reduce((a, s) => a + s.unknown, 0) });
+          const all = sum(ss), self = sum(ss.filter((s) => (s.source ?? "self") === "self")), task = sum(ss.filter((s) => s.source === "task" || s.source === "test"));
+          const tr = runs.filter((r) => r.child_id === ch.id && (r.finished_at ?? r.started_at ?? "").slice(0, 10) >= from);
+          const hard = prog
+            .filter((p) => p.child_id === ch.id && p.wrong_count > 0)
+            .sort((a, b) => b.wrong_count - a.wrong_count || a.box - b.box)
+            .slice(0, 12)
+            .map((p) => ({ p, c: cardOf.get(p.card_id) }))
+            .filter((x) => x.c);
+          const vs = sets[ch.id] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true };
+          return (
+            <section className="card stack" key={ch.id}>
+              <h2><span className="dot" style={{ background: ch.color }} /> {ch.name}</h2>
+              <div className="report-stats">
+                <div><b>{all.min} dk</b><span>çalıştı</span></div>
+                <div><b>{all.q}</b><span>soru</span></div>
+                <div><b className="good-text">✓ {all.r}</b><span>doğru</span></div>
+                <div><b className="danger-text">✗ {all.w}</b><span>yanlış</span></div>
+              </div>
+              <p className="muted small">Kendi çalışması: {self.min} dk · {self.q} soru · ✓ {self.r} ✗ {self.w} &nbsp;|&nbsp; 📝 Görev testleri: {task.min} dk · {task.q} soru · ✓ {task.r} ✗ {task.w}</p>
+
               <div>
-                <b className="small">Son çalışmalar</b>
-                <ul className="plain-list small">
-                  {days.slice(0, 6).map((d, i) => {
-                    const wr = (d.wrong_cards ?? []).map((id) => cards.find((c) => c.id === id)).filter(Boolean).slice(0, 6);
+                <b className="small">Üniteler</b>
+                <div className="stack" style={{ gap: 6 }}>
+                  {ordered.filter((d) => d.book || study.some((s) => s.child_id === ch.id && s.deck_id === d.id)).map((d) => {
+                    const list = cards.filter((c) => c.deck_id === d.id);
+                    if (!list.length) return null;
+                    const st = stat(ch.id, list);
+                    const pct = Math.round(((st.k + st.l * 0.4) * 100) / list.length);
                     return (
-                      <li key={i}>
-                        {d.started_at ? new Date(d.started_at).toLocaleString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : d.day}
-                        {" · "}{METHOD[d.method ?? "flip"] ?? d.method} {d.direction ? DIRS[d.direction] ?? "" : ""}
-                        {" · "}{d.cards} {d.method === "quiz" ? "soru" : "kart"} · ✓ {d.known}{d.method === "quiz" && d.cards ? ` (%${Math.round((d.known * 100) / d.cards)})` : ""} · ✗ {d.unknown}
-                        {" · "}{Math.round(d.seconds / 60)} dk
-                        {wr.length > 0 && <span className="muted"> · yanlış: {wr.map((c) => `${c!.fr} – ${c!.de}`).join(", ")}</span>}
-                      </li>
+                      <div key={d.id} className="small">
+                        <div className="row" style={{ justifyContent: "space-between" }}>
+                          <span>{short(d)}</span>
+                          <span className="muted">öğrenildi {st.k}/{list.length} · çalışıldı {st.k + st.l} · zor {st.h}</span>
+                        </div>
+                        <div style={{ height: 6, borderRadius: 4, background: "var(--surface-2)", overflow: "hidden" }}>
+                          <div style={{ width: `${pct}%`, height: "100%", background: "var(--good, #3fb950)" }} />
+                        </div>
+                      </div>
                     );
                   })}
-                </ul>
+                </div>
               </div>
-            )}
-            {hard.length > 0 && (
-              <div>
-                <b className="small">En çok zorlandığı kelimeler</b>
-                <div className="vocab-hard">{hard.map(({ p, c }) => <span key={p.card_id}>{c!.fr} – {c!.de} <em>✗{p.wrong_count}</em></span>)}</div>
-              </div>
-            )}
-            <details className="section-collapse-card">
-              <summary className="section-collapse-head"><span>Ayarlar</span><span className="collapse-arrow" aria-hidden="true" /></summary>
-              <div className="stack">
-                <label className="field"><span>Varsayılan yön (çocuk çalışırken ana ekrandan seçer)</span>
-                  <select value={vs.direction} onChange={(e) => saveSet(ch.id, { direction: e.target.value })}>
-                    {Object.entries(DIR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                  </select>
-                </label>
-                <label className="field"><span>Günlük hedef (kart)</span>
-                  <input type="number" min={5} max={200} step={5} value={vs.daily_goal} onChange={(e) => saveSet(ch.id, { daily_goal: Math.max(5, Math.min(200, Number(e.target.value) || 20)) })} />
-                </label>
-                <label className="check"><input type="checkbox" checked={vs.allow_closed} onChange={(e) => saveSet(ch.id, { allow_closed: e.target.checked })} /> Kapalı saatlerde de açık olsun</label>
-                <p className="muted tiny">Tam kilit ve odak profillerinde "📚 Kelime kartları" ekranı ayrıca seçilebilir.</p>
-              </div>
-            </details>
-          </section>
-        );
-      })}
 
-      <section className="card stack">
-        <h2>Desteler</h2>
+              {tr.length > 0 && (
+                <div>
+                  <b className="small">📝 Testler</b>
+                  <ul className="plain-list small">
+                    {tr.map((r) => (
+                      <li key={r.id}>
+                        {fmt(r.finished_at ?? r.started_at)} · <b>{testName(r.test_id)}</b>{r.attempt > 1 ? ` (${r.attempt}. deneme)` : ""} ·{" "}
+                        {r.status === "started" ? <span className="muted">başladı, bitmedi</span> : <>
+                          {r.correct}/{r.questions} (%{Math.round((r.correct * 100) / Math.max(1, r.questions))}) · {r.passed ? <span className="good-text">+{r.earned_minutes ?? 0} dk</span> : <span className="danger-text">geçemedi</span>}
+                          {r.seconds ? ` · ${Math.round(r.seconds / 60)} dk sürdü` : ""}
+                        </>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {ss.length > 0 && (
+                <div>
+                  <b className="small">Çalışmalar</b>
+                  <ul className="plain-list small">
+                    {ss.slice(0, 12).map((d, i) => {
+                      const wr = (d.wrong_cards ?? []).map(qText).filter(Boolean).slice(0, 6);
+                      return (
+                        <li key={i}>
+                          {fmt(d.started_at) || d.day} · {d.source === "task" || d.source === "test" ? <b>📝 Görev testi</b> : "Kendi"} · {METHOD[d.method ?? "flip"] ?? d.method} {d.direction ? DIRS[d.direction] ?? "" : ""}
+                          {" · "}{d.cards} soru · ✓ {d.known} (%{Math.round((d.known * 100) / Math.max(1, d.cards))}) · ✗ {d.unknown} · {Math.round(d.seconds / 60)} dk
+                          {wr.length > 0 && <span className="muted"> · yanlış: {wr.join(", ")}</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+              {!ss.length && !tr.length && <p className="muted small">Bu dönemde çalışma yok.</p>}
+
+              {hard.length > 0 && (
+                <div>
+                  <b className="small">En çok zorlandığı kelimeler</b>
+                  <div className="vocab-hard">{hard.map(({ p, c }) => <span key={p.card_id}>{c!.fr} – {c!.de} <em>✗{p.wrong_count} ✓{p.right_count}</em></span>)}</div>
+                </div>
+              )}
+              <details className="section-collapse-card">
+                <summary className="section-collapse-head"><span>Ayarlar</span><span className="collapse-arrow" aria-hidden="true" /></summary>
+                <div className="stack">
+                  <label className="field"><span>Günlük tekrar hedefi (kart)</span>
+                    <input type="number" min={5} max={200} step={5} value={vs.daily_goal} onChange={(e) => saveSet(ch.id, { daily_goal: Math.max(5, Math.min(200, Number(e.target.value) || 20)) })} />
+                  </label>
+                  <label className="check"><input type="checkbox" checked={vs.allow_closed} onChange={(e) => saveSet(ch.id, { allow_closed: e.target.checked })} /> Kapalı saatlerde de açık olsun</label>
+                </div>
+              </details>
+            </section>
+          );
+        })}
+      </>}
+
+      {tab === "tests" && <>
+        <section className="card stack">
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <h2>Testler</h2>
+            <button className="btn primary" onClick={() => setEditTest(newTest(fam.family?.id ?? ""))}>+ Test oluştur</button>
+          </div>
+          <p className="muted small">Oluşturduğun testi görev eklerken "Görev türü: 📝 Ders · test" seçip adından seçersin. Her gün test kuralından yeni sorular üretilir.</p>
+          {!tests.length && <p className="muted">Henüz test yok.</p>}
+          {tests.map((t) => {
+            const total = Object.values(t.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0);
+            const used = runs.filter((r) => r.test_id === t.id && r.status === "done");
+            return (
+              <div key={t.id} className="vocab-deck">
+                <div className="vocab-deck-head" style={{ cursor: "default" }}>
+                  <span className="grow">
+                    <b>{t.name}</b>
+                    <span className="muted small"> · {SUBJECTS[t.subject] ?? t.subject} · {total} soru · {Object.entries(t.methods ?? {}).filter(([, n]) => Number(n) > 0).map(([m, n]) => `${METHOD[m] ?? m} ${n}`).join(", ")}</span>
+                    <br />
+                    <span className="muted tiny">
+                      {t.deck_ids.map((id) => decks.find((d) => d.id === id)).filter(Boolean).map((d) => short(d!).split(" · ")[0]).join(", ")} · {SOURCE[t.source] ?? t.source}
+                      {" · "}{t.reward_mode === "bar" ? `baraj %${t.pass_pct} → ${t.reward_minutes} dk` : `soru başına (en fazla ${t.reward_minutes} dk)`} · {t.attempts} hak
+                      {used.length ? ` · ${used.length} kez yapıldı` : ""}
+                    </span>
+                  </span>
+                  <button className="btn ghost small" onClick={() => setEditTest({ ...t })}>Düzenle</button>
+                  <button className="btn ghost small danger-text" onClick={() => deleteTest(t)}>Sil</button>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+        {editTest && <TestEditor t={editTest} decks={ordered} cards={cards} sentN={sentN} short={short} onClose={() => setEditTest(null)} onSaved={() => { setEditTest(null); load(); }} onErr={setErr} />}
+      </>}
+
+      {tab === "decks" && <section className="card stack">
+        <h2>Üniteler ve desteler</h2>
         <div className="row gap-xs">
-          <input className="grow" placeholder="Yeni deste adı (ör. Unité 3)" value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <input className="grow" placeholder="Yeni deste adı" value={newName} onChange={(e) => setNewName(e.target.value)} />
           <button className="btn primary" disabled={!newName.trim()} onClick={addDeck}>Oluştur</button>
         </div>
         {decks.length === 0 && <p className="muted">Henüz deste yok.</p>}
-        {decks.map((d) => (
+        {ordered.map((d) => (
           <DeckBox key={d.id} deck={d} cards={cards.filter((c) => c.deck_id === d.id)} open={open === d.id} onToggle={() => setOpen(open === d.id ? null : d.id)}
-            by={nameOf(d.created_by_child)} kids={fam.children} study={study} stat={stat} familyId={fam.family?.id ?? ""} onChange={load} onErr={setErr} />
+            by={d.book ? `${sentN[d.id] ?? 0} cümle · kitap` : `${nameOf(d.created_by_child)} ekledi`} kids={fam.children} study={study} stat={stat} familyId={fam.family?.id ?? ""} onChange={load} onErr={setErr} />
         ))}
-      </section>
+      </section>}
     </div>
+  );
+}
+
+function newTest(familyId: string): STest {
+  return { id: "", family_id: familyId, name: "", subject: "fr", deck_ids: [], source: "studied", mix: null, methods: { quiz: 10 }, direction: "mixed", reward_minutes: 20, reward_mode: "per", pass_pct: 80, attempts: 1 };
+}
+
+function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Record<string, number>; short: (d: Deck) => string; onClose: () => void; onSaved: () => void; onErr: (e: string) => void }) {
+  const [t, setT] = useState<STest>(props.t);
+  const [busy, setBusy] = useState(false);
+  const set = <K extends keyof STest>(k: K, v: STest[K]) => setT((x) => ({ ...x, [k]: v }));
+  const mix = (t.mix ?? {}) as Record<string, unknown>;
+  const picked = new Set(((mix.cards as string[] | undefined) ?? []));
+  const unitCards = props.cards.filter((c) => t.deck_ids.includes(c.deck_id));
+  const sentences = t.deck_ids.reduce((a, id) => a + (props.sentN[id] ?? 0), 0);
+  const total = Object.values(t.methods).reduce((a, n) => a + (Number(n) || 0), 0);
+  const mixSum = ["hard", "new", "easy", "random"].reduce((a, k) => a + (Number(mix[k]) || 0), 0);
+  function setMethod(m: string, n: number) { setT((x) => ({ ...x, methods: { ...x.methods, [m]: Math.max(0, Math.min(100, n)) } })); }
+  function setMix(k: string, n: number) { setT((x) => ({ ...x, mix: { ...((x.mix ?? {}) as object), [k]: Math.max(0, Math.min(100, n)) } })); }
+  function togglePick(id: string) {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setT((x) => ({ ...x, mix: { cards: [...next] } }));
+  }
+  async function save() {
+    if (!t.name.trim()) return props.onErr("Test adı yaz.");
+    if (!t.deck_ids.length) return props.onErr("En az bir ünite seç.");
+    if (total < 1) return props.onErr("En az bir test şeklinde soru sayısı gir.");
+    if (t.source === "pick" && !picked.size) return props.onErr("Tek tek seçimde en az bir kelime seç.");
+    setBusy(true);
+    const methods = Object.fromEntries(Object.entries(t.methods).filter(([, n]) => Number(n) > 0));
+    const cleanMix = t.source === "pick" ? { cards: [...picked] } : mixSum > 0 ? Object.fromEntries(["hard", "new", "easy", "random"].filter((k) => Number(mix[k]) > 0).map((k) => [k, Number(mix[k])])) : null;
+    const row = {
+      family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: cleanMix, methods,
+      direction: t.direction, reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode,
+      pass_pct: Math.max(1, Math.min(100, Number(t.pass_pct) || 80)), attempts: Math.max(1, Math.min(10, Number(t.attempts) || 1)),
+    };
+    const { error } = t.id ? await supabase.from("study_tests").update(row).eq("id", t.id) : await supabase.from("study_tests").insert(row);
+    setBusy(false);
+    if (error) return props.onErr(errorText(error));
+    props.onSaved();
+  }
+  return createPortal(
+    <div className="sheet-backdrop" onClick={props.onClose}>
+      <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "92vh", overflowY: "auto" }}>
+        <h2>{t.id ? "Testi düzenle" : "Test oluştur"}</h2>
+        <label className="field"><span>Test adı</span><input value={t.name} onChange={(e) => set("name", e.target.value)} placeholder="Ünite 1 tekrar testi" /></label>
+        <label className="field"><span>Ders</span>
+          <select value={t.subject} onChange={(e) => set("subject", e.target.value)}>
+            {Object.entries(SUBJECTS).map(([k, l]) => <option key={k} value={k} disabled={k !== "fr"}>{l}{k !== "fr" ? " (yakında)" : ""}</option>)}
+          </select>
+        </label>
+
+        <div className="field"><span>1 · Üniteler (birden fazla seçebilirsin)</span>
+          <div className="chips">
+            {props.decks.map((d) => (
+              <button key={d.id} type="button" className={`chip-btn ${t.deck_ids.includes(d.id) ? "on" : ""}`}
+                onClick={() => set("deck_ids", t.deck_ids.includes(d.id) ? t.deck_ids.filter((x) => x !== d.id) : [...t.deck_ids, d.id])}>
+                {props.short(d).split(" · ")[0]}
+              </button>
+            ))}
+          </div>
+          {t.deck_ids.length > 0 && <span className="muted tiny">{unitCards.length} kelime · {sentences} cümle</span>}
+        </div>
+
+        <div className="field"><span>2 · Kelimeler</span>
+          <div className="chips">
+            {Object.entries(SOURCE).map(([k, l]) => (
+              <button key={k} type="button" className={`chip-btn ${t.source === k ? "on" : ""}`} onClick={() => setT((x) => ({ ...x, source: k, mix: k === "pick" ? { cards: [] } : x.source === "pick" ? null : x.mix }))}>{l}</button>
+            ))}
+          </div>
+          <span className="muted tiny">{SOURCE_HELP[t.source]}</span>
+          {t.source === "pick" && (
+            <div className="vocab-cards" style={{ maxHeight: 260, overflowY: "auto" }}>
+              {unitCards.map((c) => (
+                <label key={c.id} className="check small"><input type="checkbox" checked={picked.has(c.id)} onChange={() => togglePick(c.id)} /> {c.fr} – {c.de}</label>
+              ))}
+              {!unitCards.length && <span className="muted tiny">Önce ünite seç.</span>}
+            </div>
+          )}
+        </div>
+
+        <div className="field"><span>3 · Test şekilleri ve soru sayısı</span>
+          {Object.entries(METHOD).map(([m, l]) => (
+            <div key={m} className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <span className="small">{l}{(m === "build" || m === "sentence") ? <span className="muted tiny"> · kitap cümleleri</span> : null}</span>
+              <MinuteStepper value={Number(t.methods[m]) || 0} onChange={(v) => setMethod(m, v)} min={0} max={100} unit="soru" label={l} />
+            </div>
+          ))}
+          <span className="muted tiny">Toplam {total} soru. Eşleştir: her 5 kelime bir ekranda.</span>
+        </div>
+
+        {t.source !== "pick" && <div className="field"><span>4 · Karışım (isteğe bağlı) <Info>Boş bırakırsan 2. adımdaki seçim kullanılır. Doldurursan kelime soruları bu oranla seçilir (ör. 5 zorlandığı, 10 yeni, 3 kolay).</Info></span>
+          {([["hard", "Zorlandığı"], ["new", "Yeni"], ["easy", "Kolay (bildiği)"], ["random", "Karışık"]] as const).map(([k, l]) => (
+            <div key={k} className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <span className="small">{l}</span>
+              <MinuteStepper value={Number(mix[k]) || 0} onChange={(v) => setMix(k, v)} min={0} max={100} unit="kelime" label={l} />
+            </div>
+          ))}
+          {mixSum > 0 && <button type="button" className="btn ghost small" onClick={() => set("mix", null)}>Karışımı temizle</button>}
+        </div>}
+
+        <div className="field"><span>Yön</span>
+          <div className="chips">
+            {Object.entries(DIR).map(([k, l]) => <button key={k} type="button" className={`chip-btn ${t.direction === k ? "on" : ""}`} onClick={() => set("direction", k)}>{l}</button>)}
+          </div>
+        </div>
+
+        <div className="field"><span>5 · Ödül</span>
+          <div className="chips">
+            <button type="button" className={`chip-btn ${t.reward_mode === "per" ? "on" : ""}`} onClick={() => set("reward_mode", "per")}>Soru başına</button>
+            <button type="button" className={`chip-btn ${t.reward_mode === "bar" ? "on" : ""}`} onClick={() => set("reward_mode", "bar")}>Barajı geçerse</button>
+          </div>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="small">{t.reward_mode === "bar" ? "Geçerse kazanacağı süre" : "En fazla kazanacağı süre"}</span>
+            <MinuteStepper value={Number(t.reward_minutes) || 1} onChange={(v) => set("reward_minutes", v)} min={1} max={600} unit="dk" label="Süre" />
+          </div>
+          {t.reward_mode === "bar" && <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="small">Baraj</span>
+            <MinuteStepper value={Number(t.pass_pct) || 80} onChange={(v) => set("pass_pct", v)} min={10} max={100} step={5} unit="%" label="Baraj" />
+          </div>}
+          <span className="muted tiny">{t.reward_mode === "per"
+            ? `Örnek: ${total || 20} soruda 15 doğru → ${Math.floor(((Number(t.reward_minutes) || 0) * 15) / Math.max(1, total || 20))} dk`
+            : `%${t.pass_pct} ve üstü → ${t.reward_minutes} dk, altı → süre yok (görevin cezası varsa uygulanır)`}. Görevde bu süreyi değiştirebilirsin.</span>
+        </div>
+
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <span className="small">Deneme hakkı</span>
+          <MinuteStepper value={Number(t.attempts) || 1} onChange={(v) => set("attempts", v)} min={1} max={10} unit="kez" label="Deneme hakkı" />
+        </div>
+
+        <div className="row gap-xs">
+          <button className="btn primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
+          <button className="btn ghost" onClick={props.onClose}>Vazgeç</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
 function DeckBox(props: {
   deck: Deck; cards: Card[]; open: boolean; onToggle: () => void; by: string;
   kids: { id: string; name: string; color: string }[]; study: Study[];
-  stat: (childId: string, list: Card[]) => { n: number; l: number; k: number };
+  stat: (childId: string, list: Card[]) => { n: number; l: number; k: number; h: number };
   familyId: string; onChange: () => void; onErr: (e: string) => void;
 }) {
   const { deck, cards, kids, study } = props;
@@ -234,7 +496,7 @@ function DeckBox(props: {
   return (
     <div className="vocab-deck">
       <button className="vocab-deck-head" onClick={props.onToggle}>
-        <span className="grow"><b>{deck.name}</b><span className="muted small"> · {cards.length} kart · {props.by} ekledi</span></span>
+        <span className="grow"><b>{deck.name}</b><span className="muted small"> · {cards.length} kelime · {props.by}</span></span>
         <span className="muted small">{kids.filter((k) => study.some((s) => s.child_id === k.id && s.deck_id === deck.id)).map((k) => k.name).join(", ") || "kimse çalışmıyor"}</span>
       </button>
       {props.open && (

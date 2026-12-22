@@ -269,7 +269,7 @@ function ShellContent() {
           {fam.children.map((c) => <button key={c.id} className={fam.selectedChildId === c.id ? "selected" : ""} onClick={() => { fam.setSelectedChildId(c.id); setMenuOpen(false); }}><span className="dot" style={{ background: c.color }} />{c.name}</button>)}
         </div>
         <NavLink to="/events" className="side-menu-link" onClick={() => setMenuOpen(false)}>🔔 Olaylar</NavLink>
-        <NavLink to="/vocab" className="side-menu-link" onClick={() => setMenuOpen(false)}>📚 Kelime kartları</NavLink>
+        <NavLink to="/vocab" className="side-menu-link" onClick={() => setMenuOpen(false)}>🇫🇷 Fransızca</NavLink>
         <div className="side-menu-bottom"><NavLink to="/settings" onClick={() => setMenuOpen(false)} aria-label="Web sayfası ayarları"><Icon name="gear" /></NavLink></div>
       </aside></div>}
       <div className="scroller" id="scroller">

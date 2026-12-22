@@ -72,7 +72,7 @@ enum class Screen(val icon: String, val title: String) {
     PLAN("📋", "Planım"),
     AGENDA("🗓", "Ajanda"),
     GRADES("📝", "Notlarım"),
-    VOCAB("📚", "Kelime kartları"),
+    VOCAB("🇫🇷", "Fransızca"),
     MESSAGES("💬", "Mesajlar"),
     TIMER("⏱", "Sayaç"),
     ALARMS("⏰", "Alarmlarım"),

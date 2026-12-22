@@ -359,6 +359,25 @@ fun TasksCard(tasks: List<TaskItem>) {
                 if (t.open && t.earnText != null) Muted("Süren ${t.earnText} bitince açılır", 12)
                 if (t.open) t.failMinutes?.let { PenaltyBox(t, it) }
                 if (t.held) HeldBox(t)
+                if (t.test != null && (t.open || t.test.last != null)) {
+                    val tt = t.test
+                    val tctx = androidx.compose.ui.platform.LocalContext.current
+                    Text(
+                        "📝 ${tt.name} · ${tt.questions} soru · en fazla ${tt.maxMinutes} dk · " +
+                            (if (tt.mode == "bar") "baraj %${tt.passPct}" else "doğru başına süre") + " · hak ${tt.left}/${tt.attempts}",
+                        color = C.muted, fontSize = 13.sp,
+                    )
+                    tt.last?.let { Text("Son test: ${it.correct}/${it.questions} doğru · ${it.earned} dk" + if (it.passed) "" else " · geçemedin", color = if (it.passed) C.good else C.warn, fontSize = 13.sp) }
+                    if (t.open && (tt.left > 0 || tt.pending)) androidx.compose.material3.Button(
+                        onClick = {
+                            app.orbit.data.Vocab.openRun.value = t.runId
+                            tctx.startActivity(android.content.Intent(tctx, MainActivity::class.java)
+                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.VOCAB.name)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),
+                    ) { Text(if (tt.pending) "📝 Teste devam et" else "📝 Teste başla") }
+                }
                 if (t.open && t.vocabCards != null) {
                     val vctx = androidx.compose.ui.platform.LocalContext.current
                     Text(

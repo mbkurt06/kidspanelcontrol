@@ -3,6 +3,12 @@ package app.orbit.data
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class TaskTestResult(val correct: Int, val questions: Int, val earned: Int, val passed: Boolean)
+data class TaskTest(
+    val name: String, val subject: String, val questions: Int, val attempts: Int, val used: Int,
+    val maxMinutes: Int, val mode: String, val passPct: Int, val last: TaskTestResult?, val pending: Boolean,
+) { val left get() = (attempts - used).coerceAtLeast(0) }
+
 /** Çocuğun ekranındaki bir görev (sunucudaki device_tasks cevabından). */
 data class TaskItem(
     val runId: String,
@@ -24,6 +30,8 @@ data class TaskItem(
     /** Kelime kartı hedefi: bugün bu kadar kart çalışınca görev kendiliğinden tamamlanır */
     val vocabCards: Int? = null,
     val vocabDone: Int = 0,
+    /** Ders · test görevi */
+    val test: TaskTest? = null,
     val rewardText: String?,
     val rewardValidity: String,
     val mandatory: Boolean,
@@ -157,6 +165,15 @@ object Tasks {
             failMinutes = o.optInt("fail_minutes", 0).takeIf { it > 0 },
             vocabCards = o.optInt("vocab_cards", 0).takeIf { it > 0 },
             vocabDone = o.optInt("vocab_done", 0),
+            test = o.optJSONObject("test")?.let { x ->
+                val last = x.optJSONObject("last")
+                TaskTest(
+                    x.optString("name"), x.optString("subject", "fr"), x.optInt("questions"), x.optInt("attempts", 1), x.optInt("used"),
+                    x.optInt("max_minutes"), x.optString("reward_mode", "per"), x.optInt("pass_pct", 80),
+                    last?.let { TaskTestResult(it.optInt("correct"), it.optInt("questions"), it.optInt("earned"), it.optBoolean("passed")) },
+                    !x.isNull("pending") && x.optString("pending").isNotBlank(),
+                )
+            },
             rewardText = o.s("reward_text"),
             rewardValidity = o.optString("reward_validity", "today"),
             mandatory = o.optBoolean("mandatory"),

@@ -1,0 +1,566 @@
+package app.orbit.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.orbit.data.VAns
+import app.orbit.data.VCard
+import app.orbit.data.VQ
+import app.orbit.data.VState
+import app.orbit.data.VTest
+import app.orbit.data.Vocab
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.util.Locale
+
+/** Çalışma yöntemleri */
+val STUDY_METHODS = listOf(
+    Triple("flip", "🃏 Kart çevir", "Çevir, biliyor musun?"),
+    Triple("write", "✍️ Kelime yaz", "Karşılığını yaz"),
+    Triple("quiz", "✅ Seçmeli test", "4 seçenekten doğrusu"),
+    Triple("match", "🔗 Eşleştir", "5 çifti eşleştir"),
+    Triple("build", "🧩 Cümle kur", "Kelimeleri sırala"),
+    Triple("sentence", "📝 Cümle çevir", "Cümlenin tamamını yaz"),
+)
+fun methodName(m: String) = STUDY_METHODS.firstOrNull { it.first == m }?.second ?: when (m) { "test" -> "📝 Test"; else -> m }
+fun isSentenceMethod(m: String) = m == "build" || m == "sentence"
+
+/**
+ * Bir çalışma: sorular, kendi çalışması mı (süre kazandırmaz) yoksa görev testi mi.
+ * regen: "Testi baştan yap (yeni sorular)" için yeni soru üretir.
+ */
+data class VRun(
+    val items: List<VQ>, val method: String, val dir: String, val deckIds: List<String>,
+    val title: String, val test: VTest? = null, val regen: (() -> List<VQ>)? = null, val id: Long = System.nanoTime(),
+)
+
+@Composable
+fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val selfStudy = run.test == null
+    val queue = remember { mutableStateListOf<VQ>().apply { addAll(run.items) } }
+    val total = remember { run.items.size }
+    val answers = remember { mutableStateMapOf<Int, VAns>() }
+    val started = remember { System.currentTimeMillis() }
+    var finished by remember { mutableStateOf(false) }
+    var summary by remember { mutableStateOf<JSONObject?>(null) }
+
+    fun finish() {
+        if (finished) return
+        finished = true
+        val list = run.items.mapNotNull { answers[it.i] }
+        val secs = ((System.currentTimeMillis() - started) / 1000).toInt()
+        scope.launch {
+            summary = withContext(Dispatchers.IO) {
+                if (run.test != null) Vocab.finishTest(run.test, secs, list)
+                else Vocab.finishStudy(started, secs, run.method, run.dir, run.deckIds, list)
+            } ?: JSONObject().put("offline", true)
+        }
+    }
+
+    fun record(res: List<VAns>) {
+        for (a in res) if (a.q.i !in answers) answers[a.q.i] = a
+        val done = res.map { it.q.i }.toSet()
+        val wrong = res.filter { !it.correct }.map { it.q }
+        queue.removeAll { it.i in done }
+        // Kendi çalışmasında kart / yazma: yanlış bilinen birkaç soru sonra tekrar gelir (puan ilk cevaptan)
+        if (selfStudy) for (q in wrong) if (q.method == "flip" || q.method == "write") queue.add(minOf(3, queue.size), q)
+        if (queue.isEmpty()) finish()
+    }
+
+    if (finished || queue.isEmpty()) {
+        ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }, summary, onExit, onRun)
+        return
+    }
+    val q = queue.first()
+    val group = if (q.method == "match") queue.takeWhile { it.method == "match" }.distinctBy { it.card?.id }.take(5) else listOf(q)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }) { Text("‹ Bitir") }
+        Text(run.title, color = C.muted, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
+        Muted("${answers.size} / $total · ✓ ${answers.values.count { it.correct }}", 13)
+    }
+    LinearProgressIndicator(progress = { answers.size.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
+    Muted(methodName(q.method), 12)
+    key(q.i, queue.size) {
+        when (q.method) {
+            "write" -> WriteQ(q) { record(listOf(it)) }
+            "quiz" -> QuizQ(s, q) { record(listOf(it)) }
+            "match" -> MatchQ(group) { record(it) }
+            "build" -> BuildQ(q) { record(listOf(it)) }
+            "sentence" -> SentenceQ(q) { record(listOf(it)) }
+            else -> FlipQ(q) { record(listOf(it)) }
+        }
+    }
+}
+
+private fun askFr(q: VQ) = q.dir != "de_fr"
+private fun loc(fr: Boolean) = if (fr) Locale.FRENCH else Locale.GERMAN
+private fun flag(fr: Boolean) = if (fr) "🇫🇷 Fransızca" else "🇩🇪 Almanca"
+
+@Composable
+private fun QuestionBox(label: String, text: String, sub: String?, sayFr: Boolean, tts: Tts) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Muted(label, 13)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text, color = C.text, fontSize = if (text.length > 40) 21.sp else 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+                TextButton(onClick = { tts.say(text, loc(sayFr)) }) { Text("🔊", fontSize = 20.sp) }
+            }
+            sub?.let { Muted(it, 13) }
+        }
+    }
+}
+
+@Composable
+private fun BigButton(text: String, color: Color = C.accent, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    Button(enabled = enabled, onClick = onClick, modifier = modifier.height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = color)) {
+        Text(text, fontSize = 16.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** 🃏 Kart çevir */
+@Composable
+private fun FlipQ(q: VQ, onResult: (VAns) -> Unit) {
+    val c = q.card ?: return
+    val tts = rememberTts()
+    val density = LocalDensity.current
+    val fr = askFr(q)
+    val front = if (fr) c.fr else c.de
+    val back = if (fr) c.de else c.fr
+    var flipped by remember { mutableStateOf(false) }
+    val rot = remember { Animatable(0f) }
+    LaunchedEffect(flipped) { rot.animateTo(if (flipped) 180f else 0f, tween(280)) }
+    Box(
+        Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(22.dp)).background(C.surface2)
+            .border(2.dp, if (flipped) C.accent else C.line, RoundedCornerShape(22.dp))
+            .clickable { flipped = !flipped }
+            .graphicsLayer { rotationY = rot.value; cameraDistance = 12 * density.density },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.padding(20.dp).graphicsLayer { rotationY = if (rot.value > 90f) 180f else 0f },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (rot.value <= 90f) {
+                Muted(flag(fr), 13)
+                Text(front, color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Muted("Çevirmek için dokun", 12)
+            } else {
+                Muted(flag(!fr), 13)
+                Text(back, color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(front, color = C.muted, fontSize = 16.sp, textAlign = TextAlign.Center)
+                c.ex?.let { Text(it, color = C.muted, fontSize = 14.sp, textAlign = TextAlign.Center) }
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        BigButton("✗ Bilmiyorum", C.bad, modifier = Modifier.weight(1f)) { onResult(VAns(q, false)) }
+        TextButton(onClick = { if (rot.value <= 90f) tts.say(front, loc(fr)) else tts.say(back, loc(!fr)) }) { Text("🔊", fontSize = 22.sp) }
+        BigButton("✓ Biliyorum", C.good, modifier = Modifier.weight(1f)) { onResult(VAns(q, true)) }
+    }
+}
+
+/** Almanca / Fransızca özel harfler: imlecin olduğu yere eklenir */
+@Composable
+private fun CharRow(fr: Boolean, value: TextFieldValue, set: (TextFieldValue) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (ch in if (!fr) listOf("ä", "ö", "ü", "ß", "Ä", "Ö", "Ü") else listOf("é", "è", "ê", "à", "â", "ç", "ô", "û", "î", "ï", "ë", "ù", "œ", "’", "«", "»")) {
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(C.surface2).clickable {
+                val t = value.text; val a = value.selection.start.coerceIn(0, t.length); val b = value.selection.end.coerceIn(0, t.length)
+                set(TextFieldValue(t.substring(0, a) + ch + t.substring(b), TextRange(a + ch.length)))
+            }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(ch, color = C.text, fontSize = 18.sp) }
+        }
+    }
+}
+
+/** ✍️ Kelime yaz */
+@Composable
+private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
+    val c = q.card ?: return
+    val scope = rememberCoroutineScope()
+    val tts = rememberTts()
+    val fr = askFr(q)
+    val question = if (fr) c.fr else c.de
+    val expected = if (fr) c.de else c.fr
+    var input by remember { mutableStateOf(TextFieldValue("")) }
+    var result by remember { mutableStateOf<Vocab.Check?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    fun ok(r: Vocab.Check?) = r?.grade == Vocab.Grade.OK || r?.grade == Vocab.Grade.NEAR
+    fun next() { onResult(VAns(q, ok(result), input.text)) }
+    fun submit(giveUp: Boolean = false) {
+        if (result != null) { next(); return }
+        val r = if (giveUp) Vocab.Check(Vocab.Grade.WRONG, null) else Vocab.check(input.text, expected)
+        result = r
+        if (ok(r)) tts.say(expected, loc(!fr))
+        if (r.grade == Vocab.Grade.OK) scope.launch { delay(900); if (result === r) next() }
+    }
+    QuestionBox(flag(fr), question, if (fr) "Almancasını yaz" else "Fransızcasını yaz", fr, tts)
+    OutlinedTextField(
+        input, { if (result == null) input = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        singleLine = true, label = { Text(flag(!fr)) },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
+    )
+    val r = result
+    if (r == null) CharRow(!fr, input) { input = it }
+    if (r != null) Feedback(r, input.text, expected, c.ex)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (r == null) {
+            Button(onClick = { submit(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
+            BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { submit() }
+        } else BigButton("Devam ›") { next() }
+    }
+}
+
+@Composable
+private fun Feedback(r: Vocab.Check, given: String, expected: String, extra: String?) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (r.grade) {
+                Vocab.Grade.OK -> Text("✓ Doğru! $expected", color = C.good, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Vocab.Grade.NEAR -> { Text("≈ ${r.note}", color = C.warn, fontSize = 16.sp, fontWeight = FontWeight.Bold); Text("Doğrusu: $expected", color = C.text, fontSize = 16.sp) }
+                else -> {
+                    Text("✗ " + (r.note ?: "Yanlış"), color = C.bad, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    if (given.isNotBlank()) Text("Senin cevabın: $given", color = C.muted, fontSize = 14.sp)
+                    Text("Doğrusu: $expected", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            extra?.let { Muted(it, 13) }
+        }
+    }
+}
+
+/** ✅ Seçmeli test: seç → "Cevabı onayla" → 4 seçeneğin de anlamı gösterilir */
+@Composable
+private fun QuizQ(s: VState, q: VQ, onResult: (VAns) -> Unit) {
+    val c = q.card ?: return
+    val tts = rememberTts()
+    val fr = askFr(q)
+    val options = remember(c.id) { Vocab.optionCards(s, c, answerFr = !fr) }
+    var chosen by remember { mutableStateOf<String?>(null) }
+    var confirmed by remember { mutableStateOf(false) }
+    QuestionBox(flag(fr), if (fr) c.fr else c.de, if (fr) "Almancası hangisi?" else "Fransızcası hangisi?", fr, tts)
+    for (o in options) {
+        val isRight = o.id == c.id
+        val text = if (fr) o.de else o.fr
+        val meaning = if (fr) o.fr else o.de
+        val bg = when {
+            !confirmed && chosen == o.id -> C.accent.copy(alpha = 0.3f)
+            !confirmed -> C.surface2
+            isRight -> C.good.copy(alpha = 0.4f)
+            chosen == o.id -> C.bad.copy(alpha = 0.4f)
+            else -> C.surface2
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(bg)
+                .border(2.dp, if (!confirmed && chosen == o.id) C.accent else if (confirmed && isRight) C.good else C.line, RoundedCornerShape(14.dp))
+                .clickable(enabled = !confirmed) { chosen = o.id }
+                .padding(vertical = 14.dp, horizontal = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text((if (confirmed && isRight) "✓ " else if (confirmed && chosen == o.id) "✗ " else "") + text, color = C.text, fontSize = 18.sp, textAlign = TextAlign.Center)
+            if (confirmed) Text("= $meaning", color = C.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+    }
+    if (!confirmed) BigButton("Cevabı onayla", enabled = chosen != null) {
+        confirmed = true
+        tts.say(if (fr) c.de else c.fr, loc(!fr))
+    } else {
+        Text(if (chosen == c.id) "✓ Doğru!" else "✗ Doğrusu: ${if (fr) c.de else c.fr}", color = if (chosen == c.id) C.good else C.bad, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        BigButton("Devam ›") { onResult(VAns(q, chosen == c.id, options.firstOrNull { it.id == chosen }?.let { if (fr) it.de else it.fr })) }
+    }
+}
+
+/** 🔗 Eşleştir: soldaki kelimeye dokun, sonra sağdaki karşılığına. Yanlış eşleşen kelime yanlış sayılır. */
+@Composable
+private fun MatchQ(items: List<VQ>, onResult: (List<VAns>) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val tts = rememberTts()
+    val fr = askFr(items.first())
+    val right = remember { items.shuffled() }
+    var sel by remember { mutableStateOf<Int?>(null) }
+    val done = remember { mutableStateMapOf<Int, Boolean>() }
+    val wrongOnce = remember { mutableStateMapOf<Int, Boolean>() }
+    var flash by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    fun left(q: VQ) = q.card?.let { if (fr) it.fr else it.de } ?: ""
+    fun rightText(q: VQ) = q.card?.let { if (fr) it.de else it.fr } ?: ""
+    Muted(if (fr) "Fransızca kelimeyi Almancasıyla eşleştir" else "Almanca kelimeyi Fransızcasıyla eşleştir", 13)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (q in items) {
+                val isDone = done[q.i] == true
+                MatchCell(left(q), when { isDone -> C.good.copy(alpha = 0.35f); flash?.first == q.i -> C.bad.copy(alpha = 0.4f); sel == q.i -> C.accent.copy(alpha = 0.35f); else -> C.surface2 }, !isDone) {
+                    sel = q.i; tts.say(left(q), loc(fr))
+                }
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (q in right) {
+                val isDone = done[q.i] == true
+                MatchCell(rightText(q), when { isDone -> C.good.copy(alpha = 0.35f); flash?.second == q.i -> C.bad.copy(alpha = 0.4f); else -> C.surface2 }, !isDone && sel != null) {
+                    val l = sel ?: return@MatchCell
+                    if (l == q.i) {
+                        done[l] = true; sel = null
+                        if (done.size == items.size) scope.launch { delay(500); onResult(items.map { VAns(it, wrongOnce[it.i] != true) }) }
+                    } else {
+                        wrongOnce[l] = true
+                        flash = l to q.i
+                        scope.launch { delay(600); flash = null }
+                    }
+                }
+            }
+        }
+    }
+    if (wrongOnce.isNotEmpty()) Muted("Yanlış eşleştirdiğin kelimeler yanlış sayılır.", 12)
+}
+
+@Composable
+private fun MatchCell(text: String, bg: Color, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).background(bg)
+            .border(1.dp, C.line, RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick).padding(8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = C.text, fontSize = 15.sp, textAlign = TextAlign.Center) }
+}
+
+/** 🧩 Cümle kur: Almanca cümle verilir, Fransızca kelimeler doğru sıraya dizilir */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
+    val sn = q.sent ?: return
+    val tts = rememberTts()
+    val tokens = remember { Vocab.tokens(sn.fr) }
+    val pool = remember { mutableStateListOf<Int>().apply { addAll(tokens.indices.shuffled().let { if (tokens.size > 1 && it == tokens.indices.toList()) it.reversed() else it }) } }
+    val placed = remember { mutableStateListOf<Int>() }
+    var checked by remember { mutableStateOf<Boolean?>(null) }
+    val built = placed.joinToString(" ") { tokens[it] }
+    QuestionBox(flag(false), sn.de, "Fransızca cümleyi kur", false, tts)
+    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2)
+        .border(2.dp, when (checked) { true -> C.good; false -> C.bad; null -> C.line }, RoundedCornerShape(14.dp)).padding(8.dp)) {
+        if (placed.isEmpty()) Muted("Aşağıdaki kelimelere sırayla dokun", 13)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (k in placed.toList()) Chip(tokens[k], C.accent.copy(alpha = 0.3f), checked == null) { placed.remove(k); pool.add(k) }
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (k in pool.toList()) Chip(tokens[k], C.surface2, checked == null) { pool.remove(k); placed.add(k) }
+    }
+    when (checked) {
+        null -> BigButton("Kontrol et", enabled = pool.isEmpty()) {
+            checked = Vocab.sameSentence(built, sn.fr)
+            tts.say(sn.fr, Locale.FRENCH)
+        }
+        else -> {
+            Text(if (checked == true) "✓ Doğru!" else "✗ Doğrusu: ${sn.fr}", color = if (checked == true) C.good else C.bad, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            BigButton("Devam ›") { onResult(VAns(q, checked == true, built)) }
+        }
+    }
+}
+
+@Composable
+private fun Chip(text: String, bg: Color, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(bg).border(1.dp, C.line, RoundedCornerShape(10.dp))
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Text(text, color = C.text, fontSize = 17.sp)
+    }
+}
+
+/** 📝 Cümle çevir: cümlenin tamamı yazılır, örnek cevap gösterilir */
+@Composable
+private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
+    val sn = q.sent ?: return
+    val tts = rememberTts()
+    val fr = askFr(q)
+    val question = if (fr) sn.fr else sn.de
+    val expected = if (fr) sn.de else sn.fr
+    var input by remember { mutableStateOf(TextFieldValue("")) }
+    var result by remember { mutableStateOf<Vocab.Check?>(null) }
+    fun ok() = result?.grade == Vocab.Grade.OK || result?.grade == Vocab.Grade.NEAR
+    QuestionBox(flag(fr), question, if (fr) "Almancaya çevir" else "Fransızcaya çevir", fr, tts)
+    OutlinedTextField(
+        input, { if (result == null) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
+        label = { Text(flag(!fr)) },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
+    val r = result
+    if (r == null) {
+        CharRow(!fr, input) { input = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { result = Vocab.Check(Vocab.Grade.WRONG, null) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
+            BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) {
+                result = Vocab.checkSentence(input.text, expected); tts.say(expected, loc(!fr))
+            }
+        }
+    } else {
+        Feedback(r, input.text, expected, null)
+        BigButton("Devam ›") { onResult(VAns(q, ok(), input.text)) }
+    }
+}
+
+private fun qText(q: VQ): Pair<String, String> {
+    val fr = askFr(q)
+    q.card?.let { return if (fr) it.fr to it.de else it.de to it.fr }
+    q.sent?.let { return if (q.method == "build" || !fr) it.de to it.fr else it.fr to it.de }
+    return "" to ""
+}
+
+/** 6a görev testi sonucu / 6b kendi çalışması sonucu */
+@Composable
+private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSONObject?, onExit: () -> Unit, onRun: (VRun) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val good = answers.count { it.correct }
+    val wrong = answers.filter { !it.correct }
+    val total = answers.size
+    var starting by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (total == 0) {
+                Text("Soru cevaplanmadı", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                BigButton("Tamam", onClick = onExit)
+                return@Column
+            }
+            val t = run.test
+            Text(if (t != null) "📝 ${t.name}" else "🎉 Bitti", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text("$good / ${t?.questions ?: total}", color = C.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text("✓ $good doğru · ✗ ${(t?.questions ?: total) - good} yanlış", color = C.text, fontSize = 15.sp)
+            when {
+                summary == null -> Muted("Kaydediliyor…")
+                summary.optBoolean("offline") -> Muted(if (t != null) "İnternet yok; sonuç internet gelince gönderilecek ve süren o zaman hesaplanacak." else "İnternet yok; sonuç sonra gönderilecek.")
+                t != null -> TestOutcome(t, summary)
+                else -> {
+                    val prev = summary.optJSONObject("prev")
+                    if (prev != null && prev.optInt("cards") > 0) {
+                        val pp = prev.optInt("known") * 100 / prev.optInt("cards").coerceAtLeast(1)
+                        val now = good * 100 / total
+                        Text(
+                            "Geçen sefer ${prev.optInt("known")} / ${prev.optInt("cards")} (%$pp) → bu sefer %$now " + when { now > pp -> "⬆ daha iyi!"; now < pp -> "⬇"; else -> "= aynı" },
+                            color = if (now >= pp) C.good else C.warn, fontSize = 15.sp, textAlign = TextAlign.Center,
+                        )
+                    }
+                    Muted("Kendi çalışman süre kazandırmaz, ama her cevap kaydedilir.", 12)
+                }
+            }
+        }
+    }
+    if (wrong.isNotEmpty()) Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Title("Yanlışlar")
+            for (a in wrong) {
+                val (qq, ans) = qText(a.q)
+                Text("$qq → $ans", color = C.text, fontSize = 15.sp)
+                a.given?.takeIf { it.isNotBlank() }?.let { Muted("Senin cevabın: $it", 12) }
+            }
+        }
+    }
+    err?.let { Text(it, color = C.bad, fontSize = 14.sp) }
+    if (wrong.isNotEmpty()) BigButton("↻ Yanlışları tekrar çalış" + if (run.test != null) " (süre kazandırmaz)" else "", C.warn) {
+        onRun(VRun(wrong.mapIndexed { k, a -> a.q.copy(i = k) }, run.method, run.dir, run.deckIds, "Yanlışlar"))
+    }
+    val t = run.test
+    if (t != null) {
+        if (summary?.optString("outcome") == "retry" && summary.optInt("attempts_left") > 0) BigButton(if (starting) "Hazırlanıyor…" else "↻ Testi tekrar (${summary.optInt("attempts_left")} hak)", C.accent, enabled = !starting) {
+            starting = true
+            scope.launch {
+                withContext(Dispatchers.IO) { Vocab.startTest(t.runId) }
+                    .onSuccess { nt -> onRun(VRun(nt.items, "test", "mixed", emptyList(), nt.name, test = nt)) }
+                    .onFailure { err = "Başlatılamadı (internet?)"; starting = false }
+            }
+        }
+    } else run.regen?.let { g -> BigButton("↻ Testi baştan yap (yeni sorular)", C.accent) { onRun(run.copy(items = g(), id = System.nanoTime())) } }
+    Button(onClick = onExit, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Tamam", color = C.text) }
+}
+
+@Composable
+private fun TestOutcome(t: VTest, o: JSONObject) {
+    val q = o.optInt("questions", t.questions).coerceAtLeast(1)
+    val good = o.optInt("correct")
+    val earned = o.optInt("earned")
+    val mx = o.optInt("max", t.maxMinutes)
+    if (o.optString("mode", t.mode) == "bar") {
+        val pct = o.optInt("pct")
+        Text("Baraj %${o.optInt("pass_pct", t.passPct)} · sen %$pct", color = C.text, fontSize = 15.sp)
+        Text(if (o.optBoolean("passed")) "✓ Barajı geçtin → $earned dk kazandın" else "✗ Barajın altında kaldın", color = if (o.optBoolean("passed")) C.good else C.bad, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    } else {
+        Text("$good doğru × ${"%.1f".format(Locale.US, mx.toFloat() / q).removeSuffix(".0")} dk = $earned dk (en fazla $mx dk)", color = C.text, fontSize = 15.sp, textAlign = TextAlign.Center)
+        Text("⏳ $earned dk kazandın", color = if (earned > 0) C.good else C.muted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+    Muted(when (o.optString("outcome")) {
+        "approved" -> "Görev tamamlandı, süre eklendi."
+        "submitted" -> "Diğer kanıtlarla birlikte onaya gönderildi."
+        "retry" -> "Görev tamamlanmadı. Tekrar deneyebilirsin."
+        "failed" -> "Görev tamamlanmadı; deneme hakkın bitti."
+        else -> ""
+    }, 13)
+}
+
+/** Kendi çalışması için sorular üret */
+fun genItems(decks: List<app.orbit.data.VDeck>, method: String, dir: String, src: String, count: Int, picked: Set<String>, recentWrong: Set<String>): List<VQ> {
+    fun d() = if (dir == "mixed") (if (Math.random() < 0.5) "fr_de" else "de_fr") else dir
+    val n = if (count <= 0) Int.MAX_VALUE else count
+    if (isSentenceMethod(method)) {
+        val all = decks.flatMap { it.sentences }.distinctBy { it.id }
+        val pool = if (src == "wrong") all.filter { it.id in recentWrong } else all.shuffled()
+        return pool.take(n).mapIndexed { k, sn -> VQ(method, sent = sn, dir = if (method == "build") "de_fr" else d(), i = k) }
+    }
+    val all = decks.flatMap { it.cards }.distinctBy { it.id }
+    val pool: List<VCard> = when (src) {
+        "wrong" -> all.filter { it.hard || it.id in recentWrong }.sortedByDescending { it.wrong }
+        "pick" -> all.filter { it.id in picked }.shuffled()
+        else -> all.sortedWith(compareBy<VCard>({ it.learned }, { it.box }, { -it.wrong }).thenBy { Math.random() })
+    }
+    return pool.take(n).shuffled().mapIndexed { k, c -> VQ(method, card = c, dir = d(), i = k) }
+}

@@ -14,24 +14,62 @@ import java.time.LocalDate
  */
 data class VCard(
     val id: String, val fr: String, val de: String, val ex: String?, val mine: Boolean,
-    val box: Int, val due: LocalDate?, val right: Int, val wrong: Int,
+    val box: Int, val due: LocalDate?, val right: Int, val wrong: Int, val opt: Boolean = false,
 ) {
     val isNew get() = box == 0
     val learned get() = box >= 4
+    /** Zorlandığı kelime: yanlışı var ve henüz oturmamış */
+    val hard get() = wrong > 0 && (box <= 2 || wrong >= right)
     fun dueOn(day: LocalDate) = !isNew && (due == null || !due.isAfter(day))
 }
 
-data class VDeck(val id: String, val name: String, val mine: Boolean, val by: String, val study: Boolean, val cards: List<VCard>)
+/** Kitaptaki örnek / diyalog cümlesi */
+data class VSent(val id: String, val fr: String, val de: String)
+
+data class VDeck(
+    val id: String, val name: String, val mine: Boolean, val by: String, val study: Boolean, val cards: List<VCard>,
+    val book: String? = null, val unit: Int? = null, val sentences: List<VSent> = emptyList(),
+) {
+    /** "Découvertes 1 · Unité 3 · L'anniversaire de Jules" → ("Unité 3", "L'anniversaire de Jules") */
+    val shortName: Pair<String, String> get() {
+        val parts = name.split(" · ")
+        return if (book != null && parts.size >= 3) parts[1] to parts.drop(2).joinToString(" · ") else name to ""
+    }
+}
 
 data class VSettings(val direction: String = "fr_de", val dailyGoal: Int = 20, val allowClosed: Boolean = true)
 
-data class VState(val settings: VSettings, val today: LocalDate, val doneToday: Int, val decks: List<VDeck>)
+data class VStats(val seconds: Int = 0, val questions: Int = 0, val right: Int = 0, val wrong: Int = 0)
+data class VRecent(val at: String, val method: String, val source: String, val decks: List<String>, val cards: Int, val known: Int, val wrong: List<String>)
+
+data class VState(
+    val settings: VSettings, val today: LocalDate, val doneToday: Int, val decks: List<VDeck>,
+    val stats: VStats = VStats(), val recent: List<VRecent> = emptyList(),
+) {
+    fun card(id: String) = decks.firstNotNullOfOrNull { d -> d.cards.firstOrNull { it.id == id } }
+    fun sentence(id: String) = decks.firstNotNullOfOrNull { d -> d.sentences.firstOrNull { it.id == id } }
+}
+
+/** Bir soru: yöntem (flip | write | quiz | match | build | sentence), kelime ya da cümle, yön (fr_de = Fransızca sorulur) */
+data class VQ(val method: String, val card: VCard? = null, val sent: VSent? = null, val dir: String = "fr_de", val i: Int = 0)
+/** Bir sorunun ilk cevabı */
+data class VAns(val q: VQ, val correct: Boolean, val given: String? = null)
+
+/** Görev testi: sunucunun ürettiği sorular */
+data class VTest(
+    val testRunId: String, val runId: String, val title: String, val name: String, val attempt: Int, val attempts: Int,
+    val mode: String, val passPct: Int, val maxMinutes: Int, val items: List<VQ>, val questions: Int,
+)
 
 /** Çalışmada bir kartın sonucu: ilk cevabı biliyor muydu, kaç kez soruldu */
 data class VResult(val cardId: String, val known: Boolean, val asked: Int)
 
+private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
+
 object Vocab {
     private const val TAG = "OrbitVocab"
+    /** Görevden "Teste başla": açılacak görev çalışması (run id) */
+    val openRun = MutableStateFlow<String?>(null)
     private val _state = MutableStateFlow<VState?>(null)
     val state: StateFlow<VState?> = _state
 
@@ -62,6 +100,7 @@ object Vocab {
             decks = (0 until decks.length()).map { i ->
                 val d = decks.getJSONObject(i)
                 val cs = d.optJSONArray("cards") ?: JSONArray()
+                val ss = d.optJSONArray("sentences") ?: JSONArray()
                 VDeck(
                     d.getString("id"), d.optString("name"), d.optBoolean("mine"), d.optString("by"), d.optBoolean("study"),
                     (0 until cs.length()).map { j ->
@@ -69,11 +108,19 @@ object Vocab {
                         VCard(
                             c.getString("id"), c.optString("fr"), c.optString("de"), c.optString("ex").takeIf { !c.isNull("ex") && it.isNotBlank() },
                             c.optBoolean("mine"), c.optInt("box"), if (c.isNull("due")) null else runCatching { LocalDate.parse(c.optString("due")) }.getOrNull(),
-                            c.optInt("right"), c.optInt("wrong"),
+                            c.optInt("right"), c.optInt("wrong"), c.optBoolean("opt"),
                         )
                     },
+                    book = d.optString("book").takeIf { !d.isNull("book") && it.isNotBlank() },
+                    unit = if (d.isNull("unit") || !d.has("unit")) null else d.optInt("unit"),
+                    sentences = (0 until ss.length()).map { j -> ss.getJSONObject(j).let { VSent(it.getString("id"), it.optString("fr"), it.optString("de")) } },
                 )
             },
+            stats = o.optJSONObject("stats")?.let { VStats(it.optInt("seconds"), it.optInt("questions"), it.optInt("right"), it.optInt("wrong")) } ?: VStats(),
+            recent = (o.optJSONArray("recent") ?: JSONArray()).let { a -> (0 until a.length()).map { k ->
+                val r = a.getJSONObject(k)
+                VRecent(r.optString("at"), r.optString("method"), r.optString("source"), r.optJSONArray("decks").strings(), r.optInt("cards"), r.optInt("known"), r.optJSONArray("wrong").strings())
+            } },
         )
     }
 
@@ -118,16 +165,87 @@ object Vocab {
             .put("p_seconds", seconds)
             .put("p_method", method).put("p_direction", direction ?: JSONObject.NULL)
             .put("p_results", JSONArray().apply { results.forEach { put(JSONObject().put("card", it.cardId).put("known", it.known).put("n", it.asked)) } })
-        val r = runCatching { JSONObject(Api.rpc("device_vocab_session", body)) }.getOrNull()
+        return send("device_vocab_session", body)
+    }
+
+    /** Sunucuya gönder; internet yoksa sakla (sonra gönderilir) */
+    private fun send(fn: String, body: JSONObject): JSONObject? {
+        val r = runCatching { JSONObject(Api.rpc(fn, body)) }.getOrNull()
         if (r == null) {
             val arr = JSONArray(Store.prefs().getString("vocabPending", "[]"))
-            arr.put(body)
+            arr.put(JSONObject(body.toString()).put("_fn", fn))
             Store.prefs().edit().putString("vocabPending", arr.toString()).apply()
         } else {
             app.orbit.service.Live.syncRequested = true
-            load()
+            runCatching { load() }
         }
         return r
+    }
+
+    private fun answersJson(answers: List<VAns>) = JSONArray().apply {
+        for (a in answers) put(JSONObject().put("correct", a.correct).put("method", a.q.method).put("dir", a.q.dir)
+            .put("given", a.given ?: JSONObject.NULL)
+            .apply { a.q.card?.let { put("card", it.id) }; a.q.sent?.let { put("sentence", it.id) } })
+    }
+
+    /** Kendi çalışması bitti (6 yöntemin hepsi): cevaplar, ilerleme, oturum */
+    fun finishStudy(startedAt: Long, seconds: Int, method: String, dir: String, deckIds: List<String>, answers: List<VAns>): JSONObject? {
+        if (answers.isEmpty()) return null
+        val body = JSONObject()
+            .put("p_started", java.time.Instant.ofEpochMilli(startedAt).toString())
+            .put("p_seconds", seconds).put("p_method", method).put("p_direction", dir)
+            .put("p_deck_ids", JSONArray(deckIds)).put("p_answers", answersJson(answers))
+        return send("device_study_session", body)
+    }
+
+    /** Görev testini başlat (ya da yarım kalanı sürdür) */
+    fun startTest(runId: String): Result<VTest> = runCatching {
+        val o = JSONObject(Api.rpc("device_test_start", JSONObject().put("p_run", runId)))
+        var st = state.value ?: cached()
+        val items = o.optJSONArray("items") ?: JSONArray()
+        fun resolve(): List<VQ> = (0 until items.length()).mapNotNull { k ->
+            val it = items.getJSONObject(k)
+            val card = it.optString("card").takeIf { c -> c.isNotBlank() && !it.isNull("card") }?.let { c -> st?.card(c) }
+            val sent = it.optString("sentence").takeIf { c -> c.isNotBlank() && !it.isNull("sentence") }?.let { c -> st?.sentence(c) }
+            if (card == null && sent == null) null else VQ(it.optString("method"), card, sent, it.optString("dir", "fr_de"), it.optInt("i", k))
+        }
+        var qs = resolve()
+        if (qs.size < items.length()) { load(); st = state.value; qs = resolve() }
+        VTest(o.getString("test_run_id"), runId, o.optString("title"), o.optString("name"), o.optInt("attempt", 1), o.optInt("attempts", 1),
+            o.optString("reward_mode", "per"), o.optInt("pass_pct", 80), o.optInt("max_minutes"), qs, o.optInt("questions", qs.size))
+    }
+
+    /** Görev testi bitti: sunucu puanı ve kazanılan süreyi hesaplar, görevi kapatır */
+    fun finishTest(t: VTest, seconds: Int, answers: List<VAns>): JSONObject? =
+        send("device_test_finish", JSONObject().put("p_test_run", t.testRunId).put("p_seconds", seconds).put("p_answers", answersJson(answers)))
+
+    /** Test seçenekleri: doğru kart + aynı desteden (yetmezse diğerlerinden) 3 farklı kart */
+    fun optionCards(s: VState, c: VCard, answerFr: Boolean): List<VCard> {
+        fun side(x: VCard) = norm(if (answerFr) x.fr else x.de)
+        val deck = s.decks.firstOrNull { d -> d.cards.any { it.id == c.id } }
+        val pool = (deck?.cards.orEmpty().shuffled() + s.decks.flatMap { it.cards }.shuffled())
+            .filter { it.id != c.id && side(it) != side(c) }
+            .distinctBy { side(it) }
+        return (pool.take(3) + c).shuffled()
+    }
+
+    /** Cümle cevabı: noktalama / büyük harf önemsiz; aksan eksikse ya da 1–2 harf hatası varsa doğru sayılır (notla) */
+    fun checkSentence(answer: String, expected: String): Check {
+        fun clean(x: String) = x.lowercase().replace("’", "'").replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex("\\s+"), " ").trim()
+        val a = clean(answer); val e = clean(expected)
+        if (a.isEmpty()) return Check(Grade.WRONG, null)
+        if (a == e) return Check(Grade.OK, null)
+        val a2 = noAccent(a); val e2 = noAccent(e)
+        if (a2 == e2) return Check(Grade.NEAR, "Doğru sayıldı, aksanlara dikkat")
+        if (lev(a2, e2) <= maxOf(1, e2.length / 20)) return Check(Grade.NEAR, "Küçük bir yazım hatası var, doğru sayıldı")
+        return Check(Grade.WRONG, null)
+    }
+
+    /** Cümle kur: kelime parçaları */
+    fun tokens(fr: String): List<String> = fr.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    fun sameSentence(a: String, b: String): Boolean {
+        fun clean(x: String) = x.lowercase().replace("’", "'").replace(Regex("[^\\p{L}\\p{N}']"), "")
+        return clean(a) == clean(b)
     }
 
     private fun flushPending() {
@@ -135,7 +253,10 @@ object Vocab {
         if (arr.length() == 0) return
         val left = JSONArray()
         for (i in 0 until arr.length()) {
-            val ok = runCatching { Api.rpc("device_vocab_session", arr.getJSONObject(i)) }.isSuccess
+            val b = arr.getJSONObject(i)
+            val fn = b.optString("_fn", "device_vocab_session").ifBlank { "device_vocab_session" }
+            val body = JSONObject(b.toString()).apply { remove("_fn") }
+            val ok = runCatching { Api.rpc(fn, body) }.isSuccess
             if (!ok) left.put(arr.getJSONObject(i))
         }
         Store.prefs().edit().putString("vocabPending", left.toString()).apply()

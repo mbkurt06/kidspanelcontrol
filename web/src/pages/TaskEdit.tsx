@@ -664,6 +664,9 @@ export default function TaskEdit() {
                   <span className="muted small">kazanabilir</span>
                 </div>
               )}
+              {st && <span className="small">{st.reward_mode === "bar"
+                ? `Örnek: %${st.pass_pct} ve üstü → ${Number(f.reward_minutes) || 0} dk, altı → 0 dk`
+                : `Örnek: ${q} soruda 18 doğru → ${Math.floor(((Number(f.reward_minutes) || 0) * 18) / Math.max(1, q))} dk, hepsi doğru → ${Number(f.reward_minutes) || 0} dk`}</span>}
               <span className="muted tiny">Test bitince görev kendiliğinden tamamlanır ve hesaplanan süre verilir. Barajın altında kalırsa (hakkı da bittiyse) görev yapılmadı sayılır, cezası varsa uygulanır. Aşağıdan ekran kaydı da istersen görev onayına düşer.</span>
             </div>
           );
@@ -1014,10 +1017,17 @@ export default function TaskEdit() {
           ✅ Yaparsa süre kazansın
         </label>
         {f.reward_on && <div className="grid2">
-          <div className="field">
-            <span>Kazanacağı süre</span>
-            <MinuteStepper value={Number(f.reward_minutes) || 0} onChange={(v) => set("reward_minutes", String(v))} min={1} max={1440} label="Kazanacağı süre" />
-          </div>
+          {f.kind === "test" && f.test_id ? (
+            <div className="field">
+              <span>Kazanacağı süre</span>
+              <span className="small" style={{ paddingTop: 10 }}>Testten kazandığı kadar<br /><span className="muted tiny">en fazla {Number(f.reward_minutes) || 0} dk · yukarıdaki test ayarından</span></span>
+            </div>
+          ) : (
+            <div className="field">
+              <span>Kazanacağı süre</span>
+              <MinuteStepper value={Number(f.reward_minutes) || 0} onChange={(v) => set("reward_minutes", String(v))} min={1} max={1440} label="Kazanacağı süre" />
+            </div>
+          )}
           <label className="field">
             <span>Nereye</span>
             <select value={f.reward_validity} onChange={(e) => set("reward_validity", e.target.value as RewardValidity)}>

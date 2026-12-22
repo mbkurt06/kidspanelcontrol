@@ -107,7 +107,9 @@ export default function Vocab() {
     }
     return { n, l, k, h };
   };
-  const ordered = useMemo(() => [...decks].sort((a, b) => (a.book ?? "~").localeCompare(b.book ?? "~") || (a.unit_no ?? 99) - (b.unit_no ?? 99) || a.name.localeCompare(b.name)), [decks]);
+  // Önce kitap üniteleri (ünite sırasıyla), sonra çocukların / senin eklediğin desteler
+  const ordered = useMemo(() => [...decks].sort((a, b) =>
+    Number(!a.book) - Number(!b.book) || (a.book ?? "").localeCompare(b.book ?? "") || (a.unit_no ?? 99) - (b.unit_no ?? 99) || a.name.localeCompare(b.name, "tr")), [decks]);
   const short = (d: Deck) => (d.book && d.name.startsWith(`${d.book} · `) ? d.name.slice(d.book.length + 3) : d.name);
 
   async function addDeck() {
@@ -366,14 +368,22 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
         </label>
 
         <div className="field"><span>1 · Üniteler (birden fazla seçebilirsin)</span>
-          <div className="chips">
-            {props.decks.map((d) => (
+          {(() => {
+            const chip = (d: Deck) => (
               <button key={d.id} type="button" className={`chip-btn ${t.deck_ids.includes(d.id) ? "on" : ""}`}
                 onClick={() => set("deck_ids", t.deck_ids.includes(d.id) ? t.deck_ids.filter((x) => x !== d.id) : [...t.deck_ids, d.id])}>
-                {props.short(d).split(" · ")[0]}
+                {d.book ? props.short(d).split(" · ")[0] : d.name}
               </button>
-            ))}
-          </div>
+            );
+            const book = props.decks.filter((d) => d.book);
+            const own = props.decks.filter((d) => !d.book);
+            return <>
+              {book.length > 0 && <span className="muted tiny">📘 {book[0].book}</span>}
+              <div className="chips">{book.map(chip)}</div>
+              {own.length > 0 && <span className="muted tiny">Eklenen kelime grupları</span>}
+              {own.length > 0 && <div className="chips">{own.map(chip)}</div>}
+            </>;
+          })()}
           {t.deck_ids.length > 0 && <span className="muted tiny">{unitCards.length} kelime · {sentences} cümle</span>}
         </div>
 

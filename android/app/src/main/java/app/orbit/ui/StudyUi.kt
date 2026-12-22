@@ -139,10 +139,11 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }) { Text("‹ Bitir") }
         Text(run.title, color = C.muted, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
-        val real = answers.values.filter { it.q.method != "intro" }
+        val introIds = run.items.filter { it.method == "intro" }.map { it.i }.toSet()
+        val real = answers.values.filter { it.q.i !in introIds }
         Muted("${real.size} / $total · ✓ ${real.count { it.correct }}", 13)
     }
-    LinearProgressIndicator(progress = { answers.values.count { it.q.method != "intro" }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
+    LinearProgressIndicator(progress = { answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
     Muted(if (q.method == "intro") "✨ Yeni kelime" else methodName(q.method), 12)
     key(q.i, queue.size) {
         when (q.method) {

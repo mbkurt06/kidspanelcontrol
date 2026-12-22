@@ -14,8 +14,23 @@ type Prog = { child_id: string; card_id: string; box: number; right_count: numbe
 type Study = { child_id: string; deck_id: string };
 type Sess = { child_id: string; day: string; cards: number; known: number; unknown: number; seconds: number; method?: string; direction?: string | null; wrong_cards?: string[]; started_at?: string; source?: string; test_run_id?: string | null };
 type Sent = { id: string; deck_id: string; fr: string; de: string; sort: number | null };
-type TRun = { breakdown?: Record<string, { n: number; good: number }> | null; id: string; child_id: string; test_id: string; task_run_id: string | null; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null; seconds: number | null; started_at: string | null; finished_at: string | null; status: string };
-type STest = { id: string; family_id: string; name: string; subject: string; deck_ids: string[]; source: string; mix: Record<string, unknown> | null; methods: Record<string, number>; direction: string; reward_minutes: number; reward_mode: "per" | "bar"; pass_pct: number; attempts: number };
+type TRun = { breakdown?: Record<string, { n: number; good: number }> | null; id: string; child_id: string; test_id: string; task_run_id: string | null; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null; seconds: number | null; started_at: string | null; finished_at: string | null; status: string; score?: number | null; max_score?: number | null; grade?: number | null; section_scores?: Record<string, { score: number; max: number }> | null; needs_review?: boolean | null; review_points?: number | null; items?: { i: number; sec: number; method: string; points: number; data?: Record<string, unknown> }[] | null; answers?: { i?: number; given?: string | null; score?: number }[] | null };
+type STest = { id: string; family_id: string; name: string; subject: string; deck_ids: string[]; source: string; mix: Record<string, unknown> | null; methods: Record<string, number>; direction: string; reward_minutes: number; reward_mode: "per" | "bar" | "grade"; pass_pct: number; attempts: number;
+  kind?: string; sections?: Sec[] | null; time_limit_min?: number | null; grade_scale?: { min: number; grade: number }[] | null; reward_by_grade?: Record<string, number> | null; pass_grade?: number | null };
+type Sec = { type: string; count: number; points: number; title: string };
+const KIND: Record<string, string> = { practice: "📝 Alıştırma testi", school_test: "🏫 Okul testi", school_exam: "🎓 Okul sınavı" };
+const SEC_TYPE: Record<string, string> = { words: "Kelime (yazma)", translate: "Çeviri (cümle)", conj: "Fiil çekimi", adjtable: "Sıfat tablosu", adjagree: "Sıfat uyumu", order: "Cümle kur (à/au/aux)", reading: "Okuma", writing: "Yazma (sen puanlarsın)" };
+const DEF_SCALE = [{ min: 87.5, grade: 1 }, { min: 75, grade: 2 }, { min: 62.5, grade: 3 }, { min: 50, grade: 4 }, { min: 25, grade: 5 }, { min: 0, grade: 6 }];
+const TEMPLATES: Record<string, { sections: Sec[]; time: number }> = {
+  school_test: { time: 20, sections: [
+    { type: "words", count: 6, points: 6, title: "Kelime" }, { type: "conj", count: 6, points: 6, title: "Fiil çekimi" },
+    { type: "adjagree", count: 6, points: 6, title: "Sıfatlar" }, { type: "order", count: 3, points: 6, title: "Cümle kur" }] },
+  school_exam: { time: 45, sections: [
+    { type: "words", count: 8, points: 8, title: "Kelime" }, { type: "conj", count: 6, points: 6, title: "Gramer · fiil" },
+    { type: "adjagree", count: 6, points: 6, title: "Gramer · sıfat" }, { type: "translate", count: 5, points: 5, title: "Çeviri" },
+    { type: "writing", count: 1, points: 13, title: "Yazma" }, { type: "reading", count: 1, points: 12, title: "Okuma" }] },
+};
+const n1 = (x: number | null | undefined) => (Math.round((Number(x) || 0) * 10) / 10).toString();
 const METHOD: Record<string, string> = { flip: "🃏 Kart çevir", write: "✍️ Kelime yaz", quiz: "✅ Seçmeli test", match: "🔗 Eşleştir", build: "🧩 Cümle kur", sentence: "📝 Cümle çevir", test: "📝 Test", mixed: "🔀 Karışık", learn: "🚀 Ders" };
 const SRC_LABEL: Record<string, string> = { self: "Kendi", selftest: "🧪 Kendi testi", learn: "🚀 Öğren dersi", task: "📝 Görev testi", test: "📝 Test" };
 const CAT: Record<string, string> = { hard: "Zorlandıkları", due: "Tekrar zamanı gelen", learning: "Çalıştıkları", stale: "Uzun süredir görmediği", new: "Yeni", known: "Bildikleri" };
@@ -67,6 +82,7 @@ export default function Vocab() {
   const [newName, setNewName] = useState("");
   const [period, setPeriod] = useState<"today" | "7" | "30">("today");
   const [editTest, setEditTest] = useState<STest | null>(null);
+  const [review, setReview] = useState<TRun | null>(null);
 
   const load = useCallback(async () => {
     const since = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10);
@@ -119,6 +135,7 @@ export default function Vocab() {
   // Önce kitap üniteleri (ünite sırasıyla), sonra çocukların / senin eklediğin desteler
   const ordered = useMemo(() => [...decks].sort((a, b) =>
     Number(!a.book) - Number(!b.book) || (a.book ?? "").localeCompare(b.book ?? "") || (a.unit_no ?? 99) - (b.unit_no ?? 99) || a.name.localeCompare(b.name, "tr")), [decks]);
+  const secTitle = (testId: string, k: number) => tests.find((x) => x.id === testId)?.sections?.[k]?.title ?? "";
   const short = (d: Deck) => (d.book && d.name.startsWith(`${d.book} · `) ? d.name.slice(d.book.length + 3) : d.name);
 
   async function addDeck() {
@@ -227,7 +244,14 @@ export default function Vocab() {
                     {tr.map((r) => (
                       <li key={r.id}>
                         {fmt(r.finished_at ?? r.started_at)} · <b>{testName(r.test_id)}</b>{r.attempt > 1 ? ` (${r.attempt}. deneme)` : ""} ·{" "}
-                        {r.status === "started" ? <span className="muted">başladı, bitmedi</span> : <>
+                        {r.status === "started" ? <span className="muted">başladı, bitmedi</span> : r.max_score != null ? <>
+                          <b>{n1(r.score)}/{n1(r.max_score)} puan</b>{r.grade ? <> · <b>not {r.grade}</b></> : null} · {r.needs_review
+                            ? <button className="btn small primary" onClick={() => setReview(r)}>✍️ Yazmayı puanla</button>
+                            : <span className="good-text">+{r.earned_minutes ?? 0} dk</span>}
+                          {r.seconds ? ` · ${Math.round(r.seconds / 60)} dk sürdü` : ""}
+                          {r.section_scores && <><br /><span className="muted tiny">{Object.entries(r.section_scores).map(([k, v]) => `${String.fromCharCode(65 + Number(k))} · ${secTitle(r.test_id, Number(k))} ${n1(v.score)}/${n1(v.max)}`).join(" · ")}</span></>}
+                          {!r.needs_review && r.items?.some((it) => it.method === "writing") && <> <button className="btn ghost small" onClick={() => setReview(r)}>Yazmayı gör</button></>}
+                        </> : <>
                           {r.correct}/{r.questions} (%{Math.round((r.correct * 100) / Math.max(1, r.questions))}) · {r.passed ? <span className="good-text">+{r.earned_minutes ?? 0} dk</span> : <span className="danger-text">geçemedi</span>}
                           {r.seconds ? ` · ${Math.round(r.seconds / 60)} dk sürdü` : ""}
                           {r.breakdown && Object.keys(r.breakdown).length > 0 && <><br /><span className="muted tiny">{Object.entries(r.breakdown).map(([k, v]) => `${CAT[k] ?? k} ${v.good}/${v.n}`).join(" · ")}</span></>}
@@ -283,27 +307,33 @@ export default function Vocab() {
           prog={(cid) => (unitOpen.child ? progOf.get(`${unitOpen.child}|${cid}`) : undefined)} onClose={() => setUnitOpen(null)} />
       )}
 
+      {review && <ReviewSheet run={review} test={tests.find((x) => x.id === review.test_id)} child={nameOf(review.child_id)} onClose={() => setReview(null)} onDone={() => { setReview(null); load(); }} onErr={setErr} />}
+
       {tab === "tests" && <>
         <section className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
             <h2>Testler</h2>
-            <button className="btn primary" onClick={() => setEditTest(newTest(fam.family?.id ?? ""))}>+ Test oluştur</button>
+            <button className="btn primary" onClick={() => setEditTest(newTest(fam.family?.id ?? "", null))}>+ Test oluştur</button>
           </div>
           <p className="muted small">Oluşturduğun testi görev eklerken "Görev türü: 📝 Ders · test" seçip adından seçersin. Her gün test kuralından yeni sorular üretilir.</p>
           {!tests.length && <p className="muted">Henüz test yok.</p>}
           {tests.map((t) => {
-            const total = Object.values(t.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0);
+            const school = (t.kind ?? "practice") !== "practice";
+            const total = school ? (t.sections ?? []).reduce((a, x) => a + (Number(x.count) || 0), 0) : Object.values(t.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0);
+            const pts = (t.sections ?? []).reduce((a, x) => a + (Number(x.points) || 0), 0);
             const used = runs.filter((r) => r.test_id === t.id && r.status === "done");
             return (
               <div key={t.id} className="vocab-deck">
                 <div className="vocab-deck-head" style={{ cursor: "default" }}>
                   <span className="grow">
-                    <b>{t.name}</b>
-                    <span className="muted small"> · {SUBJECTS[t.subject] ?? t.subject} · {total} soru · {Object.entries(t.methods ?? {}).filter(([, n]) => Number(n) > 0).map(([m, n]) => `${METHOD[m] ?? m} ${n}`).join(", ")}</span>
+                    <b>{school ? (t.kind === "school_exam" ? "🎓 " : "🏫 ") : ""}{t.name}</b>
+                    <span className="muted small"> · {SUBJECTS[t.subject] ?? t.subject} · {total} soru · {school
+                      ? `${n1(pts)} puan${t.time_limit_min ? ` · ⏱ ${t.time_limit_min} dk` : ""} · ${(t.sections ?? []).map((x) => x.title || SEC_TYPE[x.type]).join(", ")}`
+                      : Object.entries(t.methods ?? {}).filter(([, n]) => Number(n) > 0).map(([m, n]) => `${METHOD[m] ?? m} ${n}`).join(", ")}</span>
                     <br />
                     <span className="muted tiny">
                       {t.deck_ids.length === 0 ? "🧠 Çalıştığı tüm üniteler" : t.deck_ids.map((id) => decks.find((d) => d.id === id)).filter(Boolean).map((d) => short(d!).split(" · ")[0]).join(", ")} · {SOURCE[t.source] ?? t.source}
-                      {" · "}{t.reward_mode === "bar" ? `baraj %${t.pass_pct} → ${t.reward_minutes} dk` : `soru başına (en fazla ${t.reward_minutes} dk)`} · {t.attempts} hak
+                      {" · "}{t.reward_mode === "grade" ? `nota göre (${Object.entries(t.reward_by_grade ?? {}).map(([g, m]) => `${g}→${m}`).join(", ")} dk)` : t.reward_mode === "bar" ? (school ? `not ${t.pass_grade ?? 3} ve üstü → ${t.reward_minutes} dk` : `baraj %${t.pass_pct} → ${t.reward_minutes} dk`) : school ? `puan oranında (en fazla ${t.reward_minutes} dk)` : `soru başına (en fazla ${t.reward_minutes} dk)`} · {t.attempts} hak
                       {used.length ? ` · ${used.length} kez yapıldı` : ""}
                     </span>
                   </span>
@@ -334,8 +364,14 @@ export default function Vocab() {
   );
 }
 
-function newTest(familyId: string): STest {
-  return { id: "", family_id: familyId, name: "", subject: "fr", deck_ids: [], source: "smart", mix: { ...SMART_DEF, adaptive: true, auto_methods: false }, methods: { quiz: 10 }, direction: "mixed", reward_minutes: 20, reward_mode: "per", pass_pct: 80, attempts: 1 };
+function newTest(familyId: string, kind: string | null): STest {
+  const base: STest = { id: "", family_id: familyId, name: "", subject: "fr", deck_ids: [], source: "smart", mix: { ...SMART_DEF, adaptive: true, auto_methods: false }, methods: { quiz: 10 }, direction: "mixed", reward_minutes: 20, reward_mode: "per", pass_pct: 80, attempts: 1, kind: kind ?? "" };
+  if (kind && kind !== "practice") {
+    const tp = TEMPLATES[kind];
+    return { ...base, sections: tp.sections.map((x) => ({ ...x })), time_limit_min: tp.time, grade_scale: DEF_SCALE, pass_grade: 3, reward_mode: "grade",
+      reward_by_grade: { "1": 45, "2": 35, "3": 25, "4": 15, "5": 0, "6": 0 }, reward_minutes: 45, methods: {} };
+  }
+  return base;
 }
 
 function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Record<string, number>; short: (d: Deck) => string; onClose: () => void; onSaved: () => void; onErr: (e: string) => void }) {
@@ -346,7 +382,19 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
   const picked = new Set(((mix.cards as string[] | undefined) ?? []));
   const unitCards = props.cards.filter((c) => t.deck_ids.includes(c.deck_id));
   const sentences = t.deck_ids.reduce((a, id) => a + (props.sentN[id] ?? 0), 0);
-  const total = Object.values(t.methods).reduce((a, n) => a + (Number(n) || 0), 0);
+  const kind = t.kind || "";
+  const school = kind === "school_test" || kind === "school_exam";
+  const secs = t.sections ?? [];
+  const total = school ? secs.reduce((a, x) => a + (Number(x.count) || 0), 0) : Object.values(t.methods).reduce((a, n) => a + (Number(n) || 0), 0);
+  const points = secs.reduce((a, x) => a + (Number(x.points) || 0), 0);
+  const scale = t.grade_scale?.length ? t.grade_scale : DEF_SCALE;
+  const hasWords = !school || secs.some((x) => x.type === "words");
+  function chooseKind(k: string) {
+    const fresh = newTest(t.family_id, k);
+    setT((x) => ({ ...fresh, id: x.id, name: x.name, deck_ids: x.deck_ids, attempts: x.attempts, source: x.source, mix: x.mix }));
+  }
+  function setSec(i: number, patch: Partial<Sec>) { setT((x) => ({ ...x, sections: (x.sections ?? []).map((y, j) => (j === i ? { ...y, ...patch } : y)) })); }
+  function setScale(grade: number, min: number) { setT((x) => ({ ...x, grade_scale: (x.grade_scale?.length ? x.grade_scale : DEF_SCALE).map((e) => (e.grade === grade ? { ...e, min } : e)) })); }
   const mixSum = ["hard", "new", "easy", "random"].reduce((a, k) => a + (Number(mix[k]) || 0), 0);
   function setMethod(m: string, n: number) { setT((x) => ({ ...x, methods: { ...x.methods, [m]: Math.max(0, Math.min(100, n)) } })); }
   function setMix(k: string, n: number) { setT((x) => ({ ...x, mix: { ...((x.mix ?? {}) as object), [k]: Math.max(0, Math.min(100, n)) } })); }
@@ -358,7 +406,8 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
   async function save() {
     if (!t.name.trim()) return props.onErr("Test adı yaz.");
     if (!t.deck_ids.length && t.source === "pick") return props.onErr("Tek tek seçim için ünite seç.");
-    if (total < 1) return props.onErr("En az bir test şeklinde soru sayısı gir.");
+    if (!kind) return props.onErr("Test türünü seç.");
+    if (total < 1) return props.onErr(school ? "En az bir bölüm ekle." : "En az bir test şeklinde soru sayısı gir.");
     if (t.source === "pick" && !picked.size) return props.onErr("Tek tek seçimde en az bir kelime seç.");
     setBusy(true);
     const methods = Object.fromEntries(Object.entries(t.methods).filter(([, n]) => Number(n) > 0));
@@ -369,6 +418,11 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
       family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: cleanMix, methods,
       direction: t.direction, reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode,
       pass_pct: Math.max(1, Math.min(100, Number(t.pass_pct) || 80)), attempts: Math.max(1, Math.min(10, Number(t.attempts) || 1)),
+      kind, ...(school ? {
+        methods: {}, sections: secs.filter((x) => Number(x.count) > 0).map((x) => ({ type: x.type, count: Number(x.count), points: Number(x.points) || Number(x.count), title: x.title.trim() || SEC_TYPE[x.type] })),
+        time_limit_min: Number(t.time_limit_min) || null, grade_scale: scale, pass_grade: Number(t.pass_grade) || 3,
+        reward_by_grade: t.reward_mode === "grade" ? t.reward_by_grade ?? {} : null,
+      } : { sections: null, time_limit_min: null }),
     };
     const { error } = t.id ? await supabase.from("study_tests").update(row).eq("id", t.id) : await supabase.from("study_tests").insert(row);
     setBusy(false);
@@ -380,6 +434,16 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
       <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "92vh", overflowY: "auto" }}>
         <h2>{t.id ? "Testi düzenle" : "Test oluştur"}</h2>
         <label className="field"><span>Test adı</span><input value={t.name} onChange={(e) => set("name", e.target.value)} placeholder="Ünite 1 tekrar testi" /></label>
+        <div className="field"><span>Test türü</span>
+          <div className="chips">
+            {Object.entries(KIND).map(([k, l]) => <button key={k} type="button" className={`chip-btn ${kind === k ? "on" : ""}`} onClick={() => chooseKind(k)}>{l}</button>)}
+          </div>
+          <span className="muted tiny">{kind === "practice" ? "Kelime alıştırması: yöntem ve soru sayısı seçersin, doğru başına süre ya da baraj."
+            : kind === "school_test" ? "Okuldaki kısa test gibi: ~20 dk, bölümler ve puanlar, sonunda 1–6 not. Her denemede yeni sorular."
+            : kind === "school_exam" ? "Okuldaki sınav gibi (Interrogation): ~45 dk, gramer + kelime + çeviri + yazma + okuma, 1–6 not. Yazmayı sen puanlarsın."
+            : "Önce türü seç."}</span>
+        </div>
+        {!kind ? null : <>
         <label className="field"><span>Ders</span>
           <select value={t.subject} onChange={(e) => set("subject", e.target.value)}>
             {Object.entries(SUBJECTS).map(([k, l]) => <option key={k} value={k} disabled={k !== "fr"}>{l}{k !== "fr" ? " (yakında)" : ""}</option>)}
@@ -413,7 +477,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
           {t.deck_ids.length > 0 && <span className="muted tiny">{unitCards.length} kelime · {sentences} cümle</span>}
         </div>
 
-        <div className="field"><span>2 · Kelimeler</span>
+        {hasWords && <div className="field"><span>2 · Kelimeler{school ? " (kelime bölümü için)" : ""}</span>
           <div className="chips">
             {Object.entries(SOURCE).map(([k, l]) => (
               <button key={k} type="button" className={`chip-btn ${t.source === k ? "on" : ""}`} onClick={() => setT((x) => ({ ...x, source: k, mix: k === "pick" ? { cards: [] } : k === "smart" ? { ...SMART_DEF, adaptive: true, auto_methods: false } : x.source === "pick" || x.source === "smart" ? null : x.mix }))}>{l}</button>
@@ -428,9 +492,48 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
               {!unitCards.length && <span className="muted tiny">Önce ünite seç.</span>}
             </div>
           )}
-        </div>
+        </div>}
 
-        <div className="field"><span>3 · Test şekilleri ve soru sayısı</span>
+        {school && <div className="field"><span>3 · Bölümler ve puanlar <Info>Her bölümden kaç soru geleceğini ve bölümün toplam puanını yaz. Sorular seçtiğin ünitelerin soru bankasından her denemede rastgele seçilir.</Info></span>
+          {secs.map((x, i) => (
+            <div key={i} className="stack" style={{ gap: 4, borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
+              <div className="row gap-xs" style={{ alignItems: "center" }}>
+                <b className="small">{String.fromCharCode(65 + i)}</b>
+                <input className="grow" value={x.title} onChange={(e) => setSec(i, { title: e.target.value })} placeholder={SEC_TYPE[x.type]} />
+                <select value={x.type} onChange={(e) => setSec(i, { type: e.target.value })}>
+                  {Object.entries(SEC_TYPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+                <button type="button" className="btn ghost small danger-text" onClick={() => setT((y) => ({ ...y, sections: secs.filter((_, j) => j !== i) }))}>✕</button>
+              </div>
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <MinuteStepper value={Number(x.count) || 0} onChange={(v) => setSec(i, { count: v })} min={0} max={40} unit="soru" label="Soru" />
+                <MinuteStepper value={Number(x.points) || 0} onChange={(v) => setSec(i, { points: v })} min={0} max={100} unit="puan" label="Puan" />
+              </div>
+            </div>
+          ))}
+          <div className="row gap-xs">
+            <button type="button" className="btn ghost small" onClick={() => setT((y) => ({ ...y, sections: [...secs, { type: "conj", count: 4, points: 4, title: "" }] }))}>+ Bölüm ekle</button>
+            <button type="button" className="btn ghost small" onClick={() => setT((y) => ({ ...y, sections: TEMPLATES[kind].sections.map((z) => ({ ...z })) }))}>Örnek düzene dön</button>
+          </div>
+          <span className="muted tiny">Toplam {total} soru · {n1(points)} puan. Okuma ve yazma 1 soru = 1 metin. Bankada yeterli soru yoksa daha az gelir.</span>
+        </div>}
+
+        {school && <div className="field"><span>4 · Süre ve not ölçeği</span>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="small">Süre sınırı (0 = yok)</span>
+            <MinuteStepper value={Number(t.time_limit_min) || 0} onChange={(v) => set("time_limit_min", v)} min={0} max={120} step={5} unit="dk" label="Süre sınırı" />
+          </div>
+          <span className="muted tiny">Süre dolunca cevapladıkları teslim edilir.</span>
+          {scale.filter((e) => e.grade < 6).map((e) => (
+            <div key={e.grade} className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <span className="small">Not {e.grade} için en az</span>
+              <MinuteStepper value={Number(e.min) || 0} onChange={(v) => setScale(e.grade, v)} min={0} max={100} step={0.5} unit="%" label={`Not ${e.grade}`} />
+            </div>
+          ))}
+          <span className="muted tiny">Altı → 6. Örnek: {n1(points)} puanda not 1 için {n1((points * (scale[0]?.min ?? 87.5)) / 100)} puan.</span>
+        </div>}
+
+        {!school && <div className="field"><span>3 · Test şekilleri ve soru sayısı</span>
           {Object.entries(METHOD).filter(([m]) => m !== "test").map(([m, l]) => (
             <div key={m} className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <span className="small">{l}{(m === "build" || m === "sentence") ? <span className="muted tiny"> · kitap cümleleri</span> : null}</span>
@@ -438,9 +541,9 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
             </div>
           ))}
           <span className="muted tiny">Toplam {total} soru. Eşleştir: her 5 kelime bir ekranda.</span>
-        </div>
+        </div>}
 
-        {t.source === "smart" && (() => {
+        {hasWords && t.source === "smart" && (() => {
           const sum = SMART_KEYS.reduce((a, k) => a + (Number(mix[k]) || 0), 0);
           return (
             <div className="field"><span>4 · Akıllı oranlar (%) <Info>Kelime sorularının hangi gruptan ne oranda geleceği. Toplam 100 olmalı; değilse oranlara göre ölçeklenir.</Info></span>
@@ -456,7 +559,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
             </div>
           );
         })()}
-        {t.source !== "pick" && t.source !== "smart" && <div className="field"><span>4 · Karışım (isteğe bağlı) <Info>Boş bırakırsan 2. adımdaki seçim kullanılır. Doldurursan kelime soruları bu oranla seçilir (ör. 5 zorlandığı, 10 yeni, 3 kolay).</Info></span>
+        {hasWords && t.source !== "pick" && t.source !== "smart" && <div className="field"><span>4 · Karışım (isteğe bağlı) <Info>Boş bırakırsan 2. adımdaki seçim kullanılır. Doldurursan kelime soruları bu oranla seçilir (ör. 5 zorlandığı, 10 yeni, 3 kolay).</Info></span>
           {([["hard", "Zorlandığı"], ["new", "Yeni"], ["easy", "Kolay (bildiği)"], ["random", "Karışık"]] as const).map(([k, l]) => (
             <div key={k} className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
               <span className="small">{l}</span>
@@ -466,13 +569,37 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
           {mixSum > 0 && <button type="button" className="btn ghost small" onClick={() => set("mix", null)}>Karışımı temizle</button>}
         </div>}
 
-        <div className="field"><span>Yön</span>
+        {!school && <div className="field"><span>Yön</span>
           <div className="chips">
             {Object.entries(DIR).map(([k, l]) => <button key={k} type="button" className={`chip-btn ${t.direction === k ? "on" : ""}`} onClick={() => set("direction", k)}>{l}</button>)}
           </div>
-        </div>
+        </div>}
 
-        <div className="field"><span>5 · Ödül</span>
+        {school && <div className="field"><span>5 · Ödül</span>
+          <div className="chips">
+            <button type="button" className={`chip-btn ${t.reward_mode === "grade" ? "on" : ""}`} onClick={() => setT((x) => ({ ...x, reward_mode: "grade", reward_by_grade: x.reward_by_grade ?? { "1": 45, "2": 35, "3": 25, "4": 15, "5": 0, "6": 0 } }))}>Nota göre</button>
+            <button type="button" className={`chip-btn ${t.reward_mode === "bar" ? "on" : ""}`} onClick={() => set("reward_mode", "bar")}>Gereken not</button>
+            <button type="button" className={`chip-btn ${t.reward_mode === "per" ? "on" : ""}`} onClick={() => set("reward_mode", "per")}>Puan oranında</button>
+          </div>
+          {t.reward_mode === "grade" && [1, 2, 3, 4, 5, 6].map((g) => (
+            <div key={g} className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <span className="small">Not {g}</span>
+              <MinuteStepper value={Number(t.reward_by_grade?.[String(g)]) || 0} onChange={(v) => setT((x) => ({ ...x, reward_by_grade: { ...(x.reward_by_grade ?? {}), [String(g)]: v }, reward_minutes: Math.max(1, ...Object.values({ ...(x.reward_by_grade ?? {}), [String(g)]: v }).map(Number)) }))} min={0} max={600} step={5} unit="dk" label={`Not ${g}`} />
+            </div>
+          ))}
+          {t.reward_mode !== "grade" && <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="small">{t.reward_mode === "bar" ? "Geçerse kazanacağı süre" : "En fazla kazanacağı süre"}</span>
+            <MinuteStepper value={Number(t.reward_minutes) || 1} onChange={(v) => set("reward_minutes", v)} min={1} max={600} unit="dk" label="Süre" />
+          </div>}
+          {t.reward_mode === "bar" && <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="small">En az not</span>
+            <MinuteStepper value={Number(t.pass_grade) || 3} onChange={(v) => set("pass_grade", v)} min={1} max={6} unit="" label="En az not" />
+          </div>}
+          <span className="muted tiny">{t.reward_mode === "grade" ? "Aldığı nota göre bu süreyi kazanır." : t.reward_mode === "bar"
+            ? `Not ${t.pass_grade ?? 3} veya daha iyi → ${t.reward_minutes} dk; altı → süre yok.` : `Örnek: %80 puan → ${Math.floor((Number(t.reward_minutes) || 0) * 0.8)} dk.`} Yazma bölümü varsa süre, sen puanladıktan sonra kesinleşir.</span>
+        </div>}
+
+        {!school && <div className="field"><span>5 · Ödül</span>
           <div className="chips">
             <button type="button" className={`chip-btn ${t.reward_mode === "per" ? "on" : ""}`} onClick={() => set("reward_mode", "per")}>Soru başına</button>
             <button type="button" className={`chip-btn ${t.reward_mode === "bar" ? "on" : ""}`} onClick={() => set("reward_mode", "bar")}>Barajı geçerse</button>
@@ -488,12 +615,13 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
           <span className="muted tiny">{t.reward_mode === "per"
             ? `Örnek: ${total || 20} soruda 15 doğru → ${Math.floor(((Number(t.reward_minutes) || 0) * 15) / Math.max(1, total || 20))} dk`
             : `%${t.pass_pct} ve üstü → ${t.reward_minutes} dk, altı → süre yok (görevin cezası varsa uygulanır)`}. Görevde bu süreyi değiştirebilirsin.</span>
-        </div>
+        </div>}
 
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <span className="small">Deneme hakkı</span>
           <MinuteStepper value={Number(t.attempts) || 1} onChange={(v) => set("attempts", v)} min={1} max={10} unit="kez" label="Deneme hakkı" />
         </div>
+        </>}
 
         <div className="row gap-xs">
           <button className="btn primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : "Kaydet"}</button>
@@ -660,6 +788,61 @@ function UnitSheet(props: { deck: Deck; title: string; cards: Card[]; sents: Sen
             {!ss.length && <p className="muted small">Bu ünitede cümle yok.</p>}
           </div>
         )}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** ✍️ Yazma bölümünü puanla: çocuğun metni + otomatik ön puan, ebeveyn puanı verir */
+function ReviewSheet(props: { run: TRun; test?: STest; child: string; onClose: () => void; onDone: () => void; onErr: (e: string) => void }) {
+  const items = (props.run.items ?? []).filter((it) => it.method === "writing");
+  const ans = (i: number) => (props.run.answers ?? []).find((a) => a.i === i);
+  const wmax = items.reduce((a, it) => a + (Number(it.points) || 0), 0);
+  const auto = items.reduce((a, it) => a + (Number(ans(it.i)?.score) || 0) * (Number(it.points) || 0), 0);
+  const [pts, setPts] = useState<number>(Math.round((props.run.review_points ?? auto) * 2) / 2);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const others = (Number(props.run.score) || 0) - (props.run.needs_review ? auto : Number(props.run.review_points ?? auto));
+  async function save() {
+    setBusy(true);
+    const { error } = await supabase.rpc("parent_review_test", { p_test_run: props.run.id, p_points: pts, p_note: note || null });
+    setBusy(false);
+    if (error) return props.onErr(errorText(error));
+    props.onDone();
+  }
+  return createPortal(
+    <div className="sheet-backdrop" onClick={props.onClose}>
+      <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "92vh", overflowY: "auto" }}>
+        <h2>✍️ Yazma · {props.child}</h2>
+        <span className="muted small">{props.test?.name ?? ""} · diğer bölümler {n1(others)} / {n1((Number(props.run.max_score) || 0) - wmax)} puan</span>
+        {items.map((it) => {
+          const d = (it.data ?? {}) as { prompt?: string; checks?: { label: string; re: string }[]; min_words?: number };
+          const text = ans(it.i)?.given ?? "";
+          const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+          return (
+            <div key={it.i} className="stack" style={{ gap: 6 }}>
+              <b className="small">{d.prompt}</b>
+              <div style={{ whiteSpace: "pre-wrap", background: "var(--surface2)", padding: 10, borderRadius: 10 }}>{text || <span className="muted">(boş)</span>}</div>
+              <span className="muted tiny">{words} kelime{d.min_words ? ` (en az ${d.min_words})` : ""} · otomatik ön puan {n1((Number(ans(it.i)?.score) || 0) * (Number(it.points) || 0))} / {n1(it.points)}</span>
+              {(d.checks ?? []).map((c, k) => {
+                let ok = false;
+                try { ok = new RegExp(c.re, "i").test(text); } catch { ok = false; }
+                return <span key={k} className="tiny">{ok ? "✅" : "⬜"} {c.label}</span>;
+              })}
+            </div>
+          );
+        })}
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <span className="small">Yazma puanı</span>
+          <MinuteStepper value={pts} onChange={(v) => setPts(Math.max(0, Math.min(wmax, v)))} min={0} max={wmax} step={0.5} unit={`/ ${n1(wmax)}`} label="Yazma puanı" />
+        </div>
+        <span className="muted tiny">Toplam {n1(others + pts)} / {n1(props.run.max_score)} puan. Kaydedince not ve süre hesaplanır.</span>
+        <label className="field"><span>Not (isteğe bağlı)</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Güzel cümleler, aksanlara dikkat" /></label>
+        <div className="row gap-xs">
+          <button className="btn primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : "Puanı kaydet"}</button>
+          <button className="btn ghost" onClick={props.onClose}>Kapat</button>
+        </div>
       </div>
     </div>,
     document.body,

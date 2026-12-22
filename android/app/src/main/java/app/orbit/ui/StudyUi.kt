@@ -356,7 +356,6 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
         result = r
         tts.say(expected, loc(!fr))
         if (!ok(r)) { input = TextFieldValue(""); runCatching { focus.requestFocus() } }
-        if (r.grade == Vocab.Grade.OK) scope.launch { delay(900); if (result === r) next() }
     }
     QLayout(body = {
     QuestionBox(flag(fr), question, if (fr) "Almancasını yaz" else "Fransızcasını yaz", fr, tts,
@@ -457,7 +456,7 @@ private fun MatchQ(items: List<VQ>, onResult: (List<VAns>) -> Unit) {
                     val l = sel ?: return@MatchCell
                     if (l == q.i) {
                         done[l] = true; sel = null
-                        if (done.size == items.size) scope.launch { delay(500); onResult(items.map { VAns(it, wrongOnce[it.i] != true) }) }
+
                     } else {
                         wrongOnce[l] = true
                         flash = l to q.i
@@ -468,7 +467,9 @@ private fun MatchQ(items: List<VQ>, onResult: (List<VAns>) -> Unit) {
         }
     }
     if (wrongOnce.isNotEmpty()) Muted("Yanlış eşleştirdiğin kelimeler yanlış sayılır.", 12)
-    }, actions = {})
+    }, actions = {
+        if (done.size == items.size) BigButton("Devam ›") { onResult(items.map { VAns(it, wrongOnce[it.i] != true) }) }
+    })
 }
 
 @Composable

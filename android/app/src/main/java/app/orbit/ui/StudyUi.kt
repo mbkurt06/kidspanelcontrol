@@ -143,15 +143,17 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     val group = if (q.method == "match") queue.takeWhile { it.method == "match" }.distinctBy { it.card?.id }.take(5) else listOf(q)
     Column(Modifier.fillMaxSize()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }) { Text("‹ Bitir") }
-        Text(run.title, color = C.muted, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
+        TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹ Bitir") }
+        Column(Modifier.weight(1f)) {
+            Text(run.title, color = C.muted, fontSize = 12.sp, maxLines = 1)
+            Text(if (q.method == "intro") "✨ Yeni kelime" else methodName(q.method), color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
         val introIds = run.items.filter { it.method == "intro" }.map { it.i }.toSet()
         val real = answers.values.filter { it.q.i !in introIds }
         Muted("${real.size} / $total · ✓ ${real.count { it.correct }}", 13)
     }
     LinearProgressIndicator(progress = { answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
-    Muted(if (q.method == "intro") "✨ Yeni kelime" else methodName(q.method), 12)
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(8.dp))
     Box(Modifier.weight(1f).fillMaxWidth()) {
     key(q.i, queue.size) {
         when (q.method) {
@@ -176,7 +178,7 @@ private fun flag(fr: Boolean) = if (fr) "🇫🇷 Fransızca" else "🇩🇪 Alm
 @Composable
 private fun QLayout(body: @Composable ColumnScope.() -> Unit, actions: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = body)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = actions)
     }
 }
@@ -187,18 +189,32 @@ private fun QLayout(body: @Composable ColumnScope.() -> Unit, actions: @Composab
 private fun imeOpen(): Boolean = WindowInsets.isImeVisible
 
 @Composable
-private fun QuestionBox(label: String, text: String, sub: String?, sayFr: Boolean, tts: Tts) {
+private fun QuestionBox(label: String, text: String, sub: String?, sayFr: Boolean, tts: Tts, answer: String? = null, answerColor: Color = C.good) {
     val small = imeOpen()
-    Card {
-        Column(Modifier.fillMaxWidth().padding(if (small) 10.dp else 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 6.dp)) {
-            if (!small) Muted(label, 13)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text, color = C.text, fontSize = if (small) (if (text.length > 40) 17.sp else 22.sp) else if (text.length > 40) 21.sp else 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
-                TextButton(onClick = { tts.say(text, loc(sayFr)) }) { Text("🔊", fontSize = 20.sp) }
-            }
-            if (!small) sub?.let { Muted(it, 13) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(horizontal = 12.dp, vertical = if (small) 6.dp else 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (!small) Muted("$label" + (sub?.let { " · $it" } ?: ""), 12)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, color = C.text, fontSize = if (text.length > 40) (if (small) 16.sp else 19.sp) else (if (small) 21.sp else 25.sp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+            Text("🔊", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { tts.say(text, loc(sayFr)) }.padding(6.dp))
         }
+        answer?.let { Text("→ $it", color = answerColor, fontSize = if (it.length > 40) 16.sp else 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
     }
+}
+
+/** Kısa sonuç satırı (yazma soruları) */
+@Composable
+private fun ResultLine(r: Vocab.Check, given: String, practice: Boolean, practiceOk: Boolean) {
+    val (txt, col) = when {
+        practiceOk -> "✓ Güzel, doğru yazdın" to C.good
+        practice -> ("✗ " + (r.note ?: "Yanlış") + " · doğrusunu yaz") to C.bad
+        r.grade == Vocab.Grade.NEAR -> "≈ ${r.note}" to C.warn
+        else -> "✓ Doğru!" to C.good
+    }
+    Text(txt, color = col, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    if (practice && given.isNotBlank()) Muted("Senin cevabın: $given", 12)
 }
 
 @Composable
@@ -272,7 +288,7 @@ private fun FlipQ(q: VQ, onResult: (VAns) -> Unit) {
     LaunchedEffect(flipped) { rot.animateTo(if (flipped) 180f else 0f, tween(280)) }
     QLayout(body = {
     Box(
-        Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(22.dp)).background(C.surface2)
+        Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(22.dp)).background(C.surface2)
             .border(2.dp, if (flipped) C.accent else C.line, RoundedCornerShape(22.dp))
             .clickable { flipped = !flipped }
             .graphicsLayer { rotationY = rot.value; cameraDistance = 12 * density.density },
@@ -309,7 +325,7 @@ private fun CharRow(fr: Boolean, value: TextFieldValue, set: (TextFieldValue) ->
             Box(Modifier.clip(RoundedCornerShape(8.dp)).background(C.surface2).clickable {
                 val t = value.text; val a = value.selection.start.coerceIn(0, t.length); val b = value.selection.end.coerceIn(0, t.length)
                 set(TextFieldValue(t.substring(0, a) + ch + t.substring(b), TextRange(a + ch.length)))
-            }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(ch, color = C.text, fontSize = 18.sp) }
+            }.padding(horizontal = 10.dp, vertical = 5.dp)) { Text(ch, color = C.text, fontSize = 16.sp) }
         }
     }
 }
@@ -343,7 +359,9 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
         if (r.grade == Vocab.Grade.OK) scope.launch { delay(900); if (result === r) next() }
     }
     QLayout(body = {
-    QuestionBox(flag(fr), question, if (fr) "Almancasını yaz" else "Fransızcasını yaz", fr, tts)
+    QuestionBox(flag(fr), question, if (fr) "Almancasını yaz" else "Fransızcasını yaz", fr, tts,
+        answer = if (result != null) expected else null, answerColor = if (ok(result)) C.good else C.warn)
+    result?.let { ResultLine(it, given, practice, practiceOk) }
     OutlinedTextField(
         input, { if (result == null || practice) input = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
         singleLine = true, label = { Text(if (practice) "✍️ Şimdi doğrusunu yaz" else flag(!fr)) },
@@ -353,34 +371,15 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
     )
     val r = result
     if (r == null || practice) CharRow(!fr, input) { input = it }
-    if (r != null) Feedback(r, given, expected, c.ex)
-    if (practiceOk) Text("✓ Güzel, doğru yazdın", color = C.good, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    if (r != null && !practice && !imeOpen()) c.ex?.let { Muted(it, 12) }
     }, actions = {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (result == null) {
             Button(onClick = { submit(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { submit() }
-        } else BigButton(if (practice && !practiceOk) "Doğrusunu yaz, sonra devam" else "Devam ›", enabled = !practice || practiceOk) { next() }
+        } else BigButton(if (practice && !practiceOk) "Önce doğrusunu yaz" else "Devam ›", enabled = !practice || practiceOk) { next() }
     }
     })
-}
-
-@Composable
-private fun Feedback(r: Vocab.Check, given: String, expected: String, extra: String?) {
-    Card {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            when (r.grade) {
-                Vocab.Grade.OK -> Text("✓ Doğru! $expected", color = C.good, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Vocab.Grade.NEAR -> { Text("≈ ${r.note}", color = C.warn, fontSize = 16.sp, fontWeight = FontWeight.Bold); Text("Doğrusu: $expected", color = C.text, fontSize = 16.sp) }
-                else -> {
-                    Text("✗ " + (r.note ?: "Yanlış"), color = C.bad, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    if (given.isNotBlank()) Text("Senin cevabın: $given", color = C.muted, fontSize = 14.sp)
-                    Text("Doğrusu: $expected", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            extra?.let { Muted(it, 13) }
-        }
-    }
 }
 
 /** ✅ Seçmeli test: seç → "Cevabı onayla" → 4 seçeneğin de anlamı gösterilir */
@@ -545,23 +544,23 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
         if (!ok()) input = TextFieldValue("")
     }
     QLayout(body = {
-    QuestionBox(flag(fr), question, if (fr) "Almancaya çevir" else "Fransızcaya çevir", fr, tts)
+    QuestionBox(flag(fr), question, if (fr) "Almancaya çevir" else "Fransızcaya çevir", fr, tts,
+        answer = if (result != null) expected else null, answerColor = if (ok()) C.good else C.warn)
+    result?.let { ResultLine(it, given, practice, practiceOk) }
     OutlinedTextField(
-        input, { if (result == null || practice) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+        input, { if (result == null || practice) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         label = { Text(if (practice) "✍️ Şimdi doğrusunu yaz" else flag(!fr)) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     )
     val r = result
     if (r == null || practice) CharRow(!fr, input) { input = it }
-    if (r != null) Feedback(r, given, expected, null)
-    if (practiceOk) Text("✓ Güzel, doğru yazdın", color = C.good, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }, actions = {
     if (result == null) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { check(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { check(false) }
         }
-    } else BigButton(if (practice && !practiceOk) "Doğrusunu yaz, sonra devam" else "Devam ›", enabled = !practice || practiceOk) { onResult(VAns(q, ok(), given)) }
+    } else BigButton(if (practice && !practiceOk) "Önce doğrusunu yaz" else "Devam ›", enabled = !practice || practiceOk) { onResult(VAns(q, ok(), given)) }
     })
 }
 

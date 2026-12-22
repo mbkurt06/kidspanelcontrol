@@ -302,7 +302,7 @@ export default function Vocab() {
                     <span className="muted small"> · {SUBJECTS[t.subject] ?? t.subject} · {total} soru · {Object.entries(t.methods ?? {}).filter(([, n]) => Number(n) > 0).map(([m, n]) => `${METHOD[m] ?? m} ${n}`).join(", ")}</span>
                     <br />
                     <span className="muted tiny">
-                      {t.deck_ids.map((id) => decks.find((d) => d.id === id)).filter(Boolean).map((d) => short(d!).split(" · ")[0]).join(", ")} · {SOURCE[t.source] ?? t.source}
+                      {t.deck_ids.length === 0 ? "🧠 Çalıştığı tüm üniteler" : t.deck_ids.map((id) => decks.find((d) => d.id === id)).filter(Boolean).map((d) => short(d!).split(" · ")[0]).join(", ")} · {SOURCE[t.source] ?? t.source}
                       {" · "}{t.reward_mode === "bar" ? `baraj %${t.pass_pct} → ${t.reward_minutes} dk` : `soru başına (en fazla ${t.reward_minutes} dk)`} · {t.attempts} hak
                       {used.length ? ` · ${used.length} kez yapıldı` : ""}
                     </span>
@@ -357,7 +357,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
   }
   async function save() {
     if (!t.name.trim()) return props.onErr("Test adı yaz.");
-    if (!t.deck_ids.length) return props.onErr("En az bir ünite seç.");
+    if (!t.deck_ids.length && t.source === "pick") return props.onErr("Tek tek seçim için ünite seç.");
     if (total < 1) return props.onErr("En az bir test şeklinde soru sayısı gir.");
     if (t.source === "pick" && !picked.size) return props.onErr("Tek tek seçimde en az bir kelime seç.");
     setBusy(true);
@@ -396,7 +396,14 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
             );
             const book = props.decks.filter((d) => d.book);
             const own = props.decks.filter((d) => !d.book);
+            const auto = t.deck_ids.length === 0;
             return <>
+              <div className="chips">
+                <button type="button" className={`chip-btn ${auto ? "on" : ""}`} onClick={() => set("deck_ids", [])}>🧠 Çalıştığı tüm üniteler (otomatik)</button>
+              </div>
+              <span className="muted tiny">{auto
+                ? "Ünite seçmezsen her test, çocuğun o güne kadar çalıştığı kitap ünitelerinden hazırlanır; yeni üniteye geçtikçe test de kendiliğinden genişler."
+                : "Ya da sadece şu üniteler:"}</span>
               {book.length > 0 && <span className="muted tiny">📘 {book[0].book}</span>}
               <div className="chips">{book.map(chip)}</div>
               {own.length > 0 && <span className="muted tiny">Eklenen kelime grupları</span>}

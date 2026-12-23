@@ -326,12 +326,6 @@ function SubjectSheet(p: {
             ))}
           </div>
         </details>}
-        <div className="row gap-xs" style={{ flexWrap: "wrap" }}>
-          <button className="btn small" disabled={rep} onClick={() => repeat(false)}>🔁 Aynı soruları tekrar ver</button>
-          {items.some((it) => { const a = ans(it.i); return Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0))) < 0.999; }) &&
-            <button className="btn small" disabled={rep} onClick={() => repeat(true)}>❌ Sadece yanlışlarını ver</button>}
-        </div>
-        <span className="tiny muted">Bu sorulardan yeni bir test oluşturulur ve görev ekranı açılır; çocuğu ve süreyi orada seçersin.</span>
         <button className="btn ghost" onClick={p.onClose}>Kapat</button>
       </div>
     </div>,
@@ -416,6 +410,12 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
           <label className="field"><span>Not (isteğe bağlı)</span><input value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <button className="btn primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : p.r.needs_review ? "Puanı kaydet" : "Puanı güncelle"}</button>
         </>}
+        <div className="row gap-xs" style={{ flexWrap: "wrap" }}>
+          <button className="btn small" disabled={rep} onClick={() => repeat(false)}>🔁 Aynı soruları tekrar ver</button>
+          {items.some((it) => { const a = ans(it.i); return Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0))) < 0.999; }) &&
+            <button className="btn small" disabled={rep} onClick={() => repeat(true)}>❌ Sadece yanlışlarını ver</button>}
+        </div>
+        <span className="tiny muted">Bu sorulardan yeni bir test oluşturulur ve görev ekranı açılır; çocuğu ve süreyi orada seçersin.</span>
         <button className="btn ghost" onClick={p.onClose}>Kapat</button>
       </div>
     </div>,

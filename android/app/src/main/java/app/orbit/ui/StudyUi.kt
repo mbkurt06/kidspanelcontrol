@@ -109,9 +109,20 @@ data class VRun(
 fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) {
     val scope = rememberCoroutineScope()
     val selfStudy = run.test == null
-    val queue = remember { mutableStateListOf<VQ>().apply { addAll(run.items) } }
+    // Yarım kalan test: önceki cevaplar geri yüklenir, kalan sorulardan devam edilir
+    val answers = remember {
+        mutableStateMapOf<Int, VAns>().apply {
+            val p = run.test?.progress ?: return@apply
+            for (k in 0 until p.length()) {
+                val o = p.optJSONObject(k) ?: continue
+                val q = run.items.firstOrNull { it.i == o.optInt("i", -1) } ?: continue
+                put(q.i, VAns(q, o.optBoolean("correct"), o.optString("given").takeIf { !o.isNull("given") && it.isNotEmpty() },
+                    if (o.has("score")) o.optDouble("score") else null))
+            }
+        }
+    }
+    val queue = remember { mutableStateListOf<VQ>().apply { addAll(run.items.filter { it.i !in answers }) } }
     val total = remember { run.items.count { it.method != "intro" } }
-    val answers = remember { mutableStateMapOf<Int, VAns>() }
     val started = remember { System.currentTimeMillis() }
     var finished by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
@@ -134,6 +145,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
 
     fun record(res: List<VAns>) {
         for (a in res) if (a.q.i !in answers) answers[a.q.i] = a
+        run.test?.let { t -> val snap = answers.values.toList(); scope.launch(Dispatchers.IO) { Vocab.saveProgress(t, snap) } }
         val done = res.map { it.q.i }.toSet()
         val wrong = res.filter { !it.correct }.map { it.q }
         queue.removeAll { it.i in done }
@@ -155,6 +167,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         }
     }
 
+    LaunchedEffect(Unit) { if (queue.isEmpty() && answers.isNotEmpty()) finish() }
     if (finished || queue.isEmpty()) {
         Column(Modifier.fillMaxSize()) { ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }, summary, onExit, onRun) }
         return

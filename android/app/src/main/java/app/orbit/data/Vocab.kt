@@ -97,6 +97,8 @@ data class VTest(
     val startedAt: Long = System.currentTimeMillis(), val passGrade: Int = 3,
     /** fr | math; matematikte cevap şekli: mc | write | mixed */
     val subject: String = "fr", val answerMode: String = "mc",
+    /** yarım kalan testte daha önce verilen cevaplar (sunucu ya da telefonda saklanan, hangisi fazlaysa) */
+    val progress: JSONArray = JSONArray(),
 ) {
     val school: Boolean get() = kind != "practice"
     val deadline: Long? get() = if (timeLimitMin > 0) startedAt + timeLimitMin * 60_000L else null
@@ -275,7 +277,13 @@ object Vocab {
         }
         var qs = resolve()
         if (qs.size < items.length()) { load(); st = state.value; qs = resolve() }
-        val am = o.optString("answer_mode", "mc").let { if (it == "mixed" || it.isBlank()) (if (Math.random() < 0.5) "mc" else "write") else it }
+        val trId = o.getString("test_run_id")
+        // karışık cevap şekli: aynı deneme sürdürülürken ilk seçilen şekil korunur
+        val amKey = "tam_$trId"
+        val am = Store.prefs().getString(amKey, null) ?: o.optString("answer_mode", "mc").let { if (it == "mixed" || it.isBlank()) (if (Math.random() < 0.5) "mc" else "write") else it }
+            .also { Store.prefs().edit().putString(amKey, it).apply() }
+        val local = runCatching { JSONArray(Store.prefs().getString("tp_$trId", "[]")) }.getOrDefault(JSONArray())
+        val remote = o.optJSONArray("progress") ?: JSONArray()
         qs = SubjectItems.prepareTest(qs, am)
         VTest(o.getString("test_run_id"), runId, o.optString("title"), o.optString("name"), o.optInt("attempt", 1), o.optInt("attempts", 1),
             o.optString("reward_mode", "per"), o.optInt("pass_pct", 80), o.optInt("max_minutes"), qs, o.optInt("questions", qs.size),
@@ -286,12 +294,21 @@ object Vocab {
             startedAt = runCatching { java.time.OffsetDateTime.parse(o.optString("started_at")).toInstant().toEpochMilli() }.getOrDefault(System.currentTimeMillis()),
             passGrade = o.optInt("pass_grade", 3),
             subject = o.optString("subject", "fr").ifBlank { "fr" },
-            answerMode = am)
+            answerMode = am, progress = if (local.length() > remote.length()) local else remote)
     }
 
     /** Görev testi bitti: sunucu puanı ve kazanılan süreyi hesaplar, görevi kapatır */
-    fun finishTest(t: VTest, seconds: Int, answers: List<VAns>): JSONObject? =
-        send("device_test_finish", JSONObject().put("p_test_run", t.testRunId).put("p_seconds", seconds).put("p_answers", answersJson(answers)))
+    fun finishTest(t: VTest, seconds: Int, answers: List<VAns>): JSONObject? {
+        Store.prefs().edit().remove("tp_${t.testRunId}").remove("tam_${t.testRunId}").apply()
+        return send("device_test_finish", JSONObject().put("p_test_run", t.testRunId).put("p_seconds", seconds).put("p_answers", answersJson(answers)))
+    }
+
+    /** Testte her cevaptan sonra: telefona ve sunucuya ara kayıt (uygulama kapanır / güncellenirse kaldığı yerden devam) */
+    fun saveProgress(t: VTest, answers: List<VAns>) {
+        val arr = answersJson(answers.sortedBy { it.q.i })
+        Store.prefs().edit().putString("tp_${t.testRunId}", arr.toString()).apply()
+        runCatching { Api.rpc("device_test_progress", JSONObject().put("p_test_run", t.testRunId).put("p_answers", arr)) }
+    }
 
     /** Test seçenekleri: doğru kart + aynı desteden (yetmezse diğerlerinden) 3 farklı kart */
     fun optionCards(s: VState, c: VCard, answerFr: Boolean): List<VCard> {

@@ -349,9 +349,8 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
       return Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0))) < 0.999;
     }).map(({ i: _i, pick: _p, ...rest }) => rest);
     if (!list.length) { setRep(false); return p.onErr("Tekrar edilecek soru yok."); }
-    const d = new Date(p.r.finished_at ?? p.r.started_at).toLocaleDateString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit" });
     const { id: _id, created_at: _c, ...rest } = orig as Record<string, unknown>;
-    const row = { ...rest, name: `${orig.name} · ${onlyWrong ? "yanlışlar" : "aynı sorular"} (${p.child} ${d})`.slice(0, 120), mix: { ...((orig.mix as object) ?? {}), fixed: list } };
+    const row = { ...rest, name: orig.name, mix: { ...((orig.mix as object) ?? {}), fixed: list } };
     const { data: nt, error } = await supabase.from("study_tests").insert(row).select("id").single();
     setRep(false);
     if (error || !nt) return p.onErr(error ? errorText(error) : "Kaydedilemedi");

@@ -440,7 +440,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
 function answerText(type: string, d: Record<string, unknown>): string {
   const opts = (d.options as string[] | undefined) ?? [];
   if (type === "mc") return opts[Number(d.answer)] ?? "";
-  if (type === "multi") return ((d.answer as number[] | undefined) ?? []).map((k) => opts[k]).join(" · ");
+  if (type === "multi") return ((d.answer as number[] | undefined) ?? []).map((k) => `${String.fromCharCode(65 + k)}) ${opts[k] ?? ""}`).join("     ");
   if (type === "error") return Number(d.answer) < 0 ? "Hata yok" : `${Number(d.answer) + 1}. satır`;
   return String(d.answer ?? "");
 }
@@ -516,8 +516,20 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
               {typeof d.img === "string" && d.img.startsWith("data:image") ? <img src={d.img} alt="" style={{ maxWidth: isOpen ? "100%" : 220, background: "#fff", borderRadius: 8 }} /> : null}
               {isOpen && <>
                 {Array.isArray(d.steps) ? <span className="small">{(d.steps as string[]).join("  |  ")}</span> : null}
-                {opts.length > 0 && <span className="tiny muted">Şıklar: {opts.join(" · ")}</span>}
-                <span className="small">Doğru cevap: <b className="good-text">{answerText(it.type, d)}</b></span>
+                {opts.length > 0 && (() => {
+                  const right = new Set<number>(Array.isArray(d.options) ? (it.type === "multi" ? ((d.answer as number[]) ?? []) : it.type === "mc" ? [Number(d.answer)] : []) : [0]);
+                  return (
+                    <div className="stack" style={{ gap: 4 }}>
+                      <span className="tiny muted">Şıklar</span>
+                      {opts.map((o, k) => (
+                        <span key={k} className="small" style={{ border: `1px solid ${right.has(k) ? "var(--good, #2BB673)" : "var(--line)"}`, borderRadius: 8, padding: "4px 8px", alignSelf: "flex-start" }}>
+                          <b className="muted">{String.fromCharCode(65 + k)})</b> {o} {right.has(k) ? <span className="good-text">✓</span> : null}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
+                {opts.length === 0 && <span className="small">Doğru cevap: <b className="good-text">{answerText(it.type, d)}</b></span>}
                 {typeof d.sol === "string" && d.sol.trim() ? <SolLines sol={d.sol} /> : <span className="tiny muted">Çözüm yok</span>}
                 <button className="btn ghost small danger-text" style={{ alignSelf: "flex-start" }} onClick={() => remove(it)}>Sil</button>
               </>}

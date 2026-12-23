@@ -9,6 +9,7 @@ import { MinuteStepper } from "../components/MinuteStepper";
 import { MathText } from "../components/MathText";
 import { useBackClose } from "../lib/useBackClose";
 import { ALL_SUBJECTS } from "../lib/subjects";
+import { UnitProgress } from "../components/UnitProgress";
 
 type Sess = { child_id: string; day: string; subject: string; seconds: number; cards: number; known: number; source: string | null };
 type Ans = { child_id: string; card_id: string | null; item_id: string | null; sentence_id: string | null; correct: boolean; at: string };
@@ -65,6 +66,7 @@ export default function Analysis() {
   const [sets, setSets] = useState<Record<string, VSet>>({});
   const [err, setErr] = useState("");
   const [subj, setSubj] = useState<string | null>(null);
+  const [unitSubj, setUnitSubj] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [wrongN, setWrongN] = useState<{ child_id: string; subject: string; n: number }[]>([]);
 
@@ -220,6 +222,17 @@ export default function Analysis() {
         })}
       </div>
 
+      <span className="small muted" style={{ margin: "4px 2px 0" }}>Dersler · ünite takibi</span>
+      <div className="card lesson-list">
+        {ALL_SUBJECTS.filter((x) => decks.some((d) => (d.subject ?? "fr") === x.code)).map((x) => (
+          <button key={x.code} className="lesson-line live-line" onClick={() => setUnitSubj(x.code)}>
+            <span className="grow">{x.label}</span>
+            <span className="tiny muted">üniteler · konular · sorular</span>
+            <span className="muted">›</span>
+          </button>
+        ))}
+      </div>
+
       <span className="small muted" style={{ margin: "4px 2px 0" }}>Test geçmişi</span>
       <div className="card lesson-list">
         {!R.length && <p className="muted small" style={{ padding: "10px 0" }}>Bu dönemde biten test yok.</p>}
@@ -252,6 +265,7 @@ export default function Analysis() {
           if (error) setErr(errorText(error));
         }}
         name={name} onRun={setRun} />}
+      {unitSubj && <UnitProgress code={unitSubj} title={SNAME[unitSubj] ?? unitSubj} onClose={() => setUnitSubj(null)} />}
       {run && <RunSheet r={run} t={tests[run.test_id]} child={name(run.child_id)} cards={cards} sents={sents} onClose={() => setRun(null)} onDone={() => { setRun(null); load(); }} onErr={setErr} />}
     </div>
   );

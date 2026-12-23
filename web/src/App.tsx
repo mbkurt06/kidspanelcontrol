@@ -26,6 +26,7 @@ import Vault from "./pages/Vault";
 import Vocab from "./pages/Vocab";
 import MathPage from "./pages/Math";
 import SubjectPage from "./pages/Subject";
+import Analysis from "./pages/Analysis";
 import { useParams as useRouteParams } from "react-router-dom";
 
 /** Ders değişince sayfa baştan kurulur */
@@ -275,6 +276,7 @@ function ShellContent() {
           <button className={fam.selectedChildId === "all" ? "selected" : ""} onClick={() => { fam.setSelectedChildId("all"); setMenuOpen(false); }}>Tümü</button>
           {fam.children.map((c) => <button key={c.id} className={fam.selectedChildId === c.id ? "selected" : ""} onClick={() => { fam.setSelectedChildId(c.id); setMenuOpen(false); }}><span className="dot" style={{ background: c.color }} />{c.name}</button>)}
         </div>
+        <NavLink to="/agenda" className="side-menu-link" onClick={() => setMenuOpen(false)}>📅 Ajanda</NavLink>
         <NavLink to="/events" className="side-menu-link" onClick={() => setMenuOpen(false)}>🔔 Olaylar</NavLink>
         <NavLink to="/messages" className="side-menu-link" onClick={() => setMenuOpen(false)}>💬 Mesajlar{fam.unreadMessages > 0 && <span className="badge inline-badge">{fam.unreadMessages}</span>}</NavLink>
         <div className="side-menu-bottom"><NavLink to="/settings" onClick={() => setMenuOpen(false)} aria-label="Web sayfası ayarları"><Icon name="gear" /></NavLink></div>
@@ -303,6 +305,7 @@ function ShellContent() {
           <Route path="/tasks/new" element={<TaskEdit />} />
           <Route path="/tasks/:id" element={<TaskEdit />} />
           <Route path="/agenda" element={<Agenda />} />
+          <Route path="/analysis" element={<Analysis />} />
           <Route path="/vocab" element={<Vocab key="fr" lang="fr" />} />
           <Route path="/math" element={<MathPage />} />
           <Route path="/english" element={<Vocab key="en" lang="en" />} />
@@ -325,9 +328,9 @@ function ShellContent() {
           <Icon name="tasks" />
           <span>Görevler</span>
         </NavLink>
-        <NavLink to="/agenda">
-          <Icon name="calendar" />
-          <span>Ajanda</span>
+        <NavLink to="/analysis">
+          <Icon name="chart" />
+          <span>Analiz</span>
         </NavLink>
         <NavLink to="/lessons" className={() => (/^\/(lessons|vocab|math|english|subject)/.test(loc.pathname) ? "active" : "")}>
           <Icon name="book" />

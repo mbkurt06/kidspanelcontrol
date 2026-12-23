@@ -1,0 +1,391 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useFamily } from "../lib/family";
+import { errorText, supabase } from "../lib/supabase";
+import { ChildChips } from "../components/ChildChips";
+import { LiveTests } from "../components/LiveTests";
+import { MinuteStepper } from "../components/MinuteStepper";
+import { MathText } from "../components/MathText";
+import { useBackClose } from "../lib/useBackClose";
+import { ALL_SUBJECTS } from "../lib/subjects";
+
+type Sess = { child_id: string; day: string; subject: string; seconds: number; cards: number; known: number; source: string | null };
+type Ans = { child_id: string; card_id: string | null; item_id: string | null; sentence_id: string | null; correct: boolean; at: string };
+type Deck = { id: string; name: string; subject: string; book: string | null; unit_no: number | null; section_no: number | null };
+type Card = { id: string; deck_id: string; fr: string; de: string };
+type SItem = { id: string; deck_id: string; type: string; data: Record<string, unknown> };
+type Prog = { child_id: string; card_id: string; box: number; wrong_count: number; right_count: number };
+type Test = { id: string; name: string; subject: string | null; kind: string; sections: { title?: string }[] | null };
+type RAns = { i?: number; correct?: boolean; score?: number; given?: string | null };
+type RItem = { i: number; sec?: number; method: string; points?: number; card?: string; sentence?: string; dir?: string; item?: string; data?: Record<string, unknown> };
+type Run = {
+  id: string; child_id: string; test_id: string; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null;
+  score: number | null; max_score: number | null; grade: number | null; needs_review: boolean | null; review_points: number | null;
+  finished_at: string | null; started_at: string; seconds: number | null; items: RItem[] | null; answers: RAns[] | null;
+};
+type VSet = { direction: string; daily_goal: number; allow_closed: boolean };
+
+const SNAME: Record<string, string> = Object.fromEntries(ALL_SUBJECTS.map((x) => [x.code, x.label]));
+const OPEN = new Set(["writing", "open", "frei"]);
+const day = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+const n1 = (x: number | null | undefined) => (Math.round((Number(x) || 0) * 10) / 10).toString().replace(".", ",");
+const hm = (sec: number) => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`; };
+const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const arr = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
+
+/** Bir sorunun kısa metni ve doğru cevabı (kelime, cümle ya da kitap sorusu) */
+function qa(it: RItem | undefined, cards: Map<string, Card>, sents: Map<string, { fr: string; de: string }>): [string, string] {
+  if (!it) return ["", ""];
+  if (it.card) { const c = cards.get(it.card); return c ? (it.dir === "de_fr" ? [c.de, c.fr] : [c.fr, c.de]) : ["(kelime)", ""]; }
+  if (it.sentence) { const s = sents.get(it.sentence); return s ? (it.dir === "fr_de" ? [s.fr, s.de] : [s.de, s.fr]) : ["(cümle)", ""]; }
+  const d = it.data ?? {};
+  const q = String(d.expr || d.def || d.q || d.s || d.prompt || d.de || d.text || "").replace(/\[\[([^\]|]*)[^\]]*\]\]/g, "____").slice(0, 140);
+  let a = "";
+  if (Array.isArray(d.options) && typeof d.answer === "number") a = String((d.options as string[])[d.answer] ?? "");
+  else if (it.method === "begriff") a = String(d.term ?? "");
+  else if (it.method === "rf") a = d.answer ? "Richtig" : "Falsch";
+  else if (d.answer != null && typeof d.answer !== "object") a = String(d.answer);
+  else if (d.fr) a = String(d.fr);
+  return [q, a];
+}
+
+export default function Analysis() {
+  const fam = useFamily();
+  const [period, setPeriod] = useState<"1" | "7" | "30">("7");
+  const [sess, setSess] = useState<Sess[]>([]);
+  const [ans, setAns] = useState<Ans[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [tests, setTests] = useState<Record<string, Test>>({});
+  const [decks, setDecks] = useState<Deck[]>([]);
+  const [cards, setCards] = useState<Map<string, Card>>(new Map());
+  const [items, setItems] = useState<Map<string, SItem>>(new Map());
+  const [sents, setSents] = useState<Map<string, { fr: string; de: string }>>(new Map());
+  const [prog, setProg] = useState<Prog[]>([]);
+  const [sets, setSets] = useState<Record<string, VSet>>({});
+  const [err, setErr] = useState("");
+  const [subj, setSubj] = useState<string | null>(null);
+  const [run, setRun] = useState<Run | null>(null);
+
+  const days = Number(period);
+  const from = day(new Date(Date.now() - (Math.max(days, 1) - 1) * 864e5));
+  const barDays = days === 30 ? 30 : 7;
+  const barFrom = day(new Date(Date.now() - (barDays - 1) * 864e5));
+  const since = barFrom < from ? barFrom : from;
+
+  const loadStatic = useCallback(async () => {
+    const [d, c, it, sn, st, ch] = await Promise.all([
+      supabase.from("vocab_decks").select("id,name,subject,book,unit_no,section_no").is("deleted_at", null).range(0, 1999),
+      supabase.from("vocab_cards").select("id,deck_id,fr,de").is("deleted_at", null).range(0, 19999),
+      // resimler (data.img) büyük: yalnızca kısa metin alanları
+      supabase.from("study_items").select("id,deck_id,type,q:data->>q,expr:data->>expr,def:data->>def,term:data->>term,s:data->>s,text:data->>text,answer:data->>answer").is("deleted_at", null).range(0, 19999),
+      supabase.from("vocab_sentences").select("id,fr,de").is("deleted_at", null).range(0, 19999),
+      supabase.from("study_tests").select("id,name,subject,kind,sections").range(0, 999),
+      supabase.from("children").select("id,vocab_settings"),
+    ]);
+    const e = d.error || c.error || it.error || st.error;
+    if (e) return setErr(errorText(e));
+    setDecks((d.data ?? []) as Deck[]);
+    setCards(new Map(((c.data ?? []) as Card[]).map((x) => [x.id, x])));
+    type Row = { id: string; deck_id: string; type: string } & Record<string, string | null>;
+    setItems(new Map(((it.data ?? []) as Row[]).map((x) => {
+      const { id, deck_id, type, ...rest } = x;
+      return [id, { id, deck_id, type, data: Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null)) }];
+    })));
+    setSents(new Map(((sn.data ?? []) as { id: string; fr: string; de: string }[]).map((x) => [x.id, x])));
+    setTests(Object.fromEntries(((st.data ?? []) as Test[]).map((t) => [t.id, t])));
+    setSets(Object.fromEntries(((ch.data ?? []) as { id: string; vocab_settings: VSet }[]).map((x) => [x.id, x.vocab_settings])));
+  }, []);
+  const load = useCallback(async () => {
+    const [s, a, r, p] = await Promise.all([
+      supabase.from("vocab_sessions").select("child_id,day,subject,seconds,cards,known,source").gte("day", since).range(0, 9999),
+      supabase.from("vocab_answers").select("child_id,card_id,item_id,sentence_id,correct,at").gte("at", `${from}T00:00:00+01:00`).order("at", { ascending: false }).range(0, 19999),
+      supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers")
+        .eq("status", "done").gte("finished_at", `${from}T00:00:00+01:00`).order("finished_at", { ascending: false }).range(0, 499),
+      supabase.from("vocab_progress").select("child_id,card_id,box,wrong_count,right_count").gt("wrong_count", 0).range(0, 19999),
+    ]);
+    const e = s.error || a.error || r.error;
+    if (e) return setErr(errorText(e));
+    setSess((s.data ?? []) as Sess[]);
+    setAns((a.data ?? []) as Ans[]);
+    setRuns((r.data ?? []) as Run[]);
+    setProg((p.data ?? []) as Prog[]);
+  }, [from, since]);
+  useEffect(() => { loadStatic(); }, [loadStatic]);
+  useEffect(() => { load(); }, [load]);
+
+  const kids = useMemo(() => new Set(fam.visibleChildren.map((c) => c.id)), [fam.visibleChildren]);
+  const name = (id: string) => fam.children.find((c) => c.id === id)?.name ?? "";
+  const deckOf = useMemo(() => new Map(decks.map((d) => [d.id, d])), [decks]);
+  const S = sess.filter((x) => kids.has(x.child_id) && x.day >= from);
+  const R = runs.filter((x) => kids.has(x.child_id));
+  const A = ans.filter((x) => kids.has(x.child_id));
+  /** cevabın dersi ve destesi */
+  const where = useCallback((a: Ans): Deck | undefined => {
+    const did = a.card_id ? cards.get(a.card_id)?.deck_id : a.item_id ? items.get(a.item_id)?.deck_id : undefined;
+    return did ? deckOf.get(did) : undefined;
+  }, [cards, items, deckOf]);
+
+  const sum = { sec: S.reduce((x, s) => x + s.seconds, 0), q: S.reduce((x, s) => x + s.cards, 0), ok: S.reduce((x, s) => x + s.known, 0) };
+  const graded = R.filter((r) => r.grade);
+  const earned = R.reduce((x, r) => x + (r.earned_minutes ?? 0), 0);
+  const review = R.filter((r) => r.needs_review);
+
+  // günlük tekrar
+  const bars = Array.from({ length: barDays }, (_, k) => day(new Date(Date.now() - (barDays - 1 - k) * 864e5)));
+  const perDay = bars.map((d) => sess.filter((s) => kids.has(s.child_id) && s.day === d).reduce((x, s) => x + s.seconds, 0));
+  const maxDay = Math.max(1, ...perDay);
+  const activeDays = perDay.filter((x) => x > 0).length;
+
+  // derslere göre
+  const subjects = ALL_SUBJECTS.map((x) => x.code).filter((c) => S.some((s) => s.subject === c) || R.some((r) => tests[r.test_id]?.subject === c));
+  const deckStats = (code: string) => {
+    const m = new Map<string, { n: number; ok: number }>();
+    for (const a of A) {
+      const d = where(a);
+      if (!d || d.subject !== code) continue;
+      const v = m.get(d.id) ?? { n: 0, ok: 0 };
+      v.n++; if (a.correct) v.ok++;
+      m.set(d.id, v);
+    }
+    return [...m.entries()].map(([id, v]) => ({ deck: deckOf.get(id)!, ...v, pct: Math.round((v.ok * 100) / v.n) }));
+  };
+  const hardCount = (code: string) => prog.filter((p) => kids.has(p.child_id) && (p.box <= 2 || p.wrong_count >= p.right_count) && deckOf.get(cards.get(p.card_id)?.deck_id ?? "")?.subject === code).length;
+  const short = (d: Deck) => (d.name.split(" · ").length >= 3 ? d.name.split(" · ")[1] : d.name.split(" ")[0]);
+
+  return (
+    <div className="stack">
+      <header className="page-head"><h1>Analiz</h1></header>
+      <ChildChips />
+      <div className="report-seg" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+        {([["1", "Bugün"], ["7", "7 gün"], ["30", "30 gün"]] as const).map(([k, l]) => (
+          <button key={k} className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>{l}</button>
+        ))}
+      </div>
+      {err && <p className="error">{err}</p>}
+
+      <LiveTests onChange={load} />
+
+      {review.length > 0 && (
+        <div className="card lesson-list">
+          {review.map((r) => (
+            <button key={r.id} className="lesson-line live-line" onClick={() => setRun(r)}>
+              <span className="lesson-ico">✍️</span>
+              <span className="grow"><b>{name(r.child_id)}</b> · {tests[r.test_id]?.name ?? "Test"}<br /><span className="tiny muted">puanlaman bekleniyor</span></span>
+              <span className="muted">›</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="an-grid">
+        <div><span>Çalışma</span><b>{hm(sum.sec)}</b></div>
+        <div><span>Soru · doğru</span><b>{sum.q} · %{sum.q ? Math.round((sum.ok * 100) / sum.q) : 0}</b></div>
+        <div><span>Test</span><b>{R.length}{graded.length ? ` · ort. not ${n1(graded.reduce((x, r) => x + (r.grade ?? 0), 0) / graded.length)}` : ""}</b></div>
+        <div><span>Testten kazanılan</span><b>{earned} dk</b></div>
+      </div>
+
+      <section className="card stack" style={{ gap: 6 }}>
+        <span className="small muted">Günlük tekrar · son {barDays} gün · {activeDays}/{barDays} gün çalıştı</span>
+        <div className="an-bars">
+          {perDay.map((v, k) => (
+            <span key={k} title={`${bars[k].slice(8, 10)}.${bars[k].slice(5, 7)} · ${hm(v)}`} style={{ height: `${v ? Math.max(8, (v * 100) / maxDay) : 4}%`, background: v ? "var(--good)" : "var(--line)" }} />
+          ))}
+        </div>
+        <span className="tiny muted">{bars[0].slice(8, 10)}.{bars[0].slice(5, 7)} – bugün · en uzun gün {hm(maxDay === 1 ? 0 : maxDay)}</span>
+      </section>
+
+      <span className="small muted" style={{ margin: "4px 2px 0" }}>Derslere göre</span>
+      <div className="card lesson-list">
+        {!subjects.length && <p className="muted small" style={{ padding: "10px 0" }}>Bu dönemde çalışma yok.</p>}
+        {subjects.map((code) => {
+          const ss = S.filter((s) => s.subject === code);
+          const q = ss.reduce((x, s) => x + s.cards, 0), ok = ss.reduce((x, s) => x + s.known, 0);
+          const weak = deckStats(code).filter((x) => x.n >= 5).sort((a, b) => a.pct - b.pct)[0];
+          const hard = code === "fr" || code === "en" ? hardCount(code) : 0;
+          return (
+            <button key={code} className="lesson-line live-line" onClick={() => setSubj(code)}>
+              <span className="grow">{SNAME[code]}</span>
+              <span className="tiny muted" style={{ textAlign: "right" }}>
+                {hm(ss.reduce((x, s) => x + s.seconds, 0))}{q ? ` · %${Math.round((ok * 100) / q)}` : ""}
+                {weak && weak.pct < 80 ? ` · zayıf: ${short(weak.deck)} %${weak.pct}` : ""}{hard ? ` · ${hard} zor kelime` : ""}
+              </span>
+              <span className="muted">›</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <span className="small muted" style={{ margin: "4px 2px 0" }}>Test geçmişi</span>
+      <div className="card lesson-list">
+        {!R.length && <p className="muted small" style={{ padding: "10px 0" }}>Bu dönemde biten test yok.</p>}
+        {R.map((r) => <RunLine key={r.id} r={r} t={tests[r.test_id]} child={kids.size > 1 ? name(r.child_id) : ""} onOpen={() => setRun(r)} />)}
+      </div>
+
+      {subj && <SubjectSheet code={subj} onClose={() => setSubj(null)} stats={deckStats(subj)} short={short}
+        sess={S.filter((s) => s.subject === subj)} runs={R.filter((r) => tests[r.test_id]?.subject === subj)} tests={tests}
+        wrong={(() => {
+          const m = new Map<string, { a: Ans; n: number }>();
+          for (const a of A) {
+            if (a.correct) continue;
+            const d = where(a); if (!d || d.subject !== subj) continue;
+            const k = a.card_id ?? a.item_id ?? a.sentence_id ?? ""; const v = m.get(k) ?? { a, n: 0 }; v.n++; m.set(k, v);
+          }
+          return [...m.values()].sort((x, y) => y.n - x.n).slice(0, 12).map(({ a, n }) => {
+            if (a.card_id) { const c = cards.get(a.card_id); return { t: c ? `${c.fr} – ${c.de}` : "", n }; }
+            const it = a.item_id ? items.get(a.item_id) : undefined;
+            const [q, ans2] = qa(it ? { i: 0, method: it.type, data: it.data } : undefined, cards, sents);
+            return { t: `${q}${ans2 ? ` → ${ans2}` : ""}`, n };
+          });
+        })()}
+        hard={subj === "fr" || subj === "en" ? prog.filter((p) => kids.has(p.child_id) && deckOf.get(cards.get(p.card_id)?.deck_id ?? "")?.subject === subj)
+          .sort((a, b) => b.wrong_count - a.wrong_count).slice(0, 15).map((p) => ({ c: cards.get(p.card_id)!, p, who: name(p.child_id) })) : []}
+        settings={subj === "fr" || subj === "en" ? fam.visibleChildren.map((c) => ({ id: c.id, name: c.name, v: sets[c.id] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true } })) : []}
+        onSet={async (id, patch) => {
+          const next = { ...(sets[id] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true }), ...patch };
+          setSets((x) => ({ ...x, [id]: next }));
+          const { error } = await supabase.from("children").update({ vocab_settings: next }).eq("id", id);
+          if (error) setErr(errorText(error));
+        }}
+        name={name} onRun={setRun} />}
+      {run && <RunSheet r={run} t={tests[run.test_id]} child={name(run.child_id)} cards={cards} sents={sents} onClose={() => setRun(null)} onDone={() => { setRun(null); load(); }} onErr={setErr} />}
+    </div>
+  );
+}
+
+function RunLine({ r, t, child, onOpen }: { r: Run; t?: Test; child: string; onOpen: () => void }) {
+  const school = r.max_score != null;
+  return (
+    <button className="lesson-line live-line" onClick={onOpen}>
+      <span className="tiny muted" style={{ width: 70 }}>{fmt(r.finished_at)}</span>
+      <span className="grow small">{child ? <b>{child} · </b> : null}{t?.name ?? "Test"}{r.attempt > 1 ? ` (${r.attempt}.)` : ""}<br /><span className="tiny muted">{SNAME[t?.subject ?? "fr"] ?? ""}</span></span>
+      <span className="small" style={{ textAlign: "right" }}>
+        {school ? <>{n1(r.score)}/{n1(r.max_score)}{r.grade ? ` · not ${r.grade}` : ""}</> : <>{r.correct}/{r.questions}</>}
+        <br />{r.needs_review ? <span className="tiny danger-text">puanla</span> : r.passed === false ? <span className="tiny danger-text">geçemedi</span> : <span className="tiny good-text">+{r.earned_minutes ?? 0} dk</span>}
+      </span>
+    </button>
+  );
+}
+
+function SubjectSheet(p: {
+  code: string; onClose: () => void; stats: { deck: Deck; n: number; ok: number; pct: number }[]; short: (d: Deck) => string; sess: Sess[]; runs: Run[]; tests: Record<string, Test>;
+  wrong: { t: string; n: number }[]; hard: { c: Card; p: Prog; who: string }[]; settings: { id: string; name: string; v: VSet }[];
+  onSet: (id: string, patch: Partial<VSet>) => void; name: (id: string) => string; onRun: (r: Run) => void;
+}) {
+  useBackClose(p.onClose);
+  const sec = p.sess.reduce((x, s) => x + s.seconds, 0), q = p.sess.reduce((x, s) => x + s.cards, 0), ok = p.sess.reduce((x, s) => x + s.known, 0);
+  const self = p.sess.filter((s) => s.source !== "task" && s.source !== "test").reduce((x, s) => x + s.seconds, 0);
+  const st = [...p.stats].sort((a, b) => (a.deck.unit_no ?? 0) - (b.deck.unit_no ?? 0) || (a.deck.section_no ?? 0) - (b.deck.section_no ?? 0) || a.deck.name.localeCompare(b.deck.name));
+  return createPortal(
+    <div className="sheet-backdrop" onClick={p.onClose}>
+      <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "92vh", overflowY: "auto" }}>
+        <h2>{SNAME[p.code]}</h2>
+        <div className="an-grid">
+          <div><span>Çalışma</span><b>{hm(sec)}</b></div>
+          <div><span>Soru · doğru</span><b>{q} · %{q ? Math.round((ok * 100) / q) : 0}</b></div>
+          <div><span>Kendi çalışması</span><b>{hm(self)}</b></div>
+          <div><span>Görev testleri</span><b>{hm(sec - self)}</b></div>
+        </div>
+        {st.length > 0 && <div>
+          <b className="small">Konulara göre başarı</b>
+          {st.map((x) => (
+            <div key={x.deck.id} className="unit-line">
+              <span className="grow small">{p.code === "fr" || p.code === "en" ? p.short(x.deck) : x.deck.name}</span>
+              <span className="unit-bar"><i style={{ width: `${x.pct}%`, background: x.pct >= 75 ? "var(--good)" : x.pct >= 50 ? "var(--warn)" : "var(--bad)" }} /></span>
+              <span className="tiny muted">%{x.pct} · {x.n}</span>
+            </div>
+          ))}
+        </div>}
+        {p.wrong.length > 0 && <div>
+          <b className="small">En çok yanlış yapılanlar (bu dönem)</b>
+          <ul className="plain-list small">{p.wrong.map((w, k) => <li key={k}><span className="danger-text">✗{w.n}</span> {w.t}</li>)}</ul>
+        </div>}
+        {p.hard.length > 0 && <div>
+          <b className="small">En çok zorlandığı kelimeler (genel)</b>
+          <div className="vocab-hard">{p.hard.map(({ c, p: pr, who }) => <span key={pr.child_id + pr.card_id}>{c?.fr} – {c?.de} <em>✗{pr.wrong_count} ✓{pr.right_count}{p.settings.length > 1 ? ` · ${who}` : ""}</em></span>)}</div>
+        </div>}
+        {p.runs.length > 0 && <div>
+          <b className="small">Testler</b>
+          {p.runs.map((r) => <RunLine key={r.id} r={r} t={p.tests[r.test_id]} child={p.name(r.child_id)} onOpen={() => p.onRun(r)} />)}
+        </div>}
+        {p.settings.length > 0 && <details className="section-collapse-card">
+          <summary className="section-collapse-head"><span>Çalışma ayarları</span><span className="collapse-arrow" aria-hidden="true" /></summary>
+          <div className="stack">
+            {p.settings.map((s) => (
+              <div key={s.id} className="stack" style={{ gap: 6 }}>
+                <b className="small">{s.name}</b>
+                <label className="field"><span>Günlük tekrar hedefi (kart)</span>
+                  <input type="number" min={5} max={200} step={5} value={s.v.daily_goal} onChange={(e) => p.onSet(s.id, { daily_goal: Math.max(5, Math.min(200, Number(e.target.value) || 20)) })} />
+                </label>
+                <label className="check"><input type="checkbox" checked={s.v.allow_closed} onChange={(e) => p.onSet(s.id, { allow_closed: e.target.checked })} /> Kapalı saatlerde de açık olsun</label>
+              </div>
+            ))}
+          </div>
+        </details>}
+        <button className="btn ghost" onClick={p.onClose}>Kapat</button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Biten testin cevapları; yazma / açık soruları puanla */
+function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>; sents: Map<string, { fr: string; de: string }>; onClose: () => void; onDone: () => void; onErr: (e: string) => void }) {
+  useBackClose(p.onClose);
+  const items = p.r.items ?? [];
+  const ans = (i: number) => (p.r.answers ?? []).find((a) => a.i === i);
+  const open = items.filter((it) => OPEN.has(it.method));
+  const wmax = open.reduce((a, it) => a + (Number(it.points) || 0), 0);
+  const auto = open.reduce((a, it) => a + (Number(ans(it.i)?.score) || 0) * (Number(it.points) || 0), 0);
+  const [pts, setPts] = useState<number>(Math.round((p.r.review_points ?? auto) * 2) / 2);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    const { error } = await supabase.rpc("parent_review_test", { p_test_run: p.r.id, p_points: pts, p_note: note || null });
+    setBusy(false);
+    if (error) return p.onErr(errorText(error));
+    p.onDone();
+  }
+  const secTitle = (k?: number) => (k != null && k >= 0 ? p.t?.sections?.[k]?.title : undefined);
+  return createPortal(
+    <div className="sheet-backdrop" onClick={p.onClose}>
+      <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "92vh", overflowY: "auto" }}>
+        <h2>{p.t?.name ?? "Test"} · {p.child}</h2>
+        <span className="muted small">
+          {fmt(p.r.finished_at)} · {p.r.max_score != null ? `${n1(p.r.score)} / ${n1(p.r.max_score)} puan${p.r.grade ? ` · not ${p.r.grade}` : ""}` : `${p.r.correct}/${p.r.questions} doğru`}
+          {p.r.seconds ? ` · ${Math.round(p.r.seconds / 60)} dk sürdü` : ""} · +{p.r.earned_minutes ?? 0} dk
+        </span>
+        {items.map((it) => {
+          const a = ans(it.i);
+          const f = Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0)));
+          const [q, right] = qa(it, p.cards, p.sents);
+          const free = OPEN.has(it.method);
+          const d = it.data ?? {};
+          return (
+            <div key={it.i} className="live-row">
+              <b className={free ? "" : f >= 0.999 ? "good-text" : f > 0 ? "" : "danger-text"}>{free ? "✍️" : f >= 0.999 ? "✓" : f > 0 ? "≈" : "✗"}</b>
+              <span className="grow small">
+                <span className="muted">{it.i + 1}.{secTitle(it.sec) ? ` ${secTitle(it.sec)} ·` : ""} </span>
+                {d.expr ? <MathText text={String(d.expr)} /> : q}
+                {!free && f < 0.999 && right ? <><br /><span className="tiny muted">doğrusu {right}</span></> : null}
+                {free && (d.model || d.answer) ? <><br /><span className="tiny muted">örnek: {String(d.model ?? d.answer)}</span></> : null}
+                {free && arr(d.check).length ? <><br /><span className="tiny muted">kontrol: {arr(d.check).join(" · ")}</span></> : null}
+              </span>
+              <span className={`small ${free || f >= 0.999 ? "" : "danger-text"}`} style={{ whiteSpace: "pre-wrap", maxWidth: free ? "55%" : "40%", textAlign: "right" }}>{a?.given || "—"}</span>
+            </div>
+          );
+        })}
+        {open.length > 0 && p.r.max_score != null && <>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="small">✍️ Yazma / açık soru puanı</span>
+            <MinuteStepper value={pts} onChange={(v) => setPts(Math.max(0, Math.min(wmax, v)))} min={0} max={wmax} step={0.5} unit={`/ ${n1(wmax)}`} label="Puan" />
+          </div>
+          <label className="field"><span>Not (isteğe bağlı)</span><input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <button className="btn primary" disabled={busy} onClick={save}>{busy ? "Kaydediliyor…" : p.r.needs_review ? "Puanı kaydet" : "Puanı güncelle"}</button>
+        </>}
+        <button className="btn ghost" onClick={p.onClose}>Kapat</button>
+      </div>
+    </div>,
+    document.body,
+  );
+}

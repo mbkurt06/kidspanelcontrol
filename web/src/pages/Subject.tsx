@@ -59,7 +59,8 @@ export default function SubjectPage() {
   const cfg = subjectByCode(code);
   const fam = useFamily();
   const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") as "report" | "tests" | "topics") || "report";
+  const tab0 = params.get("tab");
+  const tab = (tab0 === "tests" || tab0 === "topics" ? tab0 : "topics") as "report" | "tests" | "topics";
   const setTab = (t: string) => setParams((p) => { p.set("tab", t); return p; }, { replace: true });
   const [decks, setDecks] = useState<Deck[]>([]);
   const [rows, setRows] = useState<ItemRow[]>([]);
@@ -127,9 +128,8 @@ export default function SubjectPage() {
     <div className="stack">
       <header className="page-head"><Link to="/lessons" className="icon-btn" aria-label="Geri"><Icon name="back" /></Link><h1>{cfg ? `${cfg.icon} ${cfg.de}` : code}</h1><span /></header>
       <div className="seg-tabs">
-        <button className={tab === "report" ? "on" : ""} onClick={() => setTab("report")}>Rapor</button>
-        <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
         <button className={tab === "topics" ? "on" : ""} onClick={() => setTab("topics")}>Konular</button>
+        <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
       </div>
       <ReportsBanner subject={code} />
       {err && <p className="error">{err}</p>}

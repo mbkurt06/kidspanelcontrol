@@ -73,7 +73,8 @@ export default function Vocab({ lang = "fr" }: { lang?: "fr" | "en" }) {
   L = LANGS[lang];
   const fam = useFamily();
   const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") as "report" | "tests" | "decks") || "report";
+  const tab0 = params.get("tab");
+  const tab = (tab0 === "tests" || tab0 === "decks" ? tab0 : "decks") as "report" | "tests" | "decks";
   const setTab = (t: string) => setParams((p) => { p.set("tab", t); return p; }, { replace: true });
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
@@ -178,9 +179,8 @@ export default function Vocab({ lang = "fr" }: { lang?: "fr" | "en" }) {
     <div className="stack">
       <header className="page-head"><Link to="/lessons" className="icon-btn" aria-label="Geri"><Icon name="back" /></Link><h1>{L.flag} {L.name}</h1><span /></header>
       <div className="seg-tabs">
-        <button className={tab === "report" ? "on" : ""} onClick={() => setTab("report")}>Rapor</button>
-        <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
         <button className={tab === "decks" ? "on" : ""} onClick={() => setTab("decks")}>Üniteler ve desteler</button>
+        <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
       </div>
       <ReportsBanner subject={lang} />
       {err && <p className="error">{err}</p>}

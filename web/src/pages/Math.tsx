@@ -9,6 +9,7 @@ import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
 import { ReportsBanner } from "../components/ReportsBanner";
 import { useBackClose } from "../lib/useBackClose";
+import { MathPara, MathSolution, MathText } from "../components/MathText";
 
 type Deck = { id: string; name: string; book: string | null; unit_no: number | null; section_no: number | null };
 type ItemRow = { id: string; deck_id: string; type: string };
@@ -466,10 +467,7 @@ function SolLines({ sol }: { sol: string }) {
   return (
     <div className="stack" style={{ gap: 2, background: "var(--surface-2, rgba(127,127,127,.08))", borderRadius: 8, padding: "6px 8px" }}>
       <span className="tiny muted">Çözüm</span>
-      {sol.split("\n").filter((l) => l.trim()).map((l, i) => {
-        const [a, b] = l.split("   | ");
-        return <span key={i} className="small">{a.trim()}{b ? <span className="tiny muted"> ↳ {b}</span> : null}</span>;
-      })}
+      <MathSolution sol={sol} />
     </div>
   );
 }
@@ -519,8 +517,8 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
                   {flags[it.id] ? <span className="danger-text"> · ⚑ {flags[it.id]} bildirim</span> : null}
                   <span style={{ float: "right" }}>{isOpen ? "▲" : "▼ çözüm"}</span>
                 </span>
-                <span className="small" style={{ whiteSpace: "pre-wrap" }}>{String(d.q ?? "")}</span>
-                {d.expr ? <b>{String(d.expr)}</b> : null}
+                <MathPara className="small" text={String(d.q ?? "")} />
+                {d.expr ? <b><MathText text={String(d.expr)} /></b> : null}
               </div>
               {typeof d.img === "string" && d.img.startsWith("data:image") ? <img src={d.img} alt="" style={{ maxWidth: isOpen ? "100%" : 220, background: "#fff", borderRadius: 8 }} /> : null}
               {isOpen && <>
@@ -532,13 +530,13 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
                       <span className="tiny muted">Şıklar</span>
                       {opts.map((o, k) => (
                         <span key={k} className="small" style={{ border: `1px solid ${right.has(k) ? "var(--good, #2BB673)" : "var(--line)"}`, borderRadius: 8, padding: "4px 8px", alignSelf: "flex-start" }}>
-                          <b className="muted">{String.fromCharCode(65 + k)})</b> {o} {right.has(k) ? <span className="good-text">✓</span> : null}
+                          <b className="muted">{String.fromCharCode(65 + k)})</b> <MathText text={o} /> {right.has(k) ? <span className="good-text">✓</span> : null}
                         </span>
                       ))}
                     </div>
                   );
                 })()}
-                {opts.length === 0 && <span className="small">Doğru cevap: <b className="good-text">{answerText(it.type, d)}</b></span>}
+                {opts.length === 0 && <span className="small">Doğru cevap: <b className="good-text"><MathText text={answerText(it.type, d)} /></b></span>}
                 {typeof d.sol === "string" && d.sol.trim() ? <SolLines sol={d.sol} /> : <span className="tiny muted">Çözüm yok</span>}
                 <button className="btn ghost small danger-text" style={{ alignSelf: "flex-start" }} onClick={() => remove(it)}>Sil</button>
               </>}
@@ -581,9 +579,9 @@ function ReviewSheet(props: { run: TRun; test?: MTest; child: string; onClose: (
           return (
             <div key={it.i} className="stack" style={{ gap: 2, borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
               <span className="tiny muted">{it.i + 1}. {TYPE[it.method] ?? it.method} · {String(d.src ?? "")} · {n1(it.points)} p.</span>
-              <span className="small">{String(d.q ?? "")} {d.expr ? <b>{String(d.expr)}</b> : null}</span>
-              <span className="small">Cevabı: <b className={it.method === "open" ? "" : f >= 0.999 ? "good-text" : "danger-text"} style={{ whiteSpace: "pre-wrap" }}>{a?.given || "—"}</b>{it.method !== "open" && f < 0.999 ? <span className="muted"> · doğrusu {answerText(it.method, d)}</span> : null}</span>
-              {it.method === "open" && <span className="tiny muted">Örnek çözüm: {String(d.answer ?? "")}</span>}
+              <span className="small"><MathPara text={String(d.q ?? "")} /> {d.expr ? <b><MathText text={String(d.expr)} /></b> : null}</span>
+              <span className="small">Cevabı: <b className={it.method === "open" ? "" : f >= 0.999 ? "good-text" : "danger-text"} style={{ whiteSpace: "pre-wrap" }}>{a?.given || "—"}</b>{it.method !== "open" && f < 0.999 ? <span className="muted"> · doğrusu <MathText text={answerText(it.method, d)} /></span> : null}</span>
+              {it.method === "open" && <span className="tiny muted">Örnek çözüm: <MathText text={String(d.answer ?? "")} /></span>}
             </div>
           );
         })}

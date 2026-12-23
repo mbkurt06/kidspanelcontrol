@@ -2611,3 +2611,19 @@ code.copy { cursor: pointer; word-break: break-all; background: var(--surface-2)
 .unit-words { display: flex; flex-direction: column; }
 .unit-word { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .unit-word > span:last-child { white-space: nowrap; }
+
+/* Matematik yazımı (MathText.tsx) */
+.mt{line-height:2.1}
+.mt-w{display:inline-block;white-space:nowrap;margin-right:.3em;vertical-align:middle}
+.mt-fr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .15em;font-size:.9em;line-height:1.15}
+.mt-num{border-bottom:1.5px solid currentColor;padding:0 .2em}
+.mt-den{padding:0 .2em}
+.mt-tag{font-size:.65em;color:var(--accent,#4C8DFF);font-weight:600}
+.mt-acc{color:var(--accent,#4C8DFF);font-weight:600}
+.mt-st{position:relative;display:inline-block;padding:0 .1em}
+.mt-st-old{background:linear-gradient(to top right,transparent 43%,#E5484D 44%,#E5484D 56%,transparent 57%)}
+.mt-st-new{position:absolute;right:-.55em;top:-.85em;font-size:.65em;color:#E5484D;font-weight:600;line-height:1}
+.mt-st-den .mt-st-new{top:auto;bottom:-.85em}
+.mt-box{border-radius:8px;padding:6px 8px;margin:2px 0}
+.mt-merke{background:rgba(43,182,115,.12);border:1px solid rgba(43,182,115,.35)}
+.mt-def{background:rgba(76,141,255,.12);border:1px solid rgba(76,141,255,.35)}

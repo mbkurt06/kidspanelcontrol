@@ -2,6 +2,7 @@ package app.orbit.ui
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,11 +78,14 @@ fun mathMethodName(m: String) = when (m) {
 
 private fun JSONArray?.strs(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 
-// ---------------- Matematik yazımı: 3/4 kesir, x^2 üs, {..} grup ----------------
+// ---------------- Matematik yazımı ----------------
+// 3/4 kesir · {..}/{..} grup kesir · x^2 üs · [6>2] üstü çizili (sadeleştirme) · 3/4@3 genişletme etiketi · ‹·3› renkli çarpan
 private sealed class MN {
     data class T(val s: String) : MN()
-    data class Fr(val n: List<MN>, val d: List<MN>) : MN()
+    data class Fr(val n: List<MN>, val d: List<MN>, val tag: String? = null) : MN()
     data class Sup(val e: List<MN>) : MN()
+    data class Strike(val old: String, val new: String) : MN()
+    data class Acc(val e: List<MN>) : MN()
 }
 
 private class MParser(val s: String) {
@@ -89,20 +93,23 @@ private class MParser(val s: String) {
     fun parse(stop: Char? = null): List<MN> {
         val out = ArrayList<MN>(); val buf = StringBuilder()
         fun flush() { if (buf.isNotEmpty()) { out.add(MN.T(buf.toString())); buf.clear() } }
+        fun frac(num: List<MN>) { i++; val den = operand(); out.add(MN.Fr(num, den, tag())) }
         while (i < s.length) {
             val c = s[i]
             if (stop != null && c == stop) { i++; break }
             when {
-                c == '{' -> { i++; flush(); val g = parse('}'); if (peekSlash()) { i++; out.add(MN.Fr(g, operand())) } else out.addAll(g) }
+                c == '{' -> { i++; flush(); val g = parse('}'); if (peekSlash()) frac(g) else out.addAll(g) }
+                c == '[' && s.indexOf(']', i) > i -> { flush(); val st = strike(); if (peekSlash() && nextIsOperand()) frac(listOf(st)) else out.add(st) }
+                c == '‹' -> { i++; flush(); out.add(MN.Acc(parse('›'))) }
                 c == '^' -> { i++; flush(); out.add(MN.Sup(supOperand())) }
                 c.isDigit() || c.isLetter() -> {
                     val st = i
                     while (i < s.length && (s[i].isLetterOrDigit() || (s[i] == ',' && i + 1 < s.length && s[i + 1].isDigit()))) i++
                     val tok = s.substring(st, i)
                     if (peekSlash() && isFracSide(tok) && nextIsOperand()) {
-                        i++; flush()
+                        flush()
                         // "3x/7" → 3 x/7 değil, bütün halinde kesir
-                        out.add(MN.Fr(listOf(MN.T(tok)), operand()))
+                        frac(listOf(MN.T(tok)))
                     } else buf.append(tok)
                 }
                 else -> { buf.append(c); i++ }
@@ -110,11 +117,25 @@ private class MParser(val s: String) {
         }
         flush(); return out
     }
+    private fun strike(): MN {
+        val close = s.indexOf(']', i); val body = s.substring(i + 1, close); i = close + 1
+        val k = body.indexOf('>')
+        return if (k < 0) MN.Strike(body, "") else MN.Strike(body.substring(0, k), body.substring(k + 1))
+    }
+    private fun tag(): String? {
+        if (i < s.length && s[i] == '@') {
+            val st = ++i
+            while (i < s.length && (s[i].isLetterOrDigit() || s[i] == ',')) i++
+            return s.substring(st, i)
+        }
+        return null
+    }
     private fun peekSlash() = i < s.length && s[i] == '/'
-    private fun nextIsOperand() = i + 1 < s.length && (s[i + 1].isLetterOrDigit() || s[i + 1] == '{')
+    private fun nextIsOperand() = i + 1 < s.length && (s[i + 1].isLetterOrDigit() || s[i + 1] == '{' || s[i + 1] == '[')
     private fun isFracSide(t: String) = t.any { it.isDigit() } || t.length == 1
     private fun operand(): List<MN> {
         if (i < s.length && s[i] == '{') { i++; return parse('}') }
+        if (i < s.length && s[i] == '[') return listOf(strike())
         val st = i
         while (i < s.length && (s[i].isLetterOrDigit() || (s[i] == ',' && i + 1 < s.length && s[i + 1].isDigit()))) i++
         return listOf(MN.T(s.substring(st, i)))
@@ -132,18 +153,41 @@ private class MParser(val s: String) {
 }
 
 private fun pretty(s: String) = s.replace("*", "·").replace(" - ", " − ").replace("(-", "(−").let { if (it.startsWith("-")) "−" + it.drop(1) else it }
+private fun prettyOp(s: String) = pretty(s).replace("·", " · ").replace(":", " : ").replace("  ", " ")
+
+private val StrikeRed = Color(0xFFE5484D)
 
 @Composable
-private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean) {
+private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean, inDen: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         for (n in nodes) when (n) {
             is MN.T -> Text(pretty(n.s), fontSize = size, color = color, fontWeight = if (bold) FontWeight.SemiBold else null)
             is MN.Fr -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp).width(IntrinsicSize.Max)) {
-                MNodes(n.n, size * 0.8f, color, bold)
+                MNodes(n.n, size * 0.8f, color, bold, false)
                 Box(Modifier.fillMaxWidth().widthIn(min = 12.dp).height(1.5.dp).background(color))
-                MNodes(n.d, size * 0.8f, color, bold)
+                MNodes(n.d, size * 0.8f, color, bold, true)
+                n.tag?.let { Text("($it)", fontSize = size * 0.55f, color = C.accent, fontWeight = FontWeight.SemiBold) }
             }
             is MN.Sup -> Box(Modifier.padding(bottom = (size.value * 0.6f).dp)) { MNodes(n.e, size * 0.65f, color, bold) }
+            is MN.Acc -> Row(verticalAlignment = Alignment.CenterVertically) {
+                for (e in n.e) if (e is MN.T) Text(prettyOp(e.s), fontSize = size, color = C.accent, fontWeight = FontWeight.SemiBold)
+                else MNodes(listOf(e), size, C.accent, true, inDen)
+            }
+            is MN.Strike -> {
+                val small = size * 0.6f
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(horizontal = 1.dp)) {
+                    if (!inDen) Text(n.new.ifEmpty { " " }, fontSize = small, color = StrikeRed, fontWeight = FontWeight.SemiBold)
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(pretty(n.old), fontSize = size, color = color, fontWeight = if (bold) FontWeight.SemiBold else null,
+                            modifier = Modifier.drawWithContent {
+                                drawContent()
+                                drawLine(StrikeRed, androidx.compose.ui.geometry.Offset(0f, this.size.height * 0.85f),
+                                    androidx.compose.ui.geometry.Offset(this.size.width, this.size.height * 0.15f), strokeWidth = 2.dp.toPx())
+                            })
+                    }
+                    if (inDen) Text(n.new.ifEmpty { " " }, fontSize = small, color = StrikeRed, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
@@ -159,6 +203,37 @@ fun MathText(text: String, size: TextUnit = 18.sp, color: Color = C.text, bold: 
     ) {
         // "3/7 + 6/7" gibi ifadelerde kelime grubu: operatörleri komşusuyla bir arada tut
         for (w in words) Box(Modifier.align(Alignment.CenterVertically)) { MNodes(MParser(w).parse(), size, color, bold) }
+    }
+}
+
+/** Çözüm metni: her satır bir adım; "   | " ile ayrılan her not ayrı ↳ satırı; "Merke:" / "Definition:" kutuları */
+@Composable
+fun MathSolution(sol: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        sol.split("\n").filter { it.isNotBlank() }.forEach { raw ->
+            val line = raw.trim()
+            val box = when {
+                line.startsWith("Merke:") -> "Merke" to line.removePrefix("Merke:").trim()
+                line.startsWith("Definition:") -> "Definition" to line.removePrefix("Definition:").trim()
+                else -> null
+            }
+            if (box != null) {
+                val col = if (box.first == "Merke") C.good else C.accent
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.12f))
+                    .border(1.dp, col.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(if (box.first == "Merke") "📘 Merke" else "📗 Definition", color = col, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    MathText(box.second, 13.sp)
+                }
+            } else {
+                val parts = line.split("   | ")
+                Column {
+                    MathText(parts[0].trim(), 15.sp)
+                    parts.drop(1).forEach { n -> Row(Modifier.padding(start = 6.dp, top = 2.dp)) {
+                        Text("↳ ", color = C.muted, fontSize = 12.sp); MathText(n.trim(), 12.sp, color = C.muted)
+                    } }
+                }
+            }
+        }
     }
 }
 
@@ -245,13 +320,8 @@ private fun MathVerdict(f: Double, right: String?, sol: String?) {
     if (f < 0.999 && right != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Doğrusu: ", color = C.text, fontSize = 15.sp); MathText(right, 18.sp, bold = true) }
     sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) {
         Muted("Çözüm", 11)
-        it.split("\n").filter { l -> l.isNotBlank() }.forEach { line ->
-            val parts = line.split("   | ", limit = 2)
-            Column(Modifier.padding(top = 4.dp)) {
-                MathText(parts[0].trim(), 14.sp)
-                parts.getOrNull(1)?.let { n -> Text("↳ $n", color = C.muted, fontSize = 11.sp) }
-            }
-        }
+        Spacer(Modifier.height(4.dp))
+        MathSolution(it)
     } }
 }
 

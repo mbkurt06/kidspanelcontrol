@@ -20,8 +20,9 @@ type Ans = { i?: number; correct?: boolean; score?: number; given?: string | nul
 type Item = { i: number; sec?: number; method: string; points?: number; card?: string; dir?: string; data?: Record<string, unknown> };
 type Run = {
   id: string; child_id: string; test_id: string; task_run_id: string | null; questions: number; started_at: string; progress_at: string | null;
-  answers: Ans[] | null; items: Item[] | null; attempt: number;
+  answers: Ans[] | null; items: Item[] | null; attempt: number; paused_at: string | null;
 };
+type Dev = { child_id: string; foreground_package: string | null; live: boolean | null; updated_at: string };
 type Test = {
   id: string; name: string; subject: string | null; kind: string; reward_mode: string; reward_minutes: number; pass_pct: number; pass_grade: number | null;
   time_limit_min: number | null; grade_scale: { min: number; grade: number }[] | null; reward_by_grade: Record<string, number> | null;
@@ -77,14 +78,37 @@ export default function Lessons() {
   const [now, setNow] = useState(Date.now());
   const tests = useRef<Record<string, Test>>({});
   const maxes = useRef<Record<string, number>>({});
+  const labels = useRef<Record<string, string>>({});
+  const [devs, setDevs] = useState<Dev[]>([]);
+  /** Duraklatıldı mı: testten çıktı, uygulama arka planda, ekran kapalı ya da uzun süredir cevap yok */
+  const pauseOf = (run: Run): string | null => {
+    const d = devs.find((x) => x.child_id === run.child_id);
+    const fresh = d && now - new Date(d.updated_at).getTime() < 5 * 60000;
+    if (fresh && d.live === false) return "ekran kapalı";
+    if (fresh && d.foreground_package && d.foreground_package !== "app.orbit") return `şu an ${labels.current[d.foreground_package] ?? d.foreground_package} açık`;
+    if (run.paused_at && (!run.progress_at || run.paused_at > run.progress_at)) return "testten çıktı";
+    if (now - new Date(run.progress_at ?? run.started_at).getTime() > IDLE_MS) return "uzun süredir cevap yok";
+    return null;
+  };
 
   const load = useCallback(async () => {
     const since = new Date(Date.now() - 12 * 3600e3).toISOString();
     const [r, s] = await Promise.all([
-      supabase.from("test_runs").select("id,child_id,test_id,task_run_id,questions,started_at,progress_at,answers,items,attempt").eq("status", "started").gte("started_at", since).order("started_at"),
+      supabase.from("test_runs").select("id,child_id,test_id,task_run_id,questions,started_at,progress_at,answers,items,attempt,paused_at").eq("status", "started").gte("started_at", since).order("started_at"),
       supabase.from("vocab_sessions").select("child_id,subject,seconds,cards,known").eq("day", today()).range(0, 1999),
     ]);
     const runs = (r.data ?? []) as Run[];
+    const kidsLive = [...new Set(runs.map((x) => x.child_id))];
+    if (kidsLive.length) {
+      const { data: ds } = await supabase.from("device_status").select("child_id,foreground_package,live,updated_at").in("child_id", kidsLive);
+      const dl = (ds ?? []) as Dev[];
+      const pk = [...new Set(dl.map((x) => x.foreground_package).filter((x): x is string => !!x && x !== "app.orbit"))].filter((x) => !labels.current[x]);
+      if (pk.length) {
+        const { data: ca } = await supabase.from("child_apps").select("package,label").in("package", pk);
+        for (const a of (ca ?? []) as { package: string; label: string | null }[]) if (a.label) labels.current[a.package] = a.label;
+      }
+      setDevs(dl);
+    }
     const needT = [...new Set(runs.map((x) => x.test_id))].filter((id) => !tests.current[id]);
     if (needT.length) {
       const { data } = await supabase.from("study_tests").select("id,name,subject,kind,reward_mode,reward_minutes,pass_pct,pass_grade,time_limit_min,grade_scale,reward_by_grade").in("id", needT);
@@ -134,15 +158,16 @@ export default function Lessons() {
     <div className="stack">
       <header className="page-head"><h1>Ders</h1></header>
       <ChildChips />
-      {shown.map((l) => ({ l, st: stats(l), idle: now - new Date(l.run.progress_at ?? l.run.started_at).getTime() > IDLE_MS }))
-        .sort((a, b) => Number(a.idle) - Number(b.idle))
-        .map(({ l, st, idle }) => {
+      {shown.map((l) => ({ l, st: stats(l), why: pauseOf(l.run) }))
+        .sort((a, b) => Number(!!a.why) - Number(!!b.why))
+        .map(({ l, st, why }) => {
+        const idle = !!why;
         const mins = Math.max(1, Math.round((now - new Date(l.run.started_at).getTime()) / 60000));
         const full = st.done >= st.q;
         return (
           <button key={l.run.id} className={`card live-test${idle || full ? " idle" : ""}`} onClick={() => setOpen(l.run.id)}>
             <span className="live-head">
-              {full ? <b className="muted">✓ Bitti · teslim bekleniyor</b> : idle ? <b className="muted">⏸ Yarıda kaldı</b> : <><span className="live-dot" /><b className="danger-text">Canlı</b></>}
+              {full ? <b className="muted">✓ Bitti · teslim bekleniyor</b> : idle ? <b className="muted">⏸ Duraklatıldı · {why}</b> : <><span className="live-dot" /><b className="danger-text">Canlı</b></>}
               <span className="muted small">· <span className="dot" style={{ background: color(l.run.child_id) }} /> {name(l.run.child_id)} · {LNAME[l.test?.subject ?? "fr"] ?? ""} · {mins} dk</span>
               <span className="muted" style={{ marginLeft: "auto" }}>›</span>
             </span>

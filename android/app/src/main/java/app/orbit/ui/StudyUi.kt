@@ -168,6 +168,20 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     }
 
     LaunchedEffect(Unit) { if (queue.isEmpty() && answers.isNotEmpty()) finish() }
+    // Görev testi: ekrandan çıkınca ya da uygulama arka plana geçince panele "duraklatıldı" bildir
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(run.test?.testRunId) {
+        val t = run.test
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (t != null && !finished && e == androidx.lifecycle.Lifecycle.Event.ON_STOP)
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { Vocab.pauseTest(t) }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose {
+            owner.lifecycle.removeObserver(obs)
+            if (t != null && !finished) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { Vocab.pauseTest(t) }
+        }
+    }
     if (finished || queue.isEmpty()) {
         Column(Modifier.fillMaxSize()) { ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }, summary, onExit, onRun) }
         return

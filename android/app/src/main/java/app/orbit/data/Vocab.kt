@@ -303,6 +303,11 @@ object Vocab {
         return send("device_test_finish", JSONObject().put("p_test_run", t.testRunId).put("p_seconds", seconds).put("p_answers", answersJson(answers)))
     }
 
+    /** Test ekranından çıkıldı ya da uygulama arka plana geçti: panelde "duraklatıldı" görünür (sonraki cevapla kalkar) */
+    fun pauseTest(t: VTest) {
+        runCatching { Api.rpc("device_test_pause", JSONObject().put("p_test_run", t.testRunId)) }
+    }
+
     /** Testte her cevaptan sonra: telefona ve sunucuya ara kayıt (uygulama kapanır / güncellenirse kaldığı yerden devam) */
     fun saveProgress(t: VTest, answers: List<VAns>) {
         val arr = answersJson(answers.sortedBy { it.q.i })

@@ -12,12 +12,12 @@ type Ans = { i?: number; correct?: boolean; score?: number; given?: string | nul
 type Item = { i: number; sec?: number; method: string; points?: number; card?: string; dir?: string; data?: Record<string, unknown> };
 type Run = {
   id: string; child_id: string; test_id: string; task_run_id: string | null; questions: number; started_at: string; progress_at: string | null;
-  answers: Ans[] | null; items: Item[] | null; attempt: number; paused_at: string | null;
+  answers: Ans[] | null; items: Item[] | null; attempt: number; paused_at: string | null; exits?: { at: string; back?: string }[] | null;
 };
 type Dev = { child_id: string; foreground_package: string | null; live: boolean | null; updated_at: string };
 type Test = {
   id: string; name: string; subject: string | null; kind: string; reward_mode: string; reward_minutes: number; pass_pct: number; pass_grade: number | null;
-  time_limit_min: number | null; grade_scale: { min: number; grade: number }[] | null; reward_by_grade: Record<string, number> | null;
+  time_limit_min: number | null; mix?: { max_exits?: number } | null; grade_scale: { min: number; grade: number }[] | null; reward_by_grade: Record<string, number> | null;
 };
 type Sess = { child_id: string; subject: string; seconds: number; cards: number; known: number };
 type Live = { run: Run; test?: Test; max: number };
@@ -86,11 +86,11 @@ export function LiveTests({ onChange }: { onChange?: () => void }) {
 
   const load = useCallback(async () => {
     const since = new Date(Date.now() - 12 * 3600e3).toISOString();
-    const r = await supabase.from("test_runs").select("id,child_id,test_id,task_run_id,questions,started_at,progress_at,answers,items,attempt,paused_at").eq("status", "started").gte("started_at", since).order("started_at");
+    const r = await supabase.from("test_runs").select("id,child_id,test_id,task_run_id,questions,started_at,progress_at,answers,items,attempt,paused_at,exits").eq("status", "started").gte("started_at", since).order("started_at");
     const runs = (r.data ?? []) as Run[];
     const needT = [...new Set(runs.map((x) => x.test_id))].filter((id) => !tests.current[id]);
     if (needT.length) {
-      const { data } = await supabase.from("study_tests").select("id,name,subject,kind,reward_mode,reward_minutes,pass_pct,pass_grade,time_limit_min,grade_scale,reward_by_grade").in("id", needT);
+      const { data } = await supabase.from("study_tests").select("id,name,subject,kind,reward_mode,reward_minutes,pass_pct,pass_grade,time_limit_min,grade_scale,reward_by_grade,mix").in("id", needT);
       for (const t of (data ?? []) as Test[]) tests.current[t.id] = t;
     }
     const needM = runs.filter((x) => x.task_run_id && maxes.current[x.id] == null);
@@ -151,7 +151,7 @@ export function LiveTests({ onChange }: { onChange?: () => void }) {
                 </span>
                 <span className="small" style={{ textAlign: "right" }}>
                   {st.done}/{st.q} · <span className="good-text">{st.good}</span>/<span className="danger-text">{st.wrong}</span>
-                  {l.test ? <><br /><span className="tiny muted">şimdilik {st.earned} dk</span></> : null}
+                  {l.test ? <><br /><span className="tiny muted">şimdilik {st.earned} dk{(l.run.exits?.length ?? 0) > 0 ? ` · çıkış ${l.run.exits!.length}/${l.test.mix?.max_exits ?? 3}` : ""}</span></> : null}
                 </span>
               </button>
             );

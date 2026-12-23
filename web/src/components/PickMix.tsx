@@ -27,3 +27,13 @@ export function PickMix({ value, onChange }: { value: Pick; onChange: (p: Pick) 
     </div>
   );
 }
+
+/** Testten çıkış hakkı: test sürerken telefon Orbit'e kilitli; her "Çık" bir hak */
+export function ExitLimit({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+      <span className="small">Testten çıkış hakkı <Info>Test sürerken telefon Orbit'e kilitlenir (aramalar açık). Çocuk testten bu kadar kez çıkıp sonra kaldığı yerden devam edebilir. Hakkı bitince testi bitirmeden çıkamaz.</Info></span>
+      <MinuteStepper value={value} onChange={onChange} min={0} max={10} unit="kez" label="Çıkış hakkı" />
+    </div>
+  );
+}

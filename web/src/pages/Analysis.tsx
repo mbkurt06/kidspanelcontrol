@@ -22,7 +22,7 @@ type RItem = { i: number; sec?: number; pick?: string | null; method: string; po
 type Run = {
   id: string; child_id: string; test_id: string; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null;
   score: number | null; max_score: number | null; grade: number | null; needs_review: boolean | null; review_points: number | null;
-  finished_at: string | null; started_at: string; seconds: number | null; items: RItem[] | null; answers: RAns[] | null;
+  finished_at: string | null; started_at: string; seconds: number | null; items: RItem[] | null; answers: RAns[] | null; exits?: { at: string; back?: string }[] | null;
 };
 type VSet = { direction: string; daily_goal: number; allow_closed: boolean };
 
@@ -101,7 +101,7 @@ export default function Analysis() {
     const [s, a, r, p] = await Promise.all([
       supabase.from("vocab_sessions").select("child_id,day,subject,seconds,cards,known,source").gte("day", since).range(0, 9999),
       supabase.from("vocab_answers").select("child_id,card_id,item_id,sentence_id,correct,at").gte("at", `${from}T00:00:00+01:00`).order("at", { ascending: false }).range(0, 19999),
-      supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers")
+      supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers,exits")
         .eq("status", "done").gte("finished_at", `${from}T00:00:00+01:00`).order("finished_at", { ascending: false }).range(0, 499),
       supabase.from("vocab_progress").select("child_id,card_id,box,wrong_count,right_count").gt("wrong_count", 0).range(0, 19999),
     ]);
@@ -380,6 +380,10 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
           {fmt(p.r.finished_at)} · {p.r.max_score != null ? `${n1(p.r.score)} / ${n1(p.r.max_score)} puan${p.r.grade ? ` · not ${p.r.grade}` : ""}` : `${p.r.correct}/${p.r.questions} doğru`}
           {p.r.seconds ? ` · ${Math.round(p.r.seconds / 60)} dk sürdü` : ""} · +{p.r.earned_minutes ?? 0} dk
         </span>
+        {(p.r.exits?.length ?? 0) > 0 && <span className="tiny muted">🚪 {p.r.exits!.length} kez testten çıktı: {p.r.exits!.map((e) => {
+          const t = new Date(e.at).toLocaleTimeString("tr-TR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+          return e.back ? `${t} (${Math.max(1, Math.round((new Date(e.back).getTime() - new Date(e.at).getTime()) / 60000))} dk dışarıda)` : `${t} (dönmedi)`;
+        }).join(" · ")}</span>}
         {items.map((it) => {
           const a = ans(it.i);
           const f = Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0)));

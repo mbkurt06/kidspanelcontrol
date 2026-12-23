@@ -8,6 +8,11 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.util.Locale
 
+/** Görev testi sürüyor: telefon Orbit'e kilitlenir (aramalar açık); "Çık" ya da teslimle kalkar */
+object TestLock {
+    @Volatile var runId: String? = null
+}
+
 /** Kelime dersi dili: fr (Fransızca) | en (İngilizce). Kartlardaki "fr" alanı yabancı kelimedir. */
 object Lang {
     val code = androidx.compose.runtime.mutableStateOf("fr")
@@ -99,7 +104,10 @@ data class VTest(
     val subject: String = "fr", val answerMode: String = "mc",
     /** yarım kalan testte daha önce verilen cevaplar (sunucu ya da telefonda saklanan, hangisi fazlaysa) */
     val progress: JSONArray = JSONArray(),
+    /** testten çıkış hakkı: kullanılan / en fazla */
+    val exitsUsed: Int = 0, val maxExits: Int = 3,
 ) {
+    val exitsLeft: Int get() = (maxExits - exitsUsed).coerceAtLeast(0)
     val school: Boolean get() = kind != "practice"
     val deadline: Long? get() = if (timeLimitMin > 0) startedAt + timeLimitMin * 60_000L else null
 }
@@ -294,7 +302,8 @@ object Vocab {
             startedAt = runCatching { java.time.OffsetDateTime.parse(o.optString("started_at")).toInstant().toEpochMilli() }.getOrDefault(System.currentTimeMillis()),
             passGrade = o.optInt("pass_grade", 3),
             subject = o.optString("subject", "fr").ifBlank { "fr" },
-            answerMode = am, progress = if (local.length() > remote.length()) local else remote)
+            answerMode = am, progress = if (local.length() > remote.length()) local else remote,
+            exitsUsed = o.optInt("exits", 0), maxExits = o.optInt("max_exits", 3))
     }
 
     /** Görev testi bitti: sunucu puanı ve kazanılan süreyi hesaplar, görevi kapatır */
@@ -304,6 +313,12 @@ object Vocab {
     }
 
     /** Test ekranından çıkıldı ya da uygulama arka plana geçti: panelde "duraklatıldı" görünür (sonraki cevapla kalkar) */
+    /** "Çık": çıkış hakkı düşer. Sonuç: (çıkabildi mi, kullanılan). İnternet yoksa çıkışa izin verilir. */
+    fun exitTest(t: VTest): Pair<Boolean, Int> = runCatching {
+        val o = JSONObject(Api.rpc("device_test_exit", JSONObject().put("p_test_run", t.testRunId)))
+        o.optBoolean("ok") to o.optInt("used", t.exitsUsed + 1)
+    }.getOrElse { true to t.exitsUsed + 1 }
+
     fun pauseTest(t: VTest) {
         runCatching { Api.rpc("device_test_pause", JSONObject().put("p_test_run", t.testRunId)) }
     }

@@ -169,6 +169,33 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
 
     LaunchedEffect(Unit) { if (queue.isEmpty() && answers.isNotEmpty()) finish() }
     var askSubmit by remember { mutableStateOf(false) }
+    // Testten çıkış hakkı (her "Çık" bir hak); test sürerken telefon Orbit'e kilitli
+    var exitsLeft by remember { mutableIntStateOf(run.test?.exitsLeft ?: 0) }
+    var askExit by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(run.test?.testRunId) {
+        if (run.test != null) app.orbit.data.TestLock.runId = run.test.testRunId
+        onDispose { if (app.orbit.data.TestLock.runId == run.test?.testRunId) app.orbit.data.TestLock.runId = null }
+    }
+    if (finished && app.orbit.data.TestLock.runId == run.test?.testRunId) app.orbit.data.TestLock.runId = null
+    if (askExit) {
+        val t = run.test
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askExit = false },
+            title = { Text(if (exitsLeft > 0) "Testten çıkılsın mı?" else "Çıkış hakkın bitti") },
+            text = { Text(if (exitsLeft > 0) "Cevapların kayıtlı, sonra kaldığın yerden devam edersin. Bir çıkış hakkın gider: ${exitsLeft - 1} hakkın kalır."
+                          else "Bu testten artık çıkamazsın. Testi bitirince telefonun açılır. Arama yapabilirsin.") },
+            confirmButton = {
+                if (exitsLeft > 0 && t != null) TextButton(onClick = {
+                    askExit = false
+                    scope.launch {
+                        val (ok, _) = withContext(Dispatchers.IO) { Vocab.exitTest(t) }
+                        if (ok) { app.orbit.data.TestLock.runId = null; onExit() } else exitsLeft = 0
+                    }
+                }) { Text("Çık") } else TextButton(onClick = { askExit = false }) { Text("Tamam") }
+            },
+            dismissButton = { if (exitsLeft > 0) TextButton(onClick = { askExit = false }) { Text("Devam et") } },
+        )
+    }
     if (askSubmit) {
         val left = total - answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }
         androidx.compose.material3.AlertDialog(
@@ -207,7 +234,9 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     Row(verticalAlignment = Alignment.CenterVertically) {
         val school = run.test?.school == true
         // Görev testi: "Çık" testi teslim etmez (cevaplar kayıtlı, sonra kaldığı yerden devam); teslim ayrı ve onaylı
-        if (run.test != null) TextButton(onClick = onExit, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹ Çık") }
+        if (run.test != null) TextButton(onClick = { askExit = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+            Text(if (exitsLeft > 0) "‹ Çık ($exitsLeft)" else "🔒")
+        }
         else TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹ Bitir") }
         Column(Modifier.weight(1f)) {
             Text(run.title, color = C.muted, fontSize = 12.sp, maxLines = 1)

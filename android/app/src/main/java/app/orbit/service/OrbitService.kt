@@ -423,6 +423,11 @@ class OrbitService : Service() {
         if (pinUntil != null && !snap.parentMode) snap = snap.copy(parentMode = true, parentModeUntil = pinUntil)
         // Tam kilit (kiosk)
         val kiosk = if (snap.parentMode) null else runCatching { app.orbit.engine.Extras.kiosk(rules, engine, now) }.getOrNull()
+            // Görev testi sürerken telefon Orbit'e kilitli (aramalar açık); "Çık" ya da teslimle kalkar
+            ?: app.orbit.data.TestLock.runId?.let {
+                app.orbit.engine.KioskNow("test", "Test sürüyor", "Testi bitirince ya da testten çıkınca telefon açılır.",
+                    setOf("vocab", "tasks"), null)
+            }
         val mediaLocked = snap.locked || kiosk != null
         if (mediaLocked) {
             // Kilit başlarken bir kez: diğer uygulamaların çalan sesini durdur.
@@ -445,10 +450,11 @@ class OrbitService : Service() {
         val captureOn = ScreenCaptureService.active(nowMs) || session != null
         // Kiosk uygulamaları (kendi saatlerinde): tam kilitte de açılabilir
         val kioskPkgs = if (snap.parentMode) emptyList() else runCatching { engine.kioskApps(snap.now, snap.day, usage).map { it.pkg } }.getOrDefault(emptyList())
-        val kioskKey = if (kiosk != null) "on:$captureOn:${rules.kiosk.calls}:${(rules.taskAllowedPackages + kioskPkgs).sorted().joinToString(",")}" else "off"
+        val callsAll = rules.kiosk.calls == "all" || kiosk?.source == "test"
+        val kioskKey = if (kiosk != null) "on:$captureOn:$callsAll:${(rules.taskAllowedPackages + kioskPkgs).sorted().joinToString(",")}" else "off"
         if (kioskKey != lastKioskKey) {
             lastKioskKey = kioskKey
-            runCatching { Policy.setKiosk(this, kiosk != null, rules.kiosk.calls == "all", rules.taskAllowedPackages + kioskPkgs) }
+            runCatching { Policy.setKiosk(this, kiosk != null, callsAll, rules.taskAllowedPackages + kioskPkgs) }
                 .onSuccess { app.orbit.data.Diag.log("kiosk_set", org.json.JSONObject().put("on", kiosk != null).put("source", kiosk?.source).put("name", kiosk?.name).put("extra", kioskPkgs.size)) }
                 .onFailure { app.orbit.data.Diag.error("setKiosk", it) }
         }
@@ -520,7 +526,7 @@ class OrbitService : Service() {
             ok += Policy.imePackages(this)
             // Arama sürerken (gelen / giden) arama ekranı önde kalabilir; telefon uygulaması sadece "Aramalar: hepsi" ise serbest
             val inCall = runCatching { getSystemService(android.telecom.TelecomManager::class.java).isInCall }.getOrDefault(false)
-            if (rules.kiosk.calls == "all" || inCall) {
+            if (rules.kiosk.calls == "all" || kiosk.source == "test" || inCall) {
                 runCatching { getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { ok += it }
                 ok += app.orbit.device.Policy.IN_CALL_PKGS
             }

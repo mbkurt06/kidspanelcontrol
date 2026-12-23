@@ -275,9 +275,9 @@ export default function TaskEdit() {
   const group = groups.find((g) => g.id === f.group_id) ?? null;
   // Gruptaki diğer görevler: "Süre ne zaman kazanılır" ve "Göreve başlama" seçimleri için
   const [testSubject, setTestSubject] = useState("fr");
-  const [studyTests, setStudyTests] = useState<Array<{ id: string; name: string; subject: string; reward_minutes: number; reward_mode: string; pass_pct: number; attempts: number; methods: Record<string, number>; kind?: string; sections?: { count: number; points: number }[] | null; time_limit_min?: number | null; pass_grade?: number | null; reward_by_grade?: Record<string, number> | null }>>([]);
+  const [studyTests, setStudyTests] = useState<Array<{ id: string; name: string; subject: string; reward_minutes: number; reward_mode: string; pass_pct: number; attempts: number; methods: Record<string, number>; kind?: string; sections?: { count: number; points: number; all?: boolean }[] | null; time_limit_min?: number | null; pass_grade?: number | null; reward_by_grade?: Record<string, number> | null; mix?: { fixed?: unknown[] } | null }>>([]);
   useEffect(() => {
-    supabase.from("study_tests").select("id,name,subject,reward_minutes,reward_mode,pass_pct,attempts,methods,kind,sections,time_limit_min,pass_grade,reward_by_grade").is("deleted_at", null).order("name")
+    supabase.from("study_tests").select("id,name,subject,reward_minutes,reward_mode,pass_pct,attempts,methods,kind,sections,time_limit_min,pass_grade,reward_by_grade,mix").is("deleted_at", null).order("name")
       .then(({ data }) => setStudyTests((data ?? []) as typeof studyTests));
   }, []);
   // ?test=… ile gelindiyse: test yüklenince ad ve süre testten
@@ -654,7 +654,10 @@ export default function TaskEdit() {
           const st = studyTests.find((t) => t.id === f.test_id);
           const subj = st?.subject ?? testSubject;
           const school = !!st && (st.kind ?? "practice") !== "practice";
-          const q = !st ? 0 : school ? (st.sections ?? []).reduce((a, x) => a + (Number(x.count) || 0), 0) : Object.values(st.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0);
+          // soru sayısı: sabit sorulu test → o sorular; bölümlü (matematik vb.) → bölümler; Fransızca alıştırma → yöntemler; "tüm sorular" → bilinmiyor (0)
+          const fixedN = Array.isArray(st?.mix?.fixed) ? st!.mix!.fixed!.length : 0;
+          const secs = st?.sections ?? [];
+          const q = !st ? 0 : fixedN ? fixedN : secs.some((x) => x.all) ? 0 : secs.length ? secs.reduce((a, x) => a + (Number(x.count) || 0), 0) : Object.values(st.methods ?? {}).reduce((a, n) => a + (Number(n) || 0), 0);
           const pts = (st?.sections ?? []).reduce((a, x) => a + (Number(x.points) || 0), 0);
           return (
             <div className="extra-group">
@@ -673,9 +676,9 @@ export default function TaskEdit() {
                 </select>
               </label>
               {!studyTests.some((t) => t.subject === subj) && <span className="muted tiny">Henüz test yok. <Link to={testsLink(subj)}>Test oluştur</Link></span>}
-              {st && school && <span className="muted tiny">{q} soru · {pts} puan{st.time_limit_min ? ` · ⏱ ${st.time_limit_min} dk` : ""} · 1–6 not · {st.reward_mode === "grade"
+              {st && school && <span className="muted tiny">{q ? `${q} soru` : "tüm sorular"} · {pts} puan{st.time_limit_min ? ` · ⏱ ${st.time_limit_min} dk` : ""} · 1–6 not · {st.reward_mode === "grade"
                 ? `nota göre: ${Object.entries(st.reward_by_grade ?? {}).map(([g, m]) => `${g}→${m} dk`).join(", ")}` : st.reward_mode === "bar" ? `not ${st.pass_grade ?? 3} ve üstü → tam süre` : "puan oranında süre"} · {st.attempts} hak · her denemede yeni sorular · <Link to={testsLink(subj)}>testleri düzenle</Link></span>}
-              {st && !school && <span className="muted tiny">{q} soru · {st.reward_mode === "bar" ? `baraj %${st.pass_pct}, geçerse tam süre` : "doğru başına süre"} · {st.attempts} hak · her gün yeni sorular · <Link to={testsLink(subj)}>testleri düzenle</Link></span>}
+              {st && !school && <span className="muted tiny">{q ? `${q} soru` : "tüm sorular"} · {st.reward_mode === "bar" ? `baraj %${st.pass_pct}, geçerse tam süre` : "doğru başına süre"} · {st.attempts} hak · {fixedN ? "hep aynı sorular" : "her gün yeni sorular"} · <Link to={testsLink(subj)}>testleri düzenle</Link></span>}
               {st && !(school && st.reward_mode === "grade") && (
                 <div className="extra-row">
                   <span className="muted small">Bu testten en fazla</span>
@@ -685,7 +688,8 @@ export default function TaskEdit() {
               )}
               {st && !school && <span className="small">{st.reward_mode === "bar"
                 ? `Örnek: %${st.pass_pct} ve üstü → ${Number(f.reward_minutes) || 0} dk, altı → 0 dk`
-                : `Örnek: ${q} soruda 18 doğru → ${Math.floor(((Number(f.reward_minutes) || 0) * 18) / Math.max(1, q))} dk, hepsi doğru → ${Number(f.reward_minutes) || 0} dk`}</span>}
+                : q > 0 ? `Örnek: ${q} soruda ${Math.round(q * 0.75)} doğru → ${Math.floor(((Number(f.reward_minutes) || 0) * Math.round(q * 0.75)) / q)} dk, hepsi doğru → ${Number(f.reward_minutes) || 0} dk`
+                : `Örnek: soruların dörtte üçü doğru → ${Math.floor((Number(f.reward_minutes) || 0) * 0.75)} dk, hepsi doğru → ${Number(f.reward_minutes) || 0} dk`}</span>}
               <span className="muted tiny">Test bitince görev kendiliğinden tamamlanır ve hesaplanan süre verilir. Barajın altında kalırsa (hakkı da bittiyse) görev yapılmadı sayılır, cezası varsa uygulanır. Aşağıdan ekran kaydı da istersen görev onayına düşer.</span>
             </div>
           );

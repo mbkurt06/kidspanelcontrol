@@ -168,6 +168,17 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     }
 
     LaunchedEffect(Unit) { if (queue.isEmpty() && answers.isNotEmpty()) finish() }
+    var askSubmit by remember { mutableStateOf(false) }
+    if (askSubmit) {
+        val left = total - answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askSubmit = false },
+            title = { Text("Testi teslim et?") },
+            text = { Text(if (left > 0) "$left soru cevaplanmadı. Teslim edersen bunlar yanlış sayılır ve test biter." else "Test teslim edilecek.") },
+            confirmButton = { TextButton(onClick = { askSubmit = false; finish() }) { Text("Teslim et") } },
+            dismissButton = { TextButton(onClick = { askSubmit = false }) { Text("Devam et") } },
+        )
+    }
     // Görev testi: ekrandan çıkınca ya da uygulama arka plana geçince panele "duraklatıldı" bildir
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(run.test?.testRunId) {
@@ -195,7 +206,9 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     Column(Modifier.fillMaxSize()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val school = run.test?.school == true
-        TextButton(onClick = { if (answers.isEmpty() && !school) onExit() else finish() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text(if (school) "‹ Teslim et" else "‹ Bitir") }
+        // Görev testi: "Çık" testi teslim etmez (cevaplar kayıtlı, sonra kaldığı yerden devam); teslim ayrı ve onaylı
+        if (run.test != null) TextButton(onClick = onExit, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹ Çık") }
+        else TextButton(onClick = { if (answers.isEmpty()) onExit() else finish() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text("‹ Bitir") }
         Column(Modifier.weight(1f)) {
             Text(run.title, color = C.muted, fontSize = 12.sp, maxLines = 1)
             val secName = run.test?.sections?.getOrNull(q.sec)?.title
@@ -214,6 +227,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         }
         val introIds = run.items.filter { it.method == "intro" }.map { it.i }.toSet()
         val real = answers.values.filter { it.q.i !in introIds }
+        if (run.test != null) TextButton(onClick = { askSubmit = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text(if (school) "Teslim et" else "Bitir") }
         Text(if (Speak.on) "🔊" else "🔇", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { Speak.on = !Speak.on }.padding(6.dp))
         Muted("${real.size} / $total · ✓ ${real.count { it.correct }}", 13)
     }

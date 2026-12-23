@@ -38,7 +38,7 @@ const SRC_LABEL: Record<string, string> = { self: "Kendi", selftest: "🧪 Kendi
 const CAT: Record<string, string> = { hard: "Zorlandıkları", due: "Tekrar zamanı gelen", learning: "Çalıştıkları", stale: "Uzun süredir görmediği", new: "Yeni", known: "Bildikleri" };
 const SMART_KEYS = ["hard", "due", "learning", "stale", "new"] as const;
 const SMART_DEF: Record<string, number> = { hard: 30, due: 25, learning: 15, stale: 10, new: 20 };
-const SUBJECTS: Record<string, string> = { fr: "🇫🇷 Fransızca", math: "➗ Matematik", de: "🇩🇪 Almanca" };
+const SUBJECTS: Record<string, string> = { fr: "🇫🇷 Fransızca", en: "🇬🇧 İngilizce", math: "➗ Matematik" };
 const SOURCE: Record<string, string> = { smart: "🧠 Akıllı", studied: "Çalıştığı", hard: "Zorlandığı", all: "Ünitenin hepsi", pick: "Tek tek" };
 const SOURCE_HELP: Record<string, string> = {
   smart: "Orbit çocuğun durumuna göre kelimeleri karıştırır. Oranları aşağıdan değiştirebilirsin.",
@@ -47,10 +47,16 @@ const SOURCE_HELP: Record<string, string> = {
   all: "Seçili ünitelerin tüm kelimelerinden rastgele.",
   pick: "Sadece aşağıda işaretlediğin kelimeler.",
 };
-const DIRS: Record<string, string> = { de_fr: "🇩🇪→🇫🇷", fr_de: "🇫🇷→🇩🇪", mixed: "🔀" };
+/** Kelime dersi dili (fr | en). Kartlardaki "fr" alanı yabancı kelimedir. Aynı anda tek Vocab sayfası açık olduğu için modül değişkeni. */
+const LANGS = {
+  fr: { code: "fr", flag: "🇫🇷", name: "Fransızca", ex: "le chat - die Katze" },
+  en: { code: "en", flag: "🇬🇧", name: "İngilizce", ex: "the cat - die Katze" },
+};
+let L = LANGS.fr;
+const DIRS: Record<string, string> = { de_fr: "🇩🇪→🌐", fr_de: "🌐→🇩🇪", mixed: "🔀" };
 type VSet = { direction: string; daily_goal: number; allow_closed: boolean };
 
-const DIR: Record<string, string> = { de_fr: "🇩🇪 → 🇫🇷", fr_de: "🇫🇷 → 🇩🇪", mixed: "🔀 Karışık" };
+const dirLabels = (): Record<string, string> => ({ de_fr: `🇩🇪 → ${L.flag}`, fr_de: `${L.flag} → 🇩🇪`, mixed: "🔀 Karışık" });
 
 /** "le chat - die Katze" satırları (ayraç: tab, " = ", " - ", " – ", ";") */
 function parseLines(t: string) {
@@ -63,7 +69,8 @@ function parseLines(t: string) {
   }).filter(Boolean) as { fr: string; de: string }[];
 }
 
-export default function Vocab() {
+export default function Vocab({ lang = "fr" }: { lang?: "fr" | "en" }) {
+  L = LANGS[lang];
   const fam = useFamily();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as "report" | "tests" | "decks") || "report";
@@ -89,14 +96,14 @@ export default function Vocab() {
   const load = useCallback(async () => {
     const since = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10);
     const [d, c, p, s, ss, ch, tr, st, sn] = await Promise.all([
-      supabase.from("vocab_decks").select("*").eq("subject", "fr").is("deleted_at", null).order("created_at", { ascending: false }),
+      supabase.from("vocab_decks").select("*").eq("subject", lang).is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("vocab_cards").select("*").is("deleted_at", null).order("sort", { nullsFirst: false }).order("created_at").range(0, 9999),
       supabase.from("vocab_progress").select("child_id,card_id,box,right_count,wrong_count,due_on").range(0, 19999),
       supabase.from("vocab_study").select("child_id,deck_id"),
-      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds,method,direction,wrong_cards,started_at,source,test_run_id,deck_ids").eq("subject", "fr").gte("day", since).order("started_at", { ascending: false }).range(0, 4999),
+      supabase.from("vocab_sessions").select("child_id,day,cards,known,unknown,seconds,method,direction,wrong_cards,started_at,source,test_run_id,deck_ids").eq("subject", lang).gte("day", since).order("started_at", { ascending: false }).range(0, 4999),
       supabase.from("children").select("id,vocab_settings"),
       supabase.from("test_runs").select("*").gte("started_at", since).order("started_at", { ascending: false }).range(0, 1999),
-      supabase.from("study_tests").select("*").eq("subject", "fr").is("deleted_at", null).order("created_at", { ascending: false }),
+      supabase.from("study_tests").select("*").eq("subject", lang).is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("vocab_sentences").select("id,deck_id,fr,de,sort").is("deleted_at", null).order("sort").range(0, 9999),
     ]);
     const e = d.error || c.error || p.error || s.error || ss.error || ch.error || tr.error || st.error || sn.error;
@@ -114,7 +121,7 @@ export default function Vocab() {
     setSentN(cnt);
     setSents((sn.data ?? []) as Sent[]);
     setSets(Object.fromEntries(((ch.data ?? []) as { id: string; vocab_settings: VSet }[]).map((x) => [x.id, x.vocab_settings])));
-  }, []);
+  }, [lang]);
   useEffect(() => { load(); }, [load]);
 
   const kids = fam.visibleChildren;
@@ -143,7 +150,7 @@ export default function Vocab() {
 
   async function addDeck() {
     if (!newName.trim() || !fam.family) return;
-    const { error } = await supabase.from("vocab_decks").insert({ family_id: fam.family.id, name: newName.trim() });
+    const { error } = await supabase.from("vocab_decks").insert({ family_id: fam.family.id, name: newName.trim(), subject: lang });
     if (error) return setErr(errorText(error));
     setNewName("");
     load();
@@ -169,13 +176,13 @@ export default function Vocab() {
 
   return (
     <div className="stack">
-      <header className="page-head"><Link to="/lessons" className="icon-btn" aria-label="Geri"><Icon name="back" /></Link><h1>🇫🇷 Fransızca</h1><span /></header>
+      <header className="page-head"><Link to="/lessons" className="icon-btn" aria-label="Geri"><Icon name="back" /></Link><h1>{L.flag} {L.name}</h1><span /></header>
       <div className="seg-tabs">
         <button className={tab === "report" ? "on" : ""} onClick={() => setTab("report")}>Rapor</button>
         <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
         <button className={tab === "decks" ? "on" : ""} onClick={() => setTab("decks")}>Üniteler ve desteler</button>
       </div>
-      <ReportsBanner subject="fr" />
+      <ReportsBanner subject={lang} />
       {err && <p className="error">{err}</p>}
 
       {tab === "report" && <>
@@ -369,7 +376,7 @@ export default function Vocab() {
 }
 
 function newTest(familyId: string, kind: string | null): STest {
-  const base: STest = { id: "", family_id: familyId, name: "", subject: "fr", deck_ids: [], source: "smart", mix: { ...SMART_DEF, adaptive: true, auto_methods: false }, methods: { quiz: 10 }, direction: "mixed", reward_minutes: 20, reward_mode: "per", pass_pct: 80, attempts: 1, kind: kind ?? "" };
+  const base: STest = { id: "", family_id: familyId, name: "", subject: L.code, deck_ids: [], source: "smart", mix: { ...SMART_DEF, adaptive: true, auto_methods: false }, methods: { quiz: 10 }, direction: "mixed", reward_minutes: 20, reward_mode: "per", pass_pct: 80, attempts: 1, kind: kind ?? "" };
   if (kind && kind !== "practice") {
     const tp = TEMPLATES[kind];
     return { ...base, sections: tp.sections.map((x) => ({ ...x })), time_limit_min: tp.time, grade_scale: DEF_SCALE, pass_grade: 3, reward_mode: "grade",
@@ -449,11 +456,6 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
             : "Önce türü seç."}</span>
         </div>
         {!kind ? null : <>
-        <label className="field"><span>Ders</span>
-          <select value={t.subject} onChange={(e) => set("subject", e.target.value)}>
-            {Object.entries(SUBJECTS).map(([k, l]) => <option key={k} value={k} disabled={k !== "fr"}>{l}{k !== "fr" ? " (yakında)" : ""}</option>)}
-          </select>
-        </label>
 
         <div className="field"><span>1 · Üniteler (birden fazla seçebilirsin)</span>
           {(() => {
@@ -576,7 +578,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
 
         {!school && <div className="field"><span>Yön</span>
           <div className="chips">
-            {Object.entries(DIR).map(([k, l]) => <button key={k} type="button" className={`chip-btn ${t.direction === k ? "on" : ""}`} onClick={() => set("direction", k)}>{l}</button>)}
+            {Object.entries(dirLabels()).map(([k, l]) => <button key={k} type="button" className={`chip-btn ${t.direction === k ? "on" : ""}`} onClick={() => set("direction", k)}>{l}</button>)}
           </div>
         </div>}
 
@@ -711,8 +713,8 @@ function DeckBox(props: {
             })}
           </div>
           <label className="field">
-            <span>Kelime ekle — her satıra: Fransızca - Almanca</span>
-            <textarea rows={5} placeholder={"le chat - die Katze\nle chien - der Hund"} value={text} onChange={(e) => setText(e.target.value)} />
+            <span>Kelime ekle — her satıra: {L.name} - Almanca</span>
+            <textarea rows={5} placeholder={L.code === "en" ? "the cat - die Katze\nthe dog - der Hund" : "le chat - die Katze\nle chien - der Hund"} value={text} onChange={(e) => setText(e.target.value)} />
           </label>
           {text.trim() && <p className="muted tiny">{parsed.length} kelime algılandı</p>}
           <div className="row gap-xs">
@@ -733,7 +735,7 @@ function DeckBox(props: {
         <div className="sheet-backdrop" onClick={() => setEdit(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <h2>Kartı düzenle</h2>
-            <label className="field"><span>Fransızca</span><input value={edit.fr} onChange={(e) => setEdit({ ...edit, fr: e.target.value })} /></label>
+            <label className="field"><span>{L.name}</span><input value={edit.fr} onChange={(e) => setEdit({ ...edit, fr: e.target.value })} /></label>
             <label className="field"><span>Almanca</span><input value={edit.de} onChange={(e) => setEdit({ ...edit, de: e.target.value })} /></label>
             <label className="field"><span>Örnek cümle (isteğe bağlı)</span><input value={edit.example ?? ""} onChange={(e) => setEdit({ ...edit, example: e.target.value })} /></label>
             <div className="row gap-xs">

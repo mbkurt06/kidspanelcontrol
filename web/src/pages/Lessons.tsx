@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
+import { SUBJECTS } from "../lib/subjects";
 
 const LESSONS = [
-  { key: "fr", icon: "🇫🇷", name: "Fransızca", to: "/vocab", note: "Rapor, testler, üniteler" },
   { key: "math", icon: "➗", name: "Matematik", to: "/math", note: "Rapor, testler, konular (Lambacher Schweizer 7)" },
-  { key: "de", icon: "🇩🇪", name: "Almanca", to: null, note: "Yakında" },
+  { key: "fr", icon: "🇫🇷", name: "Fransızca", to: "/vocab", note: "Rapor, testler, üniteler" },
+  { key: "en", icon: "🇬🇧", name: "İngilizce", to: "/english", note: "Kelimeler, testler (Fransızca gibi)" },
+  ...SUBJECTS.map((x) => ({ key: x.code, icon: x.icon, name: x.name, to: `/subject/${x.code}`, note: x.note })),
 ];
 
 export default function Lessons() {

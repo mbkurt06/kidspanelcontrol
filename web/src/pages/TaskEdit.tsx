@@ -1,4 +1,5 @@
 import { RestrictionSelect } from "../components/RestrictionSelect";
+import { ALL_SUBJECTS, testsLink } from "../lib/subjects";
 import { useEffect, useRef, useState } from "react";
 import { DateField, TimeField } from "../components/DateTime";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -646,9 +647,7 @@ export default function TaskEdit() {
             <div className="extra-group">
               <label className="field"><span>Ders</span>
                 <select value={subj} onChange={(e) => { setTestSubject(e.target.value); setF((x) => ({ ...x, test_id: "" })); }}>
-                  <option value="fr">🇫🇷 Fransızca</option>
-                  <option value="math">➗ Matematik</option>
-                  <option disabled>🇩🇪 Almanca (yakında)</option>
+                  {ALL_SUBJECTS.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
                 </select>
               </label>
               <label className="field"><span>Test</span>
@@ -660,10 +659,10 @@ export default function TaskEdit() {
                   {studyTests.filter((t) => t.subject === subj).map((t) => <option key={t.id} value={t.id}>{t.kind === "school_exam" ? "🎓 " : t.kind === "school_test" ? "🏫 " : ""}{t.name}</option>)}
                 </select>
               </label>
-              {!studyTests.length && <span className="muted tiny">Henüz test yok. <Link to="/vocab?tab=tests">Test oluştur</Link></span>}
+              {!studyTests.some((t) => t.subject === subj) && <span className="muted tiny">Henüz test yok. <Link to={testsLink(subj)}>Test oluştur</Link></span>}
               {st && school && <span className="muted tiny">{q} soru · {pts} puan{st.time_limit_min ? ` · ⏱ ${st.time_limit_min} dk` : ""} · 1–6 not · {st.reward_mode === "grade"
-                ? `nota göre: ${Object.entries(st.reward_by_grade ?? {}).map(([g, m]) => `${g}→${m} dk`).join(", ")}` : st.reward_mode === "bar" ? `not ${st.pass_grade ?? 3} ve üstü → tam süre` : "puan oranında süre"} · {st.attempts} hak · her denemede yeni sorular · <Link to={subj === "math" ? "/math?tab=tests" : "/vocab?tab=tests"}>testleri düzenle</Link></span>}
-              {st && !school && <span className="muted tiny">{q} soru · {st.reward_mode === "bar" ? `baraj %${st.pass_pct}, geçerse tam süre` : "doğru başına süre"} · {st.attempts} hak · her gün yeni sorular · <Link to="/vocab?tab=tests">testleri düzenle</Link></span>}
+                ? `nota göre: ${Object.entries(st.reward_by_grade ?? {}).map(([g, m]) => `${g}→${m} dk`).join(", ")}` : st.reward_mode === "bar" ? `not ${st.pass_grade ?? 3} ve üstü → tam süre` : "puan oranında süre"} · {st.attempts} hak · her denemede yeni sorular · <Link to={testsLink(subj)}>testleri düzenle</Link></span>}
+              {st && !school && <span className="muted tiny">{q} soru · {st.reward_mode === "bar" ? `baraj %${st.pass_pct}, geçerse tam süre` : "doğru başına süre"} · {st.attempts} hak · her gün yeni sorular · <Link to={testsLink(subj)}>testleri düzenle</Link></span>}
               {st && !(school && st.reward_mode === "grade") && (
                 <div className="extra-row">
                   <span className="muted small">Bu testten en fazla</span>

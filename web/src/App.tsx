@@ -25,6 +25,11 @@ import AppRuleEdit from "./pages/AppRuleEdit";
 import Vault from "./pages/Vault";
 import Vocab from "./pages/Vocab";
 import MathPage from "./pages/Math";
+import SubjectPage from "./pages/Subject";
+import { useParams as useRouteParams } from "react-router-dom";
+
+/** Ders değişince sayfa baştan kurulur */
+function SubjectRoute() { const { code } = useRouteParams(); return <SubjectPage key={code} />; }
 import Lessons from "./pages/Lessons";
 import { Icon } from "./components/Icon";
 import { authenticateBiometric, biometricDue, biometricEnabled, markSeen } from "./lib/biometric";
@@ -298,8 +303,10 @@ function ShellContent() {
           <Route path="/tasks/new" element={<TaskEdit />} />
           <Route path="/tasks/:id" element={<TaskEdit />} />
           <Route path="/agenda" element={<Agenda />} />
-          <Route path="/vocab" element={<Vocab />} />
+          <Route path="/vocab" element={<Vocab key="fr" lang="fr" />} />
           <Route path="/math" element={<MathPage />} />
+          <Route path="/english" element={<Vocab key="en" lang="en" />} />
+          <Route path="/subject/:code" element={<SubjectRoute />} />
           <Route path="/lessons" element={<Lessons />} />
           <Route path="/events" element={<Events />} />
           <Route path="/messages" element={<MessagesList />} />
@@ -322,7 +329,7 @@ function ShellContent() {
           <Icon name="calendar" />
           <span>Ajanda</span>
         </NavLink>
-        <NavLink to="/lessons" className={() => (/^\/(lessons|vocab|math)/.test(loc.pathname) ? "active" : "")}>
+        <NavLink to="/lessons" className={() => (/^\/(lessons|vocab|math|english|subject)/.test(loc.pathname) ? "active" : "")}>
           <Icon name="book" />
           <span>Ders</span>
         </NavLink>

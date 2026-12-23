@@ -164,7 +164,7 @@ private fun Figure(data: JSONObject) {
     val src = data.optString("img").takeIf { it.startsWith("data:image") } ?: return
     val bmp = remember(src) { runCatching { val b = Base64.decode(src.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() } ?: return
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(6.dp), contentAlignment = Alignment.Center) {
-        Image(bmp, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp))
+        Image(bmp, null, contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High, modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
     }
 }
 
@@ -406,7 +406,7 @@ fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Muted("${o.items.size} soru · ${o.done} çözüldü · ${o.right} doğru", 13)
                 BigButton("▶ Tüm sorular (${o.items.size})") { run(o.items, o.name, listOf(o.id)) }
-                if (o.items.size > 10) BigButton("🎲 Rastgele 10 soru", C.surface2) { run(o.items.shuffled().take(10), o.name, listOf(o.id)) }
+                if (o.items.size > 5) CountPicker(o.items.size) { k -> run(o.items.shuffled().take(k), o.name, listOf(o.id)) }
                 val wrong = o.items.filter { it.last == false }
                 if (wrong.isNotEmpty()) BigButton("↻ Yanlış yaptıklarım (${wrong.size})", C.warn) { run(wrong, o.name + " · yanlışlar", listOf(o.id)) }
                 val fresh = o.items.filter { it.last == null }
@@ -422,10 +422,8 @@ fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit) {
             val sel = ds.filter { it.id in picked }
             val all = sel.flatMap { it.items }
             Muted("${sel.size} konu seçili · ${all.size} soru", 13)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Hepsi", modifier = Modifier.weight(1f)) { run(all.shuffled(), "Karışık test", picked.toList()) }
-                BigButton("15 soru", C.surface2, modifier = Modifier.weight(1f)) { run(all.shuffled().take(15), "Karışık test", picked.toList()) }
-            }
+            BigButton("▶ Hepsi (${all.size})") { run(all.shuffled(), "Karışık test", picked.toList()) }
+            if (all.size > 5) CountPicker(all.size) { k -> run(all.shuffled().take(k), "Karışık test", picked.toList()) }
             TextButton(onClick = { picked.clear() }) { Text("Seçimi temizle") }
         }
     }
@@ -452,4 +450,34 @@ private fun romanUnit(u: Int) = listOf("", "I", "II", "III", "IV", "V", "VI", "V
 private object MathPrefs {
     fun mathMode(): String = app.orbit.data.Store.prefs().getString("mathMode", "mc") ?: "mc"
     fun setMathMode(m: String) = app.orbit.data.Store.prefs().edit().putString("mathMode", m).apply()
+    fun count(): Int = app.orbit.data.Store.prefs().getInt("mathCount", 15)
+    fun setCount(n: Int) = app.orbit.data.Store.prefs().edit().putInt("mathCount", n).apply()
+}
+
+/** Soru sayısı seçici: −/+ , elle yazma ve hızlı seçimler; "Başla" ile seçilen sayıda rastgele soru */
+@Composable
+private fun CountPicker(max: Int, onStart: (Int) -> Unit) {
+    var n by remember(max) { mutableStateOf(MathPrefs.count().coerceIn(1, max.coerceAtLeast(1))) }
+    var txt by remember(max) { mutableStateOf(n.toString()) }
+    fun set(v: Int) { n = v.coerceIn(1, max.coerceAtLeast(1)); txt = n.toString() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Muted("Kaç soru? (en fazla $max)", 13)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("−", C.surface2, modifier = Modifier.width(52.dp)) { set(n - 1) }
+            OutlinedTextField(value = txt, onValueChange = { v ->
+                    val d = v.filter { it.isDigit() }.take(3); txt = d
+                    d.toIntOrNull()?.let { n = it.coerceIn(1, max.coerceAtLeast(1)) }
+                }, singleLine = true, modifier = Modifier.width(90.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, textAlign = TextAlign.Center, color = C.text))
+            BigButton("+", C.surface2, modifier = Modifier.width(52.dp)) { set(n + 1) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (v in listOf(10, 15, 20, 30).filter { it < max }) {
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (n == v) C.accent else C.surface2).clickable { set(v) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)) { Text("$v", color = if (n == v) Color.White else C.text, fontSize = 14.sp) }
+            }
+        }
+        BigButton("🎲 $n soru ile başla") { MathPrefs.setCount(n); onStart(n) }
+    }
 }

@@ -8,6 +8,7 @@ import { MinuteStepper } from "../components/MinuteStepper";
 import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
 import { ReportsBanner } from "../components/ReportsBanner";
+import { useBackClose } from "../lib/useBackClose";
 
 type Deck = { id: string; name: string; created_by_child: string | null; created_at: string; book?: string | null; unit_no?: number | null };
 type Card = { id: string; deck_id: string; fr: string; de: string; example: string | null; created_by_child: string | null; created_at: string; optional?: boolean };
@@ -378,6 +379,7 @@ function newTest(familyId: string, kind: string | null): STest {
 }
 
 function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Record<string, number>; short: (d: Deck) => string; onClose: () => void; onSaved: () => void; onErr: (e: string) => void }) {
+  useBackClose(props.onClose);
   const [t, setT] = useState<STest>(props.t);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof STest>(k: K, v: STest[K]) => setT((x) => ({ ...x, [k]: v }));
@@ -748,6 +750,7 @@ function DeckBox(props: {
 }
 
 function UnitSheet(props: { deck: Deck; title: string; cards: Card[]; sents: Sent[]; child: { name: string } | null; prog: (cardId: string) => Prog | undefined; onClose: () => void }) {
+  useBackClose(props.onClose);
   const [view, setView] = useState<"words" | "sents">("words");
   const [q, setQ] = useState("");
   const f = q.trim().toLowerCase();
@@ -799,6 +802,7 @@ function UnitSheet(props: { deck: Deck; title: string; cards: Card[]; sents: Sen
 
 /** ✍️ Yazma bölümünü puanla: çocuğun metni + otomatik ön puan, ebeveyn puanı verir */
 function ReviewSheet(props: { run: TRun; test?: STest; child: string; onClose: () => void; onDone: () => void; onErr: (e: string) => void }) {
+  useBackClose(props.onClose);
   const items = (props.run.items ?? []).filter((it) => it.method === "writing");
   const ans = (i: number) => (props.run.answers ?? []).find((a) => a.i === i);
   const wmax = items.reduce((a, it) => a + (Number(it.points) || 0), 0);

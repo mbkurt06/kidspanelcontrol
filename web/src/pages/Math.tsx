@@ -8,6 +8,7 @@ import { MinuteStepper } from "../components/MinuteStepper";
 import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
 import { ReportsBanner } from "../components/ReportsBanner";
+import { useBackClose } from "../lib/useBackClose";
 
 type Deck = { id: string; name: string; book: string | null; unit_no: number | null; section_no: number | null };
 type ItemRow = { id: string; deck_id: string; type: string };
@@ -262,6 +263,7 @@ function newTest(familyId: string, kind: string | null): MTest {
 }
 
 function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Record<string, number>; rows: ItemRow[]; onClose: () => void; onSaved: () => void; onErr: (e: string) => void }) {
+  useBackClose(props.onClose);
   const [t, setT] = useState<MTest>(props.t);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof MTest>(k: K, v: MTest[K]) => setT((x) => ({ ...x, [k]: v }));
@@ -464,6 +466,7 @@ function SolLines({ sol }: { sol: string }) {
 }
 
 function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string) => void; onChange: () => void }) {
+  useBackClose(props.onClose);
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
@@ -530,6 +533,7 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
 
 /** Test cevapları; 📝 Çözüm yolu sorularını puanla */
 function ReviewSheet(props: { run: TRun; test?: MTest; child: string; onClose: () => void; onDone: () => void; onErr: (e: string) => void }) {
+  useBackClose(props.onClose);
   const items = props.run.items ?? [];
   const ans = (i: number) => (props.run.answers ?? []).find((a) => a.i === i);
   const open = items.filter((it) => it.method === "open" || it.method === "writing");

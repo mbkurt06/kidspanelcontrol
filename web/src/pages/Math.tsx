@@ -64,6 +64,12 @@ export default function MathPage() {
   const [edit, setEdit] = useState<MTest | null>(null);
   const [review, setReview] = useState<TRun | null>(null);
   const [openDeck, setOpenDeck] = useState<Deck | null>(null);
+  const [openUnits, setOpenUnits] = useState<number[]>(() => { try { return JSON.parse(localStorage.getItem("orbit.math.units") ?? "[]"); } catch { return []; } });
+  const toggleUnit = (u: number) => setOpenUnits((x) => {
+    const v = x.includes(u) ? x.filter((y) => y !== u) : [...x, u];
+    try { localStorage.setItem("orbit.math.units", JSON.stringify(v)); } catch { /* yok */ }
+    return v;
+  });
   const [period, setPeriod] = useState<"7" | "30" | "all">("30");
 
   const load = useCallback(async () => {
@@ -231,11 +237,14 @@ export default function MathPage() {
         {!decks.length && <p className="muted">Henüz konu yok.</p>}
         {units.map(([u, list]) => (
           <div key={u} className="stack" style={{ gap: 4 }}>
-            <b className="small">{ROMAN[u] ?? u} · {UNIT_TITLE[u] ?? ""} · {list.reduce((a, d) => a + (countOf[d.id] ?? 0), 0)} soru</b>
-            {list.map((d) => {
+            <button className="vocab-deck-head" style={{ textAlign: "left" }} aria-expanded={openUnits.includes(u)} onClick={() => toggleUnit(u)}>
+              <span className="grow"><b>{ROMAN[u] ?? u} · {UNIT_TITLE[u] ?? ""}</b><br /><span className="muted tiny">{list.length} konu · {list.reduce((a, d) => a + (countOf[d.id] ?? 0), 0)} soru</span></span>
+              <span className="muted" style={{ display: "inline-block", transition: "transform .15s", transform: openUnits.includes(u) ? "rotate(90deg)" : "none" }}>▶</span>
+            </button>
+            {openUnits.includes(u) && list.map((d) => {
               const types = rows.filter((r) => r.deck_id === d.id).reduce<Record<string, number>>((m, r) => ({ ...m, [r.type]: (m[r.type] ?? 0) + 1 }), {});
               return (
-                <button key={d.id} className="vocab-deck-head" style={{ textAlign: "left" }} onClick={() => setOpenDeck(d)}>
+                <button key={d.id} className="vocab-deck-head" style={{ textAlign: "left", marginLeft: 16 }} onClick={() => setOpenDeck(d)}>
                   <span className="grow"><b>{d.name}</b><br /><span className="muted tiny">{countOf[d.id] ?? 0} soru · {Object.entries(types).map(([k, n]) => `${TYPE[k] ?? k} ${n}`).join(" · ")}</span></span>
                   <span className="muted">›</span>
                 </button>

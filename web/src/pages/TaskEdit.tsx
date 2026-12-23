@@ -280,6 +280,16 @@ export default function TaskEdit() {
     supabase.from("study_tests").select("id,name,subject,reward_minutes,reward_mode,pass_pct,attempts,methods,kind,sections,time_limit_min,pass_grade,reward_by_grade").is("deleted_at", null).order("name")
       .then(({ data }) => setStudyTests((data ?? []) as typeof studyTests));
   }, []);
+  // ?test=… ile gelindiyse: test yüklenince ad ve süre testten
+  const testPrefilled = useRef(false);
+  useEffect(() => {
+    const ptest = params.get("test");
+    if (!isNew || !ptest || testPrefilled.current) return;
+    const t = studyTests.find((x) => x.id === ptest);
+    if (!t) return;
+    testPrefilled.current = true;
+    setF((x) => ({ ...x, kind: "test", test_id: t.id, reward_on: true, reward_minutes: String(t.reward_minutes), title: x.title.trim() ? x.title : t.name }));
+  }, [studyTests, isNew, params]);
   const [groupTaskList, setGroupTaskList] = useState<Array<{ id: string; title: string; mandatory: boolean }>>([]);
   useEffect(() => {
     if (!f.group_id) return setGroupTaskList([]);
@@ -322,6 +332,9 @@ export default function TaskEdit() {
       if (g?.child_ids.length) next = { ...next, child_ids: g.child_ids };
       return next;
     });
+    // Analiz'den "aynı soruları tekrar ver": test ve çocuk hazır gelsin
+    const ptest = params.get("test"), pchild = params.get("child");
+    if (ptest) setF((x) => ({ ...x, kind: "test", vocab_on: false, test_id: ptest, ...(pchild ? { child_ids: [pchild] } : {}) }));
     const aid = params.get("agenda");
     if (aid)
       supabase.from("agenda_items").select("*").eq("id", aid).maybeSingle().then(({ data }) => {

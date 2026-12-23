@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
@@ -65,6 +66,7 @@ export default function Analysis() {
   const [err, setErr] = useState("");
   const [subj, setSubj] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
+  const [wrongN, setWrongN] = useState<{ child_id: string; subject: string; n: number }[]>([]);
 
   const days = Number(period);
   const from = day(new Date(Date.now() - (Math.max(days, 1) - 1) * 864e5));
@@ -109,6 +111,8 @@ export default function Analysis() {
     setAns((a.data ?? []) as Ans[]);
     setRuns((r.data ?? []) as Run[]);
     setProg((p.data ?? []) as Prog[]);
+    const w = await supabase.rpc("parent_wrong_counts");
+    if (!w.error) setWrongN((w.data ?? []) as { child_id: string; subject: string; n: number }[]);
   }, [from, since]);
   useEffect(() => { loadStatic(); }, [loadStatic]);
   useEffect(() => { load(); }, [load]);
@@ -137,7 +141,8 @@ export default function Analysis() {
   const activeDays = perDay.filter((x) => x > 0).length;
 
   // derslere göre
-  const subjects = ALL_SUBJECTS.map((x) => x.code).filter((c) => S.some((s) => s.subject === c) || R.some((r) => tests[r.test_id]?.subject === c));
+  const wrongOf = (code: string) => wrongN.filter((w) => kids.has(w.child_id) && w.subject === code).reduce((a, w) => a + w.n, 0);
+  const subjects = ALL_SUBJECTS.map((x) => x.code).filter((c) => S.some((s) => s.subject === c) || R.some((r) => tests[r.test_id]?.subject === c) || wrongOf(c) > 0);
   const deckStats = (code: string) => {
     const m = new Map<string, { n: number; ok: number }>();
     for (const a of A) {
@@ -201,13 +206,13 @@ export default function Analysis() {
           const ss = S.filter((s) => s.subject === code);
           const q = ss.reduce((x, s) => x + s.cards, 0), ok = ss.reduce((x, s) => x + s.known, 0);
           const weak = deckStats(code).filter((x) => x.n >= 5).sort((a, b) => a.pct - b.pct)[0];
-          const hard = code === "fr" || code === "en" ? hardCount(code) : 0;
+          const wn = wrongOf(code);
           return (
             <button key={code} className="lesson-line live-line" onClick={() => setSubj(code)}>
               <span className="grow">{SNAME[code]}</span>
               <span className="tiny muted" style={{ textAlign: "right" }}>
                 {hm(ss.reduce((x, s) => x + s.seconds, 0))}{q ? ` · %${Math.round((ok * 100) / q)}` : ""}
-                {weak && weak.pct < 80 ? ` · zayıf: ${short(weak.deck)} %${weak.pct}` : ""}{hard ? ` · ${hard} zor kelime` : ""}
+                {weak && weak.pct < 80 ? ` · zayıf: ${short(weak.deck)} %${weak.pct}` : ""}{wn ? ` · ❌ ${wn} yanlış listesinde` : ""}
               </span>
               <span className="muted">›</span>
             </button>
@@ -321,6 +326,12 @@ function SubjectSheet(p: {
             ))}
           </div>
         </details>}
+        <div className="row gap-xs" style={{ flexWrap: "wrap" }}>
+          <button className="btn small" disabled={rep} onClick={() => repeat(false)}>🔁 Aynı soruları tekrar ver</button>
+          {items.some((it) => { const a = ans(it.i); return Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0))) < 0.999; }) &&
+            <button className="btn small" disabled={rep} onClick={() => repeat(true)}>❌ Sadece yanlışlarını ver</button>}
+        </div>
+        <span className="tiny muted">Bu sorulardan yeni bir test oluşturulur ve görev ekranı açılır; çocuğu ve süreyi orada seçersin.</span>
         <button className="btn ghost" onClick={p.onClose}>Kapat</button>
       </div>
     </div>,
@@ -331,6 +342,27 @@ function SubjectSheet(p: {
 /** Biten testin cevapları; yazma / açık soruları puanla */
 function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>; sents: Map<string, { fr: string; de: string }>; onClose: () => void; onDone: () => void; onErr: (e: string) => void }) {
   useBackClose(p.onClose);
+  const nav = useNavigate();
+  const [rep, setRep] = useState(false);
+  /** Aynı soruları (ya da yalnızca yanlışları) yeni bir test olarak kaydet, görev ekranını aç */
+  async function repeat(onlyWrong: boolean) {
+    setRep(true);
+    const { data: orig, error: e1 } = await supabase.from("study_tests").select("*").eq("id", p.r.test_id).maybeSingle();
+    if (e1 || !orig) { setRep(false); return p.onErr(e1 ? errorText(e1) : "Test bulunamadı"); }
+    const list = (p.r.items ?? []).filter((it) => {
+      if (!onlyWrong) return true;
+      const a = (p.r.answers ?? []).find((x) => x.i === it.i);
+      return Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0))) < 0.999;
+    }).map(({ i: _i, pick: _p, ...rest }) => rest);
+    if (!list.length) { setRep(false); return p.onErr("Tekrar edilecek soru yok."); }
+    const d = new Date(p.r.finished_at ?? p.r.started_at).toLocaleDateString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit" });
+    const { id: _id, created_at: _c, ...rest } = orig as Record<string, unknown>;
+    const row = { ...rest, name: `${orig.name} · ${onlyWrong ? "yanlışlar" : "aynı sorular"} (${p.child} ${d})`.slice(0, 120), mix: { ...((orig.mix as object) ?? {}), fixed: list } };
+    const { data: nt, error } = await supabase.from("study_tests").insert(row).select("id").single();
+    setRep(false);
+    if (error || !nt) return p.onErr(error ? errorText(error) : "Kaydedilemedi");
+    nav(`/tasks/new?test=${nt.id}&child=${p.r.child_id}`);
+  }
   const items = p.r.items ?? [];
   const ans = (i: number) => (p.r.answers ?? []).find((a) => a.i === i);
   const open = items.filter((it) => OPEN.has(it.method));

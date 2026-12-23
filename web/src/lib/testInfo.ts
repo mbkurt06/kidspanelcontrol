@@ -10,8 +10,8 @@ const subs = new Set<() => void>();
 
 async function load() {
   loaded = true;
-  const { data } = await supabase.from("study_tests").select("id,name,subject,kind,sections,methods").range(0, 999);
-  const tests = (data ?? []) as { id: string; name: string; subject: string | null; kind: string; sections: { count?: number; all?: boolean }[] | null; methods: Record<string, number> | null }[];
+  const { data } = await supabase.from("study_tests").select("id,name,subject,kind,sections,methods,mix").range(0, 999);
+  const tests = (data ?? []) as { id: string; name: string; subject: string | null; kind: string; sections: { count?: number; all?: boolean }[] | null; methods: Record<string, number> | null; mix: { fixed?: unknown[] } | null }[];
   // "tüm sorular" seçilen testlerde soru sayısı: son denemedeki sayı
   const allIds = tests.filter((t) => (t.sections ?? []).some((s) => s.all)).map((t) => t.id);
   const last: Record<string, number> = {};
@@ -24,7 +24,8 @@ async function load() {
     const secs = t.sections ?? [];
     const all = secs.some((s) => s.all);
     const n = secs.length ? secs.reduce((a, s) => a + (Number(s.count) || 0), 0) : Object.values(t.methods ?? {}).reduce((a, v) => a + (Number(v) || 0), 0);
-    next[t.id] = { subject: t.subject ?? "fr", name: t.name, all, questions: all ? last[t.id] ?? null : n || null };
+    const fixed = Array.isArray(t.mix?.fixed) ? t.mix!.fixed!.length : 0;
+    next[t.id] = { subject: t.subject ?? "fr", name: t.name, all: all && !fixed, questions: fixed || (all ? last[t.id] ?? null : n || null) };
   }
   cache = next;
   subs.forEach((f) => f());

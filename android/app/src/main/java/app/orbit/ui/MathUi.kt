@@ -1,6 +1,14 @@
 package app.orbit.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import android.util.Base64
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.Image
@@ -296,6 +304,72 @@ private fun RefChip(d: org.json.JSONObject) {
     }
 }
 
+/** Gösterim işaretlerini düz metne çevirir (kopyalama için): {a}/{b} → (a)/(b), [6>2] → 6, ‹·3› → ·3, @3 kaldırılır */
+fun mathPlain(s: String): String = s
+    .replace(Regex("""\[([^>\]]+)>[^\]]*\]"""), "$1")
+    .replace(Regex("""‹([^›]*)›"""), "$1")
+    .replace(Regex("""@\d+"""), "")
+    .replace(Regex("""\{([^{}]*)\}/\{([^{}]*)\}"""), "($1)/($2)")
+    .replace(Regex("""\{([^{}]*)\}/"""), "($1)/")
+    .replace(Regex("""/\{([^{}]*)\}"""), "/($1)")
+
+/** Soru metni: yer, soru, ifade, şıklar (çözüm/cevap yok) */
+fun mathQuestionText(d: JSONObject): String = buildString {
+    mathRefLabel(d).takeIf { it.isNotBlank() }?.let { append("Mathematik Klasse 7 – ").append(it).append("\n\n") }
+    d.optString("q").takeIf { it.isNotBlank() }?.let { append(mathPlain(it)).append("\n") }
+    d.optString("expr").takeIf { it.isNotBlank() }?.let { append("\n").append(mathPlain(it)).append("\n") }
+    d.optJSONArray("options")?.let { o ->
+        append("\nAntwortmöglichkeiten:\n")
+        for (k in 0 until o.length()) append("${'A' + k}) ").append(mathPlain(o.optString(k))).append("\n")
+    }
+    if (d.optString("img").startsWith("data:image")) append("\n(Abbildung siehe Bild)\n")
+}.trim()
+
+private fun mathQuestionImage(ctx: Context, d: JSONObject): android.net.Uri? = runCatching {
+    val src = d.optString("img").takeIf { it.startsWith("data:image") } ?: return null
+    val b = Base64.decode(src.substringAfter(","), Base64.DEFAULT)
+    val bmp = BitmapFactory.decodeByteArray(b, 0, b.size) ?: return null
+    val dir = java.io.File(ctx.cacheDir, "share").apply { mkdirs() }
+    val f = java.io.File(dir, "aufgabe.png")
+    f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    FileProvider.getUriForFile(ctx, "app.orbit.share", f)
+}.getOrNull()
+
+/** Soruyu panoya kopyalar (varsa fotoğrafla birlikte); share=true → paylaşım menüsü */
+fun copyMathQuestion(ctx: Context, d: JSONObject, share: Boolean = false) {
+    val text = mathQuestionText(d)
+    val uri = mathQuestionImage(ctx, d)
+    if (share) {
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = if (uri != null) "image/png" else "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            if (uri != null) { putExtra(Intent.EXTRA_STREAM, uri); clipData = ClipData.newRawUri("Aufgabe", uri) }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { ctx.startActivity(Intent.createChooser(i, "Soruyu paylaş").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        return
+    }
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = if (uri != null) ClipData("Aufgabe", arrayOf("text/plain", "image/png"), ClipData.Item(text, null, uri))
+               else ClipData.newPlainText("Aufgabe", text)
+    cm.setPrimaryClip(clip)
+    Toast.makeText(ctx, if (uri != null) "Soru ve fotoğraf kopyalandı" else "Soru kopyalandı", Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun CopyChip(d: JSONObject) {
+    val ctx = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.surface).clickable { copyMathQuestion(ctx, d) }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text("📋 Kopyala", color = C.text, fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(4.dp))
+        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.surface).clickable { copyMathQuestion(ctx, d, share = true) }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text("↗", color = C.text, fontSize = 12.sp)
+        }
+    }
+}
+
 @Composable
 private fun MathHead(q: VQ) {
     val d = q.data ?: return
@@ -304,6 +378,7 @@ private fun MathHead(q: VQ) {
             RefChip(d)
             Spacer(Modifier.weight(1f))
             if (d.optString("tag") == "teste") Text("Teste dich!", color = C.accent, fontSize = 11.sp)
+            CopyChip(d)
             Spacer(Modifier.width(36.dp))
         }
         MathText(d.optString("q"), 16.sp)

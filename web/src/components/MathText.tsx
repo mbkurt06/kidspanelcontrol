@@ -150,3 +150,49 @@ export function MathSolution({ sol }: { sol: string }) {
     </div>
   );
 }
+
+/** Gösterim işaretlerini düz metne çevirir (kopyalama için) */
+export function mathPlain(s: string): string {
+  return s
+    .replace(/\[([^>\]]+)>[^\]]*\]/g, "$1")
+    .replace(/‹([^›]*)›/g, "$1")
+    .replace(/@\d+/g, "")
+    .replace(/\{([^{}]*)\}\/\{([^{}]*)\}/g, "($1)/($2)")
+    .replace(/\{([^{}]*)\}\//g, "($1)/")
+    .replace(/\/\{([^{}]*)\}/g, "/($1)");
+}
+
+/** Soruyu (varsa fotoğrafla) panoya kopyalar. Döner: "both" | "text" */
+export async function copyQuestion(ref: string, d: Record<string, unknown>): Promise<"both" | "text"> {
+  const lines: string[] = [];
+  if (ref) lines.push(`Mathematik Klasse 7 – ${ref}`, "");
+  if (typeof d.q === "string" && d.q.trim()) lines.push(mathPlain(d.q));
+  if (typeof d.expr === "string" && d.expr.trim()) lines.push("", mathPlain(d.expr));
+  if (Array.isArray(d.options)) {
+    lines.push("", "Antwortmöglichkeiten:");
+    (d.options as string[]).forEach((o, k) => lines.push(`${String.fromCharCode(65 + k)}) ${mathPlain(String(o))}`));
+  }
+  const img = typeof d.img === "string" && d.img.startsWith("data:image") ? d.img : null;
+  if (img) lines.push("", "(Abbildung siehe Bild)");
+  const text = lines.join("\n").trim();
+  if (img && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    try {
+      const png = await new Promise<Blob>((res, rej) => {
+        const im = new Image();
+        im.onload = () => {
+          const c = document.createElement("canvas");
+          c.width = im.naturalWidth; c.height = im.naturalHeight;
+          const g = c.getContext("2d")!;
+          g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0);
+          c.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png");
+        };
+        im.onerror = () => rej(new Error("img"));
+        im.src = img;
+      });
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "image/png": png })]);
+      return "both";
+    } catch { /* metne düş */ }
+  }
+  await navigator.clipboard.writeText(text);
+  return "text";
+}

@@ -9,7 +9,7 @@ import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
 import { ReportsBanner } from "../components/ReportsBanner";
 import { useBackClose } from "../lib/useBackClose";
-import { MathPara, MathSolution, MathText } from "../components/MathText";
+import { copyQuestion, MathPara, MathSolution, MathText } from "../components/MathText";
 
 type Deck = { id: string; name: string; book: string | null; unit_no: number | null; section_no: number | null };
 type ItemRow = { id: string; deck_id: string; type: string };
@@ -478,6 +478,7 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [copied, setCopied] = useState<{ id: string; r: string } | null>(null);
   const [flags, setFlags] = useState<Record<string, number>>({});
   useEffect(() => {
     supabase.from("study_items").select("id,deck_id,type,data,sort").eq("deck_id", props.deck.id).is("deleted_at", null).order("sort").then(({ data, error }) => {
@@ -515,7 +516,13 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
                 <span className="tiny muted">
                   <b>{refLabel(d)}</b> · {TYPE[it.type] ?? it.type}{d.tag === "teste" ? " · Teste dich!" : ""}
                   {flags[it.id] ? <span className="danger-text"> · ⚑ {flags[it.id]} bildirim</span> : null}
-                  <span style={{ float: "right" }}>{isOpen ? "▲" : "▼ çözüm"}</span>
+                  <span style={{ float: "right" }}>
+                    <button type="button" className="tiny" style={{ marginRight: 8, padding: "2px 8px" }}
+                      onClick={(e) => { e.stopPropagation(); copyQuestion(refLabel(d), d).then((r) => setCopied({ id: it.id, r })).catch(() => setCopied({ id: it.id, r: "err" })); }}>
+                      📋 {copied?.id === it.id ? (copied.r === "both" ? "Soru + fotoğraf kopyalandı" : copied.r === "text" ? "Kopyalandı" : "Kopyalanamadı") : "Kopyala"}
+                    </button>
+                    {isOpen ? "▲" : "▼ çözüm"}
+                  </span>
                 </span>
                 <MathPara className="small" text={String(d.q ?? "")} />
                 {d.expr ? <b><MathText text={String(d.expr)} /></b> : null}

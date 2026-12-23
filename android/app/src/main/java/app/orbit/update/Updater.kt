@@ -170,16 +170,8 @@ object Updater {
         return save(ctx, c)
     }
 
-    /** Çocuk şu an ders çalışıyor / test çözüyor mu (açık oturum) */
-    private fun studying(): Boolean = app.orbit.ui.StudyState.run.value != null
-
     private fun install(ctx: Context, apk: java.io.File, version: Int) {
-        // Test ya da çalışma sürerken kurma (uygulama yeniden başlar): 5 dk sonra tekrar dener
-        if (studying()) {
-            msg("Çalışma sürüyor; güncelleme bitince yüklenecek", version)
-            Store.lastUpdateCheck = System.currentTimeMillis() - 25 * 60_000L
-            return
-        }
+        // Test sürse de kurulur: cevaplar anlık kaydedildiği için test kaldığı yerden devam eder
         Store.prefs().edit().putInt("updateTarget", version).apply()
         installStarted = System.currentTimeMillis()
         // Panelde "uygulama yükleme engelli" açıksa Orbit kendi güncellemesi için geçici kaldırır (bir dakika içinde geri gelir)

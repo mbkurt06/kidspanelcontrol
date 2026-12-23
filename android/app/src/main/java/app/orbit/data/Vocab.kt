@@ -409,6 +409,13 @@ object Vocab {
 
     /** Yazılan cevabı değerlendir: büyük/küçük harf ve boşluk önemsiz; aksan ya da artikel eksikse "neredeyse" (doğru sayılır) */
     fun check(answer: String, expected: String): Check {
+        // Çocuk birden fazla karşılık yazdıysa ("Grüß dich / Hallo"): parçalardan biri doğruysa doğru
+        val parts0 = answer.split('/', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts0.size > 1) {
+            val rs = parts0.map { check(it, expected) }
+            rs.firstOrNull { it.grade == Grade.OK }?.let { return it }
+            rs.firstOrNull { it.grade == Grade.NEAR }?.let { return it }
+        }
         val a = norm(bare(answer)).ifEmpty { norm(answer) }
         if (a.isEmpty()) return Check(Grade.WRONG, null)
         val parts = listOf(expected) + expected.split('/', ';', ',')

@@ -2642,3 +2642,4 @@ code.copy { cursor: pointer; word-break: break-all; background: var(--surface-2)
 .lesson-line { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--text); font-size: 15px; }
 .lesson-line:last-child { border-bottom: none; }
 .lesson-ico { width: 24px; text-align: center; font-size: 17px; }
+.live-test.idle { border-color: var(--line); opacity: 0.75; }

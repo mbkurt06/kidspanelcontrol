@@ -29,6 +29,8 @@ type Test = {
 type Sess = { child_id: string; subject: string; seconds: number; cards: number; known: number };
 type Live = { run: Run; test?: Test; max: number };
 
+/** Bu süreden uzun cevap gelmezse "yarıda kaldı" sayılır */
+const IDLE_MS = 10 * 60000;
 const DEF_SCALE = [{ min: 87.5, grade: 1 }, { min: 75, grade: 2 }, { min: 62.5, grade: 3 }, { min: 50, grade: 4 }, { min: 25, grade: 5 }, { min: 0, grade: 6 }];
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
 const frac = (a: Ans) => Math.max(0, Math.min(1, a.score ?? (a.correct ? 1 : 0)));
@@ -132,13 +134,15 @@ export default function Lessons() {
     <div className="stack">
       <header className="page-head"><h1>Ders</h1></header>
       <ChildChips />
-      {shown.map((l) => {
-        const st = stats(l);
+      {shown.map((l) => ({ l, st: stats(l), idle: now - new Date(l.run.progress_at ?? l.run.started_at).getTime() > IDLE_MS }))
+        .sort((a, b) => Number(a.idle) - Number(b.idle))
+        .map(({ l, st, idle }) => {
         const mins = Math.max(1, Math.round((now - new Date(l.run.started_at).getTime()) / 60000));
+        const full = st.done >= st.q;
         return (
-          <button key={l.run.id} className="card live-test" onClick={() => setOpen(l.run.id)}>
+          <button key={l.run.id} className={`card live-test${idle || full ? " idle" : ""}`} onClick={() => setOpen(l.run.id)}>
             <span className="live-head">
-              <span className="live-dot" /><b className="danger-text">Canlı</b>
+              {full ? <b className="muted">✓ Bitti · teslim bekleniyor</b> : idle ? <b className="muted">⏸ Yarıda kaldı</b> : <><span className="live-dot" /><b className="danger-text">Canlı</b></>}
               <span className="muted small">· <span className="dot" style={{ background: color(l.run.child_id) }} /> {name(l.run.child_id)} · {LNAME[l.test?.subject ?? "fr"] ?? ""} · {mins} dk</span>
               <span className="muted" style={{ marginLeft: "auto" }}>›</span>
             </span>
@@ -150,7 +154,7 @@ export default function Lessons() {
               {l.test && <> · şimdilik <b>{st.earned} dk</b>{l.max ? <span className="muted"> / {l.max}</span> : null}</>}
             </span>
             <span className="tiny muted">
-              {l.run.progress_at ? `Son cevap ${ago(l.run.progress_at, now)}` : "Henüz cevap yok"}
+              {l.run.progress_at ? `Son cevap ${ago(l.run.progress_at, now)}` : idle ? `${mins} dk önce başladı, cevap yok` : "Henüz cevap yok"}
               {!st.school && l.test?.reward_mode === "bar" ? ` · baraj %${l.test.pass_pct}` : ""}
               {st.left != null ? ` · kalan süre ${Math.ceil(st.left / 60000)} dk` : ""}
             </span>

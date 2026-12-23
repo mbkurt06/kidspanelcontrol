@@ -113,7 +113,7 @@ export default function Analysis() {
   useEffect(() => { loadStatic(); }, [loadStatic]);
   useEffect(() => { load(); }, [load]);
 
-  const kids = useMemo(() => new Set(fam.visibleChildren.map((c) => c.id)), [fam.visibleChildren]);
+  const kids = useMemo(() => new Set(fam.statChildren.map((c) => c.id)), [fam.statChildren]);
   const name = (id: string) => fam.children.find((c) => c.id === id)?.name ?? "";
   const deckOf = useMemo(() => new Map(decks.map((d) => [d.id, d])), [decks]);
   const S = sess.filter((x) => kids.has(x.child_id) && x.day >= from);
@@ -239,7 +239,7 @@ export default function Analysis() {
         })()}
         hard={subj === "fr" || subj === "en" ? prog.filter((p) => kids.has(p.child_id) && deckOf.get(cards.get(p.card_id)?.deck_id ?? "")?.subject === subj)
           .sort((a, b) => b.wrong_count - a.wrong_count).slice(0, 15).map((p) => ({ c: cards.get(p.card_id)!, p, who: name(p.child_id) })) : []}
-        settings={subj === "fr" || subj === "en" ? fam.visibleChildren.map((c) => ({ id: c.id, name: c.name, v: sets[c.id] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true } })) : []}
+        settings={subj === "fr" || subj === "en" ? fam.statChildren.map((c) => ({ id: c.id, name: c.name, v: sets[c.id] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true } })) : []}
         onSet={async (id, patch) => {
           const next = { ...(sets[id] ?? { direction: "fr_de", daily_goal: 20, allow_closed: true }), ...patch };
           setSets((x) => ({ ...x, [id]: next }));

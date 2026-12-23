@@ -130,7 +130,7 @@ export function LiveTests({ onChange }: { onChange?: () => void }) {
     return () => { clearInterval(a); clearInterval(b); };
   }, [load]);
 
-  const kids = new Set(fam.visibleChildren.map((c) => c.id));
+  const kids = new Set(fam.statChildren.map((c) => c.id));
   const shown = live.filter((l) => kids.has(l.run.child_id));
   const name = (id: string) => fam.children.find((c) => c.id === id)?.name ?? "";
   const cur = live.find((l) => l.run.id === open);

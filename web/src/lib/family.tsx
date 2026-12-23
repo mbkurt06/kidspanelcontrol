@@ -29,6 +29,7 @@ type FamilyData = {
   selectedChildId: string;
   setSelectedChildId: (id: string) => void;
   visibleChildren: Child[];
+  statChildren: Child[];
   loading: boolean;
   reload: () => Promise<void>;
 };
@@ -36,7 +37,7 @@ type FamilyData = {
 const Ctx = createContext<FamilyData | null>(null);
 
 export function FamilyProvider({ children: kids }: { children: React.ReactNode }) {
-  const [state, setState] = useState<Omit<FamilyData, "reload" | "selectedChildId" | "setSelectedChildId" | "visibleChildren">>({
+  const [state, setState] = useState<Omit<FamilyData, "reload" | "selectedChildId" | "setSelectedChildId" | "visibleChildren" | "statChildren">>({
     familyId: null,
     family: null,
     children: [],
@@ -137,7 +138,9 @@ export function FamilyProvider({ children: kids }: { children: React.ReactNode }
   }, [reload]);
 
   const visibleChildren = selectedChildId === "all" ? state.children : state.children.filter((c) => c.id === selectedChildId);
-  return <Ctx.Provider value={{ ...state, reload, selectedChildId, setSelectedChildId, visibleChildren }}>{kids}</Ctx.Provider>;
+  /** İstatistik için: "Herkes" seçiliyken deneme (test) kullanıcıları sayılmaz; yalnızca kendi adı seçilince görünür */
+  const statChildren = selectedChildId === "all" ? state.children.filter((c) => !c.is_test) : visibleChildren;
+  return <Ctx.Provider value={{ ...state, reload, selectedChildId, setSelectedChildId, visibleChildren, statChildren }}>{kids}</Ctx.Provider>;
 }
 
 export function useFamily() {

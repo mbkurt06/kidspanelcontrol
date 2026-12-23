@@ -1,3 +1,4 @@
+import { useTestInfo } from "../lib/testInfo";
 import { UNLOCK_TEXT } from "../lib/types";
 import { RestrictionSelect } from "./RestrictionSelect";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export default function TaskGroupDetail(p: Props) {
+  useTestInfo();
   const fam = useFamily();
   const nav = useNavigate();
   const [tab, setTab] = useState<"tasks" | "settings" | "history">(p.initialTab ?? "tasks");

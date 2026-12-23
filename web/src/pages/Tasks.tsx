@@ -1,3 +1,4 @@
+import { useTestInfo } from "../lib/testInfo";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { DateField } from "../components/DateTime";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -139,6 +140,7 @@ const Folder = () => (
 );
 
 export default function Tasks() {
+  useTestInfo();
   const fam = useFamily();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();

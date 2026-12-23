@@ -1,3 +1,4 @@
+import { testLine } from "./testInfo";
 import type { FamilySettings as Family, Mode, Task, TaskGroup, TaskRun } from "./types";
 
 /** Görevin "çalışma şekli" ayarları: grup ayarları tablosu ve görev ekranı aynı alanları kullanır. */
@@ -154,6 +155,7 @@ export function specText(t: Task, all: Task[], modes: Mode[], doneIds?: Set<stri
   const a = hm(t.start_time);
   const b = hm(t.due_time);
   return [
+    testLine((t as { test_id?: string | null }).test_id),
     `⭐ +${Math.max(0, t.reward_minutes ?? 0)}`,
     t.fail_minutes ? `⚠️ −${t.fail_minutes} ${t.fail_target === "wallet" ? "👛" : t.fail_target === "vault" ? "🏦" : "⏱"}` : null,
     t.group_id ? (t.mandatory ? "❗ Zorunlu" : "☆ Seçmeli") : null,

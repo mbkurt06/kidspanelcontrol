@@ -290,8 +290,20 @@ fun TasksCard(tasks: List<TaskItem>) {
         }
     }
     if (showSummary) SummaryDialog(tasks) { showSummary = false }
+    val refreshScope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
     Card {
-        Title("Görevlerim")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Title("Görevlerim")
+            // Görevleri hemen sunucudan yeniden getir
+            TextButton(enabled = !refreshing, onClick = {
+                refreshing = true
+                refreshScope.launch {
+                    withContext(Dispatchers.IO) { runCatching { app.orbit.data.Sync.pullRules() } }
+                    refreshing = false
+                }
+            }) { Text(if (refreshing) "Yenileniyor…" else "🔄 Yenile", color = C.accent) }
+        }
         if (tasks.any { it.groupId != null || it.failMinutes != null }) Button(
             onClick = { showSummary = true },
             modifier = Modifier.fillMaxWidth(),

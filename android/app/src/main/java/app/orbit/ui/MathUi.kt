@@ -185,7 +185,16 @@ private fun scoreCol(f: Double) = when { f >= 0.999 -> C.good; f > 0 -> C.warn; 
 private fun MathVerdict(f: Double, right: String?, sol: String?) {
     Text(when { f >= 0.999 -> "✓ Doğru!"; f > 0 -> "≈ Kısmen doğru"; else -> "✗ Yanlış" }, color = scoreCol(f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     if (f < 0.999 && right != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Doğrusu: ", color = C.text, fontSize = 15.sp); MathText(right, 18.sp, bold = true) }
-    sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) { Muted("Çözüm", 11); MathText(it, 14.sp) } }
+    sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) {
+        Muted("Çözüm", 11)
+        it.split("\n").filter { l -> l.isNotBlank() }.forEach { line ->
+            val parts = line.split("   | ", limit = 2)
+            Column(Modifier.padding(top = 4.dp)) {
+                MathText(parts[0].trim(), 14.sp)
+                parts.getOrNull(1)?.let { n -> Text("↳ $n", color = C.muted, fontSize = 11.sp) }
+            }
+        }
+    } }
 }
 
 @Composable

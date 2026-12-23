@@ -11,6 +11,11 @@ import java.util.Locale
 /** Görev testi sürüyor: telefon Orbit'e kilitlenir (aramalar açık); "Çık" ya da teslimle kalkar */
 object TestLock {
     @Volatile var runId: String? = null
+        set(v) { if (v != field) { sinceMs = System.currentTimeMillis(); lifted = false }; field = v }
+    /** Kilidin başladığı an; bundan sonra ebeveyn elle süre verir / kilidi açarsa test kilidi kalkar */
+    @Volatile var sinceMs: Long = 0L
+        private set
+    @Volatile var lifted: Boolean = false
 }
 
 /** Kelime dersi dili: fr (Fransızca) | en (İngilizce). Kartlardaki "fr" alanı yabancı kelimedir. */

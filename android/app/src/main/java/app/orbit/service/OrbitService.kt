@@ -424,7 +424,13 @@ class OrbitService : Service() {
         // Tam kilit (kiosk)
         val kiosk = if (snap.parentMode) null else runCatching { app.orbit.engine.Extras.kiosk(rules, engine, now) }.getOrNull()
             // Görev testi sürerken telefon Orbit'e kilitli (aramalar açık); "Çık" ya da teslimle kalkar
-            ?: app.orbit.data.TestLock.runId?.let {
+            ?: app.orbit.data.TestLock.runId?.takeIf {
+                // Ebeveyn test başladıktan sonra elle süre verdi ya da kilidi açtıysa test kilidi kalkar (bu test için)
+                val tl = app.orbit.data.TestLock
+                if (!tl.lifted && rules.grants.any { g -> g.source == "manual" && !g.vault && g.minutes > 0 && g.createdAtMs > tl.sinceMs - 60_000 &&
+                        (g.validOn == null || g.validOn == now.toLocalDate()) }) tl.lifted = true
+                !tl.lifted
+            }?.let {
                 app.orbit.engine.KioskNow("test", "Test sürüyor", "Testi bitirince ya da testten çıkınca telefon açılır.",
                     setOf("vocab", "tasks"), null)
             }

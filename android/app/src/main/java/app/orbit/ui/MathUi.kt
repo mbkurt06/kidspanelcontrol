@@ -356,8 +356,12 @@ fun copyMathQuestion(ctx: Context, d: JSONObject, share: Boolean = false) {
     Toast.makeText(ctx, if (uri != null) "Soru ve fotoğraf kopyalandı" else "Soru kopyalandı", Toast.LENGTH_SHORT).show()
 }
 
+/** Soru kopyalama/paylaşma yalnızca serbest çalışmada (görev/sınav testlerinde kapalı) */
+val LocalMathCopy = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 private fun CopyChip(d: JSONObject) {
+    if (!LocalMathCopy.current) return
     val ctx = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.surface).clickable { copyMathQuestion(ctx, d) }.padding(horizontal = 8.dp, vertical = 4.dp)) {

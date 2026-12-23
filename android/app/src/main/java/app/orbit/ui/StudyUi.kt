@@ -98,6 +98,8 @@ data class VRun(
     val source: String = "self",
     /** matematik: mc (seçmeli) | write (yazarak) */
     val mode: String = "mc",
+    /** görev/sınav kaynaklı (test bitince "Yanlışlar" dahil) → soru kopyalama kapalı */
+    val assigned: Boolean = false,
 )
 
 @Composable
@@ -192,7 +194,9 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             "sentence" -> SentenceQ(q) { record(listOf(it)) }
             "intro" -> IntroQ(q) { record(listOf(it)) }
             in SCHOOL_METHODS -> SchoolQ(q) { record(listOf(it)) }
-            in MATH_METHODS -> MathQ(q, run.test?.answerMode ?: run.mode) { record(listOf(it)) }
+            in MATH_METHODS -> androidx.compose.runtime.CompositionLocalProvider(LocalMathCopy provides (run.test == null && !run.assigned)) {
+                MathQ(q, run.test?.answerMode ?: run.mode) { record(listOf(it)) }
+            }
             else -> FlipQ(q) { record(listOf(it)) }
         }
     }
@@ -674,7 +678,7 @@ private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSO
     }, actions = {
     val again = wrong.filter { it.q.item == null || it.q.method in MATH_METHODS }
     if (again.isNotEmpty()) BigButton("↻ Yanlışları tekrar çalış" + if (run.test != null) " (süre kazandırmaz)" else "", C.warn) {
-        onRun(VRun(again.mapIndexed { k, a -> a.q.copy(i = k, sec = -1) }, if (again.any { it.q.method in MATH_METHODS }) "math" else run.method, run.dir, run.deckIds, "Yanlışlar", mode = run.test?.answerMode ?: run.mode))
+        onRun(VRun(again.mapIndexed { k, a -> a.q.copy(i = k, sec = -1) }, if (again.any { it.q.method in MATH_METHODS }) "math" else run.method, run.dir, run.deckIds, "Yanlışlar", mode = run.test?.answerMode ?: run.mode, assigned = run.test != null || run.assigned))
     }
     val t = run.test
     if (t != null) {

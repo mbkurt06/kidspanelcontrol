@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -163,8 +166,25 @@ fun MathText(text: String, size: TextUnit = 18.sp, color: Color = C.text, bold: 
 private fun Figure(data: JSONObject) {
     val src = data.optString("img").takeIf { it.startsWith("data:image") } ?: return
     val bmp = remember(src) { runCatching { val b = Base64.decode(src.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() } ?: return
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(6.dp), contentAlignment = Alignment.Center) {
-        Image(bmp, null, contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High, modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
+    var zoom by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { zoom = true }.padding(6.dp), contentAlignment = Alignment.Center) {
+        Image(bmp, null, contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High, modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp))
+        Text("🔍", fontSize = 14.sp, modifier = Modifier.align(Alignment.BottomEnd))
+    }
+    if (zoom) androidx.compose.ui.window.Dialog(onDismissRequest = { zoom = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        var scale by remember { mutableStateOf(1f) }
+        var off by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        val st = androidx.compose.foundation.gestures.rememberTransformableState { z, pan, _ ->
+            scale = (scale * z).coerceIn(1f, 6f); off = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else off + pan
+        }
+        Box(Modifier.fillMaxWidth().fillMaxHeight().background(Color.White).clickable { zoom = false }, contentAlignment = Alignment.Center) {
+            Image(bmp, null, contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                modifier = Modifier.fillMaxWidth().padding(8.dp)
+                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = off.x, translationY = off.y)
+                    .transformable(st))
+            Text("✕", color = Color.Black, fontSize = 22.sp, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp))
+        }
     }
 }
 

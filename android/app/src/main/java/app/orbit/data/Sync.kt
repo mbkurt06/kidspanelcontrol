@@ -190,6 +190,10 @@ object Sync {
         val fresh = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.isNull("acked_at") }
         val ids = fresh.map { it.getString("id") }
         if (ids.isEmpty()) return
+        // Önce "alındı" işaretle: yeniden başlatma gibi işler telefonu kapatır; işaretlenmezse açılınca tekrar çalışır (sonsuz döngü)
+        runCatching {
+            Api.patch("commands?id=in.(${ids.joinToString(",")})", JSONObject().put("acked_at", Instant.now().toString()))
+        }
         // Ebeveyn panelden "güncellemeyi şimdi kontrol et" dediyse bir sonraki turda hemen kontrol edilir
         if (fresh.any { it.optJSONObject("payload")?.optBoolean("update") == true }) { Store.updateCheckOnly = false; Store.lastUpdateCheck = 0 }
         if (fresh.any { it.optJSONObject("payload")?.optBoolean("check_update") == true }) { Store.updateCheckOnly = true; Store.lastUpdateCheck = 0 }
@@ -208,9 +212,6 @@ object Sync {
         }
         // Panelde Wi-Fi ağı eklendi/silindi: hemen eşitle
         if (fresh.any { it.optJSONObject("payload")?.optBoolean("wifi") == true }) Thread { runCatching { Wifi.syncVault(force = true) } }.start()
-        runCatching {
-            Api.patch("commands?id=in.(${ids.joinToString(",")})", JSONObject().put("acked_at", Instant.now().toString()))
-        }
     }
 
     /** Yüklü uygulamaları bildirir. İlk seferde temel uygulamalar onaylı ve "her zaman açık" gelir. */

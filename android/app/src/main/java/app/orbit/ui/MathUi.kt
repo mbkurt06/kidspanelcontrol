@@ -166,14 +166,14 @@ private fun prettyOp(s: String) = pretty(s).replace("·", " · ").replace(":", "
 private val StrikeRed = Color(0xFFE5484D)
 
 @Composable
-private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean, inDen: Boolean = false) {
+private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean, inDen: Boolean = false, inFr: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         for (n in nodes) when (n) {
             is MN.T -> Text(pretty(n.s), fontSize = size, color = color, fontWeight = if (bold) FontWeight.SemiBold else null)
             is MN.Fr -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp).width(IntrinsicSize.Max)) {
-                MNodes(n.n, size * 0.8f, color, bold, false)
+                MNodes(n.n, size * 0.8f, color, bold, false, inFr = true)
                 Box(Modifier.fillMaxWidth().widthIn(min = 12.dp).height(1.5.dp).background(color))
-                MNodes(n.d, size * 0.8f, color, bold, true)
+                MNodes(n.d, size * 0.8f, color, bold, true, inFr = true)
                 n.tag?.let { Text("($it)", fontSize = size * 0.55f, color = C.accent, fontWeight = FontWeight.SemiBold) }
             }
             is MN.Sup -> Box(Modifier.padding(bottom = (size.value * 0.6f).dp)) { MNodes(n.e, size * 0.65f, color, bold) }
@@ -194,6 +194,8 @@ private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean,
                             })
                     }
                     if (inDen) Text(n.new.ifEmpty { " " }, fontSize = small, color = StrikeRed, fontWeight = FontWeight.SemiBold)
+                    // Kesir dışında (tek sayı): altta aynı yükseklikte boşluk, böylece sayı satırın ortasında kalır
+                    else if (!inFr) Text(" ", fontSize = small)
                 }
             }
         }

@@ -7,6 +7,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { MinuteStepper } from "../components/MinuteStepper";
 import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
+import { ReportsBanner } from "../components/ReportsBanner";
 
 type Deck = { id: string; name: string; created_by_child: string | null; created_at: string; book?: string | null; unit_no?: number | null };
 type Card = { id: string; deck_id: string; fr: string; de: string; example: string | null; created_by_child: string | null; created_at: string; optional?: boolean };
@@ -173,6 +174,7 @@ export default function Vocab() {
         <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
         <button className={tab === "decks" ? "on" : ""} onClick={() => setTab("decks")}>Üniteler ve desteler</button>
       </div>
+      <ReportsBanner subject="fr" />
       {err && <p className="error">{err}</p>}
 
       {tab === "report" && <>

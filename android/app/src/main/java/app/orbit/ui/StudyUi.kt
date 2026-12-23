@@ -196,6 +196,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             else -> FlipQ(q) { record(listOf(it)) }
         }
     }
+    if (q.method != "match") ReportFlag(q, Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
     }
     }
 }

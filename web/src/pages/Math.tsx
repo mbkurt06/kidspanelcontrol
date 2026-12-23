@@ -7,6 +7,7 @@ import { ChildChips } from "../components/ChildChips";
 import { MinuteStepper } from "../components/MinuteStepper";
 import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
+import { ReportsBanner } from "../components/ReportsBanner";
 
 type Deck = { id: string; name: string; book: string | null; unit_no: number | null; section_no: number | null };
 type ItemRow = { id: string; deck_id: string; type: string };
@@ -117,6 +118,7 @@ export default function MathPage() {
         <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
         <button className={tab === "topics" ? "on" : ""} onClick={() => setTab("topics")}>Konular</button>
       </div>
+      <ReportsBanner subject="math" />
       {err && <p className="error">{err}</p>}
 
       {tab === "report" && <>
@@ -441,12 +443,40 @@ function answerText(type: string, d: Record<string, unknown>): string {
   return String(d.answer ?? "");
 }
 
+function refLabel(d: Record<string, unknown>): string {
+  const r = d.ref as Record<string, string | number> | undefined;
+  if (!r) return String(d.src ?? "");
+  const nr = String(r.nr ?? ""), p = String(r.part ?? ""), sub = r.sub ? ` (${r.sub})` : "", kind = String(r.kind ?? "");
+  if (r.book === "LS7") return `S. ${r.page} · ${!nr && !p ? kind : `${kind === "Nr" ? "Nr. " : kind + " "}${nr}${p}${sub}`}`.trim();
+  return `${r.book} · ${kind === "Aufgabe" ? `A${nr}${p}${sub}` : kind}`;
+}
+
+function SolLines({ sol }: { sol: string }) {
+  return (
+    <div className="stack" style={{ gap: 2, background: "var(--surface-2, rgba(127,127,127,.08))", borderRadius: 8, padding: "6px 8px" }}>
+      <span className="tiny muted">Çözüm</span>
+      {sol.split("\n").filter((l) => l.trim()).map((l, i) => {
+        const [a, b] = l.split("   | ");
+        return <span key={i} className="small">{a.trim()}{b ? <span className="tiny muted"> ↳ {b}</span> : null}</span>;
+      })}
+    </div>
+  );
+}
+
 function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string) => void; onChange: () => void }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState("");
+  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [flags, setFlags] = useState<Record<string, number>>({});
   useEffect(() => {
     supabase.from("study_items").select("id,deck_id,type,data,sort").eq("deck_id", props.deck.id).is("deleted_at", null).order("sort").then(({ data, error }) => {
       if (error) props.onErr(errorText(error)); else setItems((data ?? []) as Item[]);
+    });
+    supabase.from("item_reports").select("item_id").eq("deck_id", props.deck.id).eq("status", "open").then(({ data }) => {
+      const m: Record<string, number> = {};
+      for (const r of (data ?? []) as { item_id: string }[]) m[r.item_id] = (m[r.item_id] ?? 0) + 1;
+      setFlags(m);
     });
   }, [props.deck.id]);
   async function remove(it: Item) {
@@ -455,24 +485,39 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
     if (error) return props.onErr(errorText(error));
     setItems((x) => (x ?? []).filter((y) => y.id !== it.id)); props.onChange();
   }
-  const list = (items ?? []).filter((it) => !q.trim() || JSON.stringify(it.data).toLowerCase().includes(q.toLowerCase()));
+  const list = (items ?? []).filter((it) => !q.trim() || (refLabel(it.data) + JSON.stringify(it.data)).toLowerCase().includes(q.toLowerCase()));
   return createPortal(
     <div className="sheet-backdrop" onClick={props.onClose}>
       <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "92vh", overflowY: "auto" }}>
         <h2>{props.deck.name}</h2>
-        <input placeholder="Ara (ör. S. 25, Vereinfache)" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Ara (ör. S. 25, Nr. 4, Vereinfache)" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="row small" style={{ gap: 8, alignItems: "center" }}>
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Tüm çözümleri göster
+        </label>
         {!items && <p className="muted">Yükleniyor…</p>}
         {list.map((it) => {
           const d = it.data as Record<string, string | string[] | number | number[]>;
+          const isOpen = all || !!open[it.id];
+          const opts = Array.isArray(d.options) ? (d.options as string[]) : Array.isArray(d.wrong) ? [answerText(it.type, d), ...(d.wrong as string[])] : [];
           return (
-            <div key={it.id} className="stack" style={{ gap: 2, borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
-              <span className="tiny muted">{String(d.src ?? "")} · {TYPE[it.type] ?? it.type}{d.tag === "teste" ? " · Teste dich!" : ""}</span>
-              <span className="small">{String(d.q ?? "")}</span>
-              {d.expr ? <b>{String(d.expr)}</b> : null}
-              {Array.isArray(d.steps) ? <span className="small">{(d.steps as string[]).join("  |  ")}</span> : null}
-              {typeof d.img === "string" && d.img.startsWith("data:image") ? <img src={d.img} alt="" style={{ maxWidth: 280, background: "#fff", borderRadius: 8 }} /> : null}
-              <span className="small">→ <b className="good-text">{answerText(it.type, d)}</b>{Array.isArray(d.wrong) ? <span className="muted tiny"> · şıklar: {(d.wrong as string[]).join(" · ")}</span> : null}</span>
-              <button className="btn ghost small danger-text" style={{ alignSelf: "flex-start" }} onClick={() => remove(it)}>Sil</button>
+            <div key={it.id} className="stack" style={{ gap: 4, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+              <div onClick={() => setOpen((o) => ({ ...o, [it.id]: !o[it.id] }))} style={{ cursor: "pointer" }} className="stack">
+                <span className="tiny muted">
+                  <b>{refLabel(d)}</b> · {TYPE[it.type] ?? it.type}{d.tag === "teste" ? " · Teste dich!" : ""}
+                  {flags[it.id] ? <span className="danger-text"> · ⚑ {flags[it.id]} bildirim</span> : null}
+                  <span style={{ float: "right" }}>{isOpen ? "▲" : "▼ çözüm"}</span>
+                </span>
+                <span className="small" style={{ whiteSpace: "pre-wrap" }}>{String(d.q ?? "")}</span>
+                {d.expr ? <b>{String(d.expr)}</b> : null}
+              </div>
+              {typeof d.img === "string" && d.img.startsWith("data:image") ? <img src={d.img} alt="" style={{ maxWidth: isOpen ? "100%" : 220, background: "#fff", borderRadius: 8 }} /> : null}
+              {isOpen && <>
+                {Array.isArray(d.steps) ? <span className="small">{(d.steps as string[]).join("  |  ")}</span> : null}
+                {opts.length > 0 && <span className="tiny muted">Şıklar: {opts.join(" · ")}</span>}
+                <span className="small">Doğru cevap: <b className="good-text">{answerText(it.type, d)}</b></span>
+                {typeof d.sol === "string" && d.sol.trim() ? <SolLines sol={d.sol} /> : <span className="tiny muted">Çözüm yok</span>}
+                <button className="btn ghost small danger-text" style={{ alignSelf: "flex-start" }} onClick={() => remove(it)}>Sil</button>
+              </>}
             </div>
           );
         })}

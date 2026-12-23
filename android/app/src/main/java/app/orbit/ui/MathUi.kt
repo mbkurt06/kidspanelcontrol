@@ -229,6 +229,7 @@ private fun MathHead(q: VQ) {
             RefChip(d)
             Spacer(Modifier.weight(1f))
             if (d.optString("tag") == "teste") Text("Teste dich!", color = C.accent, fontSize = 11.sp)
+            Spacer(Modifier.width(36.dp))
         }
         MathText(d.optString("q"), 16.sp)
         d.optString("expr").takeIf { it.isNotBlank() }?.let { MathText(it, 24.sp, bold = true, center = true) }

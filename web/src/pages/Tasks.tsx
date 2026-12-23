@@ -6,7 +6,6 @@ import { ChildChips } from "../components/ChildChips";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
 import { minutesText, relTime, todayISO } from "../lib/util";
-import { mins, nowBerlin } from "../lib/sections";
 import {
   PROOF_LABEL,
   STATUS_LABEL,
@@ -154,9 +153,6 @@ export default function Tasks() {
   const childFilter = fam.selectedChildId;
   const [err, setErr] = useState("");
   const today = todayISO();
-  // Gece yarısından gün bitişine kadar: yeni günün görevleri henüz telefonda görünmez
-  const dayEndHm = (fam.family?.day_end ?? "05:00").slice(0, 5);
-  const early = nowBerlin().minute < mins(dayEndHm);
   const [historyView, setHistoryView] = useState<"day" | "week" | "month" | "range">("day");
   const [rangeFrom, setRangeFrom] = useState(todayISO("Europe/Berlin", -7));
   const [rangeTo, setRangeTo] = useState(today);
@@ -390,9 +386,8 @@ export default function Tasks() {
             </>
           ) : (
             <>
-              <div className="card" style={early ? { opacity: 0.6 } : undefined}>
-                <h2>{early ? `Bugün · ${dayEndHm}'te açılacak` : "Bugün"}</h2>
-                {early && <p className="muted small">Yeni günün görevleri çocuğun telefonunda {dayEndHm}'te görünür. Dünün görevleri gece yarısı geçmişe düştü.</p>}
+              <div className="card">
+                <h2>Bugün</h2>
                 {!todaysOpen.length && <p className="muted small">{todays.length ? "Bugünkü görevlerin hepsi bitti. Görev geçmişinde görünür." : "Bugün için görev yok."}</p>}
                 {fam.visibleChildren.filter((c) => childFilter === "all" || c.id === childFilter).map((c) => {
                   const list = todaysOpen.filter((r) => r.child_id === c.id);

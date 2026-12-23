@@ -246,7 +246,7 @@ fun MathSolution(sol: String) {
 }
 
 @Composable
-private fun Figure(data: JSONObject) {
+internal fun Figure(data: JSONObject) {
     val src = data.optString("img").takeIf { it.startsWith("data:image") } ?: return
     val bmp = remember(src) { runCatching { val b = Base64.decode(src.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() } ?: return
     var zoom by remember { mutableStateOf(false) }

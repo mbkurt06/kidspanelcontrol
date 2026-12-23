@@ -367,7 +367,7 @@ fun TasksCard(tasks: List<TaskItem>) {
                         if (tt.school) "🏫 ${tt.name} · ${tt.questions} soru" + (tt.maxScore?.let { " · ${n(it)} puan" } ?: "") +
                             (if (tt.timeLimit > 0) " · ⏱ ${tt.timeLimit} dk" else "") + " · en fazla ${tt.maxMinutes} dk · " +
                             (if (tt.mode == "bar") "en az not ${tt.passGrade}" else "nota göre süre") + " · hak ${tt.left}/${tt.attempts}"
-                        else (if (tt.subject == "math") "➗ " else "📝 ") + "${tt.name} · ${tt.questions} soru · en fazla ${tt.maxMinutes} dk · " +
+                        else subjectIcon(tt.subject) + " " + "${tt.name} · ${tt.questions} soru · en fazla ${tt.maxMinutes} dk · " +
                             (if (tt.mode == "bar") "baraj %${tt.passPct}" else "doğru başına süre") + " · hak ${tt.left}/${tt.attempts}",
                         color = C.muted, fontSize = 13.sp,
                     )
@@ -379,13 +379,14 @@ fun TasksCard(tasks: List<TaskItem>) {
                     }
                     if (t.open && (tt.left > 0 || tt.pending)) androidx.compose.material3.Button(
                         onClick = {
+                            if (tt.subject == "fr" || tt.subject == "en") app.orbit.data.Vocab.switchLang(tt.subject)
                             app.orbit.data.Vocab.openRun.value = t.runId
                             tctx.startActivity(android.content.Intent(tctx, MainActivity::class.java)
                                 .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.VOCAB.name)
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),
-                    ) { Text(if (tt.school) (if (tt.pending) "🏫 Sınava devam et" else "🏫 Sınava başla" + if (tt.timeLimit > 0) " (⏱ ${tt.timeLimit} dk)" else "") else if (tt.pending) "📝 Teste devam et" else if (tt.subject == "math") "➗ Teste başla" else "📝 Teste başla") }
+                    ) { Text(if (tt.school) (if (tt.pending) "🏫 Sınava devam et" else "🏫 Sınava başla" + if (tt.timeLimit > 0) " (⏱ ${tt.timeLimit} dk)" else "") else if (tt.pending) "📝 Teste devam et" else subjectIcon(tt.subject) + " Teste başla") }
                 }
                 if (t.open && t.vocabCards != null) {
                     val vctx = androidx.compose.ui.platform.LocalContext.current

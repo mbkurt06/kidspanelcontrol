@@ -6,6 +6,22 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.util.Locale
+
+/** Kelime dersi dili: fr (Fransızca) | en (İngilizce). Kartlardaki "fr" alanı yabancı kelimedir. */
+object Lang {
+    val code = androidx.compose.runtime.mutableStateOf("fr")
+    val fr: Boolean get() = code.value != "en"
+    val flag: String get() = if (fr) "🇫🇷" else "🇬🇧"
+    val name: String get() = if (fr) "Fransızca" else "İngilizce"
+    /** Fransızcası / İngilizcesi */
+    val gen: String get() = if (fr) "Fransızcası" else "İngilizcesi"
+    val acc: String get() = if (fr) "Fransızcasını" else "İngilizcesini"
+    val dat: String get() = if (fr) "Fransızcaya" else "İngilizceye"
+    val ins: String get() = if (fr) "Fransızcasıyla" else "İngilizcesiyle"
+    val locale: Locale get() = if (fr) Locale.FRENCH else Locale.ENGLISH
+    val example: String get() = if (fr) "le chat - die Katze" else "the cat - die Katze"
+}
 
 /**
  * Kelime kartları (Fransızca – Almanca).
@@ -104,9 +120,18 @@ object Vocab {
     private val _state = MutableStateFlow<VState?>(null)
     val state: StateFlow<VState?> = _state
 
+    private fun cacheKey() = if (Lang.fr) "vocab" else "vocab_${Lang.code.value}"
+
+    /** Dersi değiştir (fr | en): durum sıfırlanır, yeni dilin listesi yüklenir */
+    fun switchLang(code: String) {
+        if (Lang.code.value == code) return
+        Lang.code.value = code
+        _state.value = null
+    }
+
     fun cached(): VState? {
         _state.value?.let { return it }
-        val s = Store.prefs().getString("vocab", null)?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }
+        val s = Store.prefs().getString(cacheKey(), null)?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }
         _state.value = s
         return s
     }
@@ -114,9 +139,9 @@ object Vocab {
     /** Sunucudan yükle (önce bekleyen çalışmaları gönder) */
     fun load(): String? = runCatching {
         flushPending()
-        val raw = Api.rpc("device_vocab", JSONObject())
+        val raw = Api.rpc("device_vocab", JSONObject().put("p_subject", Lang.code.value))
         val s = parse(JSONObject(raw))
-        Store.prefs().edit().putString("vocab", raw).apply()
+        Store.prefs().edit().putString(cacheKey(), raw).apply()
         _state.value = s
         null
     }.getOrElse { Log.w(TAG, "yüklenemedi", it); cached(); "İnternet yok, son kaydedilen liste gösteriliyor" }
@@ -157,7 +182,7 @@ object Vocab {
     }
 
     fun addDeck(name: String): String? = runCatching {
-        Api.rpc("device_vocab_deck", JSONObject().put("p_name", name.trim())).trim('"')
+        Api.rpc("device_vocab_deck", JSONObject().put("p_name", name.trim()).put("p_subject", Lang.code.value)).trim('"')
     }.getOrNull()?.also { load() }
 
     /** "le chat - die Katze" satırları; ayraç: " - ", " = ", tab ya da ";" */
@@ -221,12 +246,13 @@ object Vocab {
     }
 
     /** Kendi çalışması bitti (6 yöntemin hepsi): cevaplar, ilerleme, oturum */
-    fun finishStudy(startedAt: Long, seconds: Int, method: String, dir: String, deckIds: List<String>, answers: List<VAns>, source: String = "self"): JSONObject? {
+    fun finishStudy(startedAt: Long, seconds: Int, method: String, dir: String, deckIds: List<String>, answers: List<VAns>, source: String = "self", subject: String? = null): JSONObject? {
         if (answers.isEmpty()) return null
         val body = JSONObject()
             .put("p_started", java.time.Instant.ofEpochMilli(startedAt).toString())
             .put("p_seconds", seconds).put("p_method", method).put("p_direction", dir)
             .put("p_deck_ids", JSONArray(deckIds)).put("p_answers", answersJson(answers)).put("p_source", source)
+            .put("p_subject", subject ?: JSONObject.NULL)
         return send("device_study_session", body)
     }
 
@@ -249,6 +275,8 @@ object Vocab {
         }
         var qs = resolve()
         if (qs.size < items.length()) { load(); st = state.value; qs = resolve() }
+        val am = o.optString("answer_mode", "mc").let { if (it == "mixed" || it.isBlank()) (if (Math.random() < 0.5) "mc" else "write") else it }
+        qs = SubjectItems.prepareTest(qs, am)
         VTest(o.getString("test_run_id"), runId, o.optString("title"), o.optString("name"), o.optInt("attempt", 1), o.optInt("attempts", 1),
             o.optString("reward_mode", "per"), o.optInt("pass_pct", 80), o.optInt("max_minutes"), qs, o.optInt("questions", qs.size),
             kind = o.optString("kind", "practice").ifBlank { "practice" },
@@ -258,7 +286,7 @@ object Vocab {
             startedAt = runCatching { java.time.OffsetDateTime.parse(o.optString("started_at")).toInstant().toEpochMilli() }.getOrDefault(System.currentTimeMillis()),
             passGrade = o.optInt("pass_grade", 3),
             subject = o.optString("subject", "fr").ifBlank { "fr" },
-            answerMode = o.optString("answer_mode", "mc").let { if (it == "mixed" || it.isBlank()) (if (Math.random() < 0.5) "mc" else "write") else it })
+            answerMode = am)
     }
 
     /** Görev testi bitti: sunucu puanı ve kazanılan süreyi hesaplar, görevi kapatır */

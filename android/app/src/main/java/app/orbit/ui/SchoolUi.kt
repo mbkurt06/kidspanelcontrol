@@ -1,5 +1,6 @@
 package app.orbit.ui
 
+import app.orbit.data.Lang
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -124,7 +125,7 @@ private fun ConjQ(q: VQ, onResult: (VAns) -> Unit) {
         if (f == null) CharRow(true, input) { input = it }
     }, actions = {
         Actions(f != null, input.text.isNotBlank(), onCheck = {
-            f = wordScore(input.text, answers); if (Speak.on) tts.say(full, Locale.FRENCH)
+            f = wordScore(input.text, answers); if (Speak.on) tts.say(full, Lang.locale)
         }, onNext = { onResult(VAns(q, (f ?: 0.0) >= 0.999, input.text, f)) })
     })
 }
@@ -215,7 +216,7 @@ private fun AdjAgreeQ(q: VQ, onResult: (VAns) -> Unit) {
         Actions(f != null, input.text.isNotBlank() && (pos == null || chosen != null), onCheck = {
             val form = wordScore(input.text, listOf(answer))
             f = if (pos == null) form else (if (chosen == pos) 0.5 else 0.0) + form * 0.5
-            if (Speak.on) tts.say(sentence(answer, pos), Locale.FRENCH)
+            if (Speak.on) tts.say(sentence(answer, pos), Lang.locale)
         }, onNext = { onResult(VAns(q, (f ?: 0.0) >= 0.999, (chosen?.let { "$it: " } ?: "") + input.text, f)) })
     })
 }
@@ -233,7 +234,7 @@ private fun OrderQ(q: VQ, onResult: (VAns) -> Unit) {
     var f by remember { mutableStateOf<Double?>(null) }
     val built = placed.joinToString(" ") { chunks[it] }
     QLayout(body = {
-        QuestionBox(flag(false), d.optString("de"), "Fransızca cümleyi kur (fazla parçalar var)", false, tts)
+        QuestionBox(flag(false), d.optString("de"), "${Lang.name} cümleyi kur (fazla parçalar var)", false, tts)
         Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2)
             .border(2.dp, f?.let { scoreColor(it) } ?: C.line, RoundedCornerShape(14.dp)).padding(8.dp)) {
             if (placed.isEmpty()) Muted("Aşağıdaki parçalara sırayla dokun", 13)
@@ -248,7 +249,7 @@ private fun OrderQ(q: VQ, onResult: (VAns) -> Unit) {
     }, actions = {
         Actions(f != null, placed.isNotEmpty(), onCheck = {
             f = if (Vocab.sameSentence(built, answer)) 1.0 else 0.0
-            if (Speak.on) tts.say(answer, Locale.FRENCH)
+            if (Speak.on) tts.say(answer, Lang.locale)
         }, onNext = { onResult(VAns(q, f == 1.0, built, f)) })
     })
 }
@@ -289,7 +290,7 @@ private fun ReadingQ(q: VQ, onResult: (VAns) -> Unit) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("📖 " + d.optString("title"), color = C.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("🔊", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { tts.say(d.optString("text"), Locale.FRENCH) }.padding(6.dp))
+                Text("🔊", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { tts.say(d.optString("text"), Lang.locale) }.padding(6.dp))
                 Text(if (showText) "▲" else "▼", color = C.muted, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { showText = !showText }.padding(6.dp))
             }
             if (showText) Text(d.optString("text"), color = C.text, fontSize = 16.sp, lineHeight = 23.sp)
@@ -348,7 +349,7 @@ private fun WritingQ(q: VQ, onResult: (VAns) -> Unit) {
             if (!imeOpen()) d.optJSONArray("hints").list().takeIf { it.isNotEmpty() }?.let { Muted("İpuçları: " + it.joinToString(" · "), 13) }
         }
         OutlinedTextField(input, { if (!sent) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp),
-            label = { Text("🇫🇷 Metnin") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+            label = { Text("${Lang.flag} Metnin") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         CharRow(true, input) { if (!sent) input = it }
         Text("$words / $minWords kelime", color = if (words >= minWords) C.good else C.muted, fontSize = 13.sp)
         checks.forEachIndexed { k, c ->

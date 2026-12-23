@@ -1,5 +1,6 @@
 package app.orbit.ui
 
+import app.orbit.data.Lang
 import android.speech.tts.TextToSpeech
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,7 +90,7 @@ fun VocabScreen() {
     var page by StudyState.page // home | learn | custom | unit:<id> | deck:<id>
     var run by StudyState.run
     var testErr by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(Lang.code.value) {
         Vocab.cached()
         note = withContext(Dispatchers.IO) { Vocab.load() }
     }
@@ -112,13 +113,13 @@ fun VocabScreen() {
     LaunchedEffect(openRun) { openRun?.let { Vocab.openRun.value = null; startTest(it) } }
     val s = state
     if (s == null) {
-        Card { Column(Modifier.padding(16.dp)) { Title("🇫🇷 Fransızca"); Muted(note ?: "Yükleniyor…") } }
+        Card { Column(Modifier.padding(16.dp)) { Title("${Lang.flag} ${Lang.name}"); Muted(note ?: "Yükleniyor…") } }
         return
     }
     val closedNow = live.snapshot?.section?.section?.defaultRule == SecRule.BLOCKED
     if (closedNow && !s.settings.allowClosed && run?.test == null) {
         Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Title("🇫🇷 Fransızca")
+            Title("${Lang.flag} ${Lang.name}")
             Muted("Kapalı saatlerde çalışılamıyor (ebeveyn ayarı).")
         } }
         return
@@ -136,6 +137,7 @@ fun VocabScreen() {
             val d = s.decks.firstOrNull { it.id == page.removePrefix("unit:") }
             if (d == null) page = "home" else UnitScreen(s, d, onBack = { page = "home" }, onWords = { page = "deck:${d.id}" }, onStart = { run = it })
         }
+        page.startsWith("subj:") -> SubjectScreen(page.removePrefix("subj:"), onStart = { run = it })
         page == "math" -> MathScreen(onBack = { page = "home"; app.orbit.data.Vocab.openRun.value = null }, onStart = { run = it })
         page == "learn" -> LearnScreen(s, onBack = { page = "home" }, onStart = { run = it })
         page == "custom" -> CustomTestScreen(s, onBack = { page = "home" }, onStart = { run = it })
@@ -155,7 +157,7 @@ private fun Pick(label: String, on: Boolean, modifier: Modifier = Modifier, sub:
     }
 }
 
-private val DIRS = listOf("de_fr" to "🇩🇪 → 🇫🇷", "fr_de" to "🇫🇷 → 🇩🇪", "mixed" to "🔀 Karışık")
+private val DIRS get() = listOf("de_fr" to "🇩🇪 → ${Lang.flag}", "fr_de" to "${Lang.flag} → 🇩🇪", "mixed" to "🔀 Karışık")
 
 private fun counts(cards: List<VCard>) = Triple(cards.count { it.isNew }, cards.count { !it.isNew && !it.learned }, cards.count { it.learned })
 
@@ -171,7 +173,7 @@ private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (Strin
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Title("🇫🇷 Fransızca")
+                Title("${Lang.flag} ${Lang.name}")
                 Spacer(Modifier.weight(1f))
                 var speakPref by remember { mutableStateOf(Speak.pref()) }
                 TextButton(onClick = { speakPref = !speakPref; Speak.setPref(speakPref) }) { Text(if (speakPref) "🔊 Sesli okuma açık" else "🔇 Sesli okuma kapalı", fontSize = 12.sp) }
@@ -616,7 +618,7 @@ private fun DeckDetail(s: VState, d: VDeck, onBack: () -> Unit, onStudy: () -> U
     Card {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Title("Kelime ekle")
-            Muted("Her satıra bir kelime: Fransızca - Almanca\nÖrnek: le chat - die Katze", 12)
+            Muted("Her satıra bir kelime: ${Lang.name} - Almanca\nÖrnek: ${Lang.example}", 12)
             OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().height(140.dp), placeholder = { Text("le chat - die Katze\nle chien - der Hund") })
             if (text.isNotBlank()) Muted("${parsed.size} kelime algılandı", 12)
             if (msg.isNotEmpty()) Text(msg, color = C.good, fontSize = 13.sp)
@@ -650,7 +652,7 @@ private fun DeckDetail(s: VState, d: VDeck, onBack: () -> Unit, onStudy: () -> U
                     when { c.isNew -> "yeni"; c.learned -> "✓ öğrenildi"; else -> "öğreniliyor" },
                     color = when { c.isNew -> C.muted; c.learned -> C.good; else -> C.warn }, fontSize = 12.sp,
                 )
-                TextButton(onClick = { tts.say(c.fr, Locale.FRENCH) }) { Text("🔊") }
+                TextButton(onClick = { tts.say(c.fr, Lang.locale) }) { Text("🔊") }
                 if (c.mine) TextButton(onClick = { askDelete = c }) { Text("🗑") }
             }
         }
@@ -673,7 +675,7 @@ private fun DeckDetail(s: VState, d: VDeck, onBack: () -> Unit, onStudy: () -> U
             title = { Text("Kartı düzenle") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(fr, { fr = it }, label = { Text("Fransızca") }, singleLine = true)
+                    OutlinedTextField(fr, { fr = it }, label = { Text(Lang.name) }, singleLine = true)
                     OutlinedTextField(de, { de = it }, label = { Text("Almanca") }, singleLine = true)
                     OutlinedTextField(ex, { ex = it }, label = { Text("Örnek cümle (isteğe bağlı)") })
                     TextButton(onClick = { edit = null; scope.launch(Dispatchers.IO) { Vocab.editCard(c.id, c.fr, c.de, c.ex, true) } }) { Text("Kartı sil", color = C.bad) }
@@ -711,18 +713,23 @@ fun rememberTts(): Tts {
 }
 
 
-/** 📖 Dersler: ders listesi (şimdilik sadece Fransızca) */
+/** 📖 Dersler: ders listesi */
 @Composable
 fun LessonsScreen(open: (Screen) -> Unit) {
     Title("📖 Dersler")
-    val lessons = listOf(Triple("🇫🇷", "Fransızca", "home"), Triple("➗", "Matematik", "math"))
-    for ((icon, name, pg) in lessons) Card(Modifier.clickable { StudyState.page.value = pg; StudyState.run.value = null; open(Screen.VOCAB) }) {
+    data class L(val icon: String, val name: String, val page: String, val lang: String?, val note: String)
+    val lessons = listOf(
+        L("➗", "Matematik", "math", null, "Konular, kitaptaki sorular, karışık test"),
+        L("🇫🇷", "Fransızca", "home", "fr", "Öğren, kendi testin, üniteler"),
+        L("🇬🇧", "İngilizce", "home", "en", "Kelimeler, fiiller, cümleler"),
+    ) + SUBJECTS.map { L(it.icon, it.name, "subj:${it.code}", null, it.note) }
+    for (l in lessons) Card(Modifier.clickable { l.lang?.let { Vocab.switchLang(it) }; StudyState.page.value = l.page; StudyState.run.value = null; open(Screen.VOCAB) }) {
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, fontSize = 30.sp)
+            Text(l.icon, fontSize = 30.sp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(name, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Muted(if (pg == "math") "Konular, kitaptaki sorular, karışık test" else "Öğren, kendi testin, üniteler", 12)
+                Text(l.name, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Muted(l.note, 12)
             }
             Text("›", color = C.muted, fontSize = 22.sp)
         }

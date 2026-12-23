@@ -17,7 +17,7 @@ data class MDeck(val id: String, val name: String, val book: String?, val unit: 
 object MathItems {
     val state = MutableStateFlow<List<MDeck>?>(null)
 
-    private fun parse(raw: String): List<MDeck> {
+    internal fun parse(raw: String): List<MDeck> {
         val a = JSONObject(raw).optJSONArray("decks") ?: JSONArray()
         return (0 until a.length()).map { k ->
             val d = a.getJSONObject(k)

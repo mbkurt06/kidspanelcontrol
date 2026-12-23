@@ -1,5 +1,6 @@
 package app.orbit.ui
 
+import app.orbit.data.Lang
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -100,6 +101,8 @@ data class VRun(
     val mode: String = "mc",
     /** görev/sınav kaynaklı (test bitince "Yanlışlar" dahil) → soru kopyalama kapalı */
     val assigned: Boolean = false,
+    /** oturumun dersi (bio, geo, …); boşsa kelime dili ya da matematik */
+    val subject: String? = null,
 )
 
 @Composable
@@ -124,7 +127,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         scope.launch {
             summary = withContext(Dispatchers.IO) {
                 if (run.test != null) Vocab.finishTest(run.test, secs, list)
-                else Vocab.finishStudy(started, secs, run.method, run.dir, run.deckIds, list, run.source)
+                else Vocab.finishStudy(started, secs, run.method, run.dir, run.deckIds, list, run.source, run.subject ?: if (run.method.startsWith("math")) null else Lang.code.value)
             } ?: JSONObject().put("offline", true)
         }
     }
@@ -157,7 +160,11 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         return
     }
     val q = queue.first()
-    val group = if (q.method == "match") queue.takeWhile { it.method == "match" }.distinctBy { it.card?.id }.take(5) else listOf(q)
+    val group = when (q.method) {
+        "match" -> queue.takeWhile { it.method == "match" }.distinctBy { it.card?.id }.take(5)
+        "b_match" -> queue.takeWhile { it.method == "b_match" }.distinctBy { it.item }.take(5)
+        else -> listOf(q)
+    }
     Column(Modifier.fillMaxSize()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val school = run.test?.school == true
@@ -170,6 +177,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
                 secName != null -> "${('A' + q.sec)} · $secName"
                 q.method in SCHOOL_METHODS -> schoolMethodName(q.method)
                 q.method in MATH_METHODS -> mathMethodName(q.method)
+                q.method in SUBJ_METHODS -> subjMethodName(q.method, run.subject ?: run.test?.subject)
                 else -> methodName(q.method)
             }, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
@@ -194,20 +202,22 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             "sentence" -> SentenceQ(q) { record(listOf(it)) }
             "intro" -> IntroQ(q) { record(listOf(it)) }
             in SCHOOL_METHODS -> SchoolQ(q) { record(listOf(it)) }
+            "b_match" -> SubjMatchQ(group) { record(it) }
+            in SUBJ_METHODS -> SubjQ(q) { record(listOf(it)) }
             in MATH_METHODS -> androidx.compose.runtime.CompositionLocalProvider(LocalMathCopy provides (run.test == null && !run.assigned)) {
                 MathQ(q, run.test?.answerMode ?: run.mode) { record(listOf(it)) }
             }
             else -> FlipQ(q) { record(listOf(it)) }
         }
     }
-    if (q.method != "match") ReportFlag(q, Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
+    if (q.method != "match" && q.method != "b_match") ReportFlag(q, Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
     }
     }
 }
 
 internal fun askFr(q: VQ) = q.dir != "de_fr"
-internal fun loc(fr: Boolean) = if (fr) Locale.FRENCH else Locale.GERMAN
-internal fun flag(fr: Boolean) = if (fr) "🇫🇷 Fransızca" else "🇩🇪 Almanca"
+internal fun loc(fr: Boolean) = if (fr) Lang.locale else Locale.GERMAN
+internal fun flag(fr: Boolean) = if (fr) "${Lang.flag} ${Lang.name}" else "🇩🇪 Almanca"
 
 /** Soru düzeni: üstte içerik (gerekirse kendi içinde kayar), altta sabit düğmeler; klavye açılınca düğmeler klavyenin hemen üstünde kalır */
 @Composable
@@ -269,7 +279,7 @@ private fun IntroQ(q: VQ, onResult: (VAns) -> Unit) {
     val limit = with(density) { 110.dp.toPx() }
     val offset = remember { Animatable(0f) }
     fun answer(known: Boolean) = onResult(VAns(if (known) q.copy(method = "flip") else q, known))
-    LaunchedEffect(c.id) { delay(300); if (Speak.on) tts.say(c.fr, Locale.FRENCH) }
+    LaunchedEffect(c.id) { delay(300); if (Speak.on) tts.say(c.fr, Lang.locale) }
     QLayout(body = {
     Box(
         Modifier.fillMaxWidth()
@@ -290,10 +300,10 @@ private fun IntroQ(q: VQ, onResult: (VAns) -> Unit) {
             .border(1.dp, C.line, RoundedCornerShape(20.dp)),
     ) {
         Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Muted("🇫🇷 Fransızca", 13)
+            Muted("${Lang.flag} ${Lang.name}", 13)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(c.fr, color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
-                TextButton(onClick = { tts.say(c.fr, Locale.FRENCH) }) { Text("🔊", fontSize = 22.sp) }
+                TextButton(onClick = { tts.say(c.fr, Lang.locale) }) { Text("🔊", fontSize = 22.sp) }
             }
             Muted("🇩🇪 Almanca", 13)
             Text(c.de, color = C.text, fontSize = 22.sp, textAlign = TextAlign.Center)
@@ -356,7 +366,7 @@ private fun FlipQ(q: VQ, onResult: (VAns) -> Unit) {
 @Composable
 internal fun CharRow(fr: Boolean, value: TextFieldValue, set: (TextFieldValue) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (ch in if (!fr) listOf("ä", "ö", "ü", "ß", "Ä", "Ö", "Ü") else listOf("é", "è", "ê", "à", "â", "ç", "ô", "û", "î", "ï", "ë", "ù", "œ", "’", "«", "»")) {
+        for (ch in if (!fr) listOf("ä", "ö", "ü", "ß", "Ä", "Ö", "Ü") else if (!Lang.fr) emptyList() else listOf("é", "è", "ê", "à", "â", "ç", "ô", "û", "î", "ï", "ë", "ù", "œ", "’", "«", "»")) {
             Box(Modifier.clip(RoundedCornerShape(8.dp)).background(C.surface2).clickable {
                 val t = value.text; val a = value.selection.start.coerceIn(0, t.length); val b = value.selection.end.coerceIn(0, t.length)
                 set(TextFieldValue(t.substring(0, a) + ch + t.substring(b), TextRange(a + ch.length)))
@@ -393,7 +403,7 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
         if (!ok(r)) { input = TextFieldValue(""); runCatching { focus.requestFocus() } }
     }
     QLayout(body = {
-    QuestionBox(flag(fr), question, if (fr) "Almancasını yaz" else "Fransızcasını yaz", fr, tts,
+    QuestionBox(flag(fr), question, if (fr) "Almancasını yaz" else "${Lang.acc} yaz", fr, tts,
         answer = if (result != null) expected else null, answerColor = if (ok(result)) C.good else C.warn)
     result?.let { ResultLine(it, given, practice, practiceOk) }
     OutlinedTextField(
@@ -428,7 +438,7 @@ private fun QuizQ(s: VState, q: VQ, onResult: (VAns) -> Unit) {
     var first by remember { mutableStateOf<Boolean?>(null) } // ilk cevap puanlanır
     var firstGiven by remember { mutableStateOf<String?>(null) }
     QLayout(body = {
-    QuestionBox(flag(fr), if (fr) c.fr else c.de, if (fr) "Almancası hangisi?" else "Fransızcası hangisi?", fr, tts)
+    QuestionBox(flag(fr), if (fr) c.fr else c.de, if (fr) "Almancası hangisi?" else "${Lang.gen} hangisi?", fr, tts)
     for (o in options) {
         val isRight = o.id == c.id
         val text = if (fr) o.de else o.fr
@@ -480,7 +490,7 @@ private fun MatchQ(items: List<VQ>, onResult: (List<VAns>) -> Unit) {
     fun left(q: VQ) = q.card?.let { if (fr) it.fr else it.de } ?: ""
     fun rightText(q: VQ) = q.card?.let { if (fr) it.de else it.fr } ?: ""
     QLayout(body = {
-    Muted(if (fr) "Fransızca kelimeyi Almancasıyla eşleştir" else "Almanca kelimeyi Fransızcasıyla eşleştir", 13)
+    Muted(if (fr) "${Lang.name} kelimeyi Almancasıyla eşleştir" else "Almanca kelimeyi ${Lang.ins} eşleştir", 13)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (q in items) {
@@ -536,7 +546,7 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
     var firstBuilt by remember { mutableStateOf("") }
     val built = placed.joinToString(" ") { tokens[it] }
     QLayout(body = {
-    QuestionBox(flag(false), sn.de, "Fransızca cümleyi kur", false, tts)
+    QuestionBox(flag(false), sn.de, "${Lang.name} cümleyi kur", false, tts)
     Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2)
         .border(2.dp, when (checked) { true -> C.good; false -> C.bad; null -> C.line }, RoundedCornerShape(14.dp)).padding(8.dp)) {
         if (placed.isEmpty()) Muted("Aşağıdaki kelimelere sırayla dokun", 13)
@@ -553,7 +563,7 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
         null -> BigButton("Kontrol et", enabled = pool.isEmpty()) {
             checked = Vocab.sameSentence(built, sn.fr)
             if (first == null) { first = checked; firstBuilt = built }
-            if (Speak.on) tts.say(sn.fr, Locale.FRENCH)
+            if (Speak.on) tts.say(sn.fr, Lang.locale)
         }
         else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (checked == false) Button(onClick = { pool.addAll(placed); placed.clear(); checked = null }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("↻ Tekrar dene", color = C.text) }
@@ -592,7 +602,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
         if (!ok()) input = TextFieldValue("")
     }
     QLayout(body = {
-    QuestionBox(flag(fr), question, if (fr) "Almancaya çevir" else "Fransızcaya çevir", fr, tts,
+    QuestionBox(flag(fr), question, if (fr) "Almancaya çevir" else "${Lang.dat} çevir", fr, tts,
         answer = if (result != null) expected else null, answerColor = if (ok()) C.good else C.warn)
     result?.let { ResultLine(it, given, practice, practiceOk) }
     OutlinedTextField(
@@ -613,7 +623,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
 }
 
 private fun qText(q: VQ): Pair<String, String> {
-    if (q.item != null) return if (q.method in MATH_METHODS) mathText(q) else schoolText(q)
+    if (q.item != null) return when (q.method) { in MATH_METHODS -> mathText(q); in SUBJ_METHODS -> subjText(q); else -> schoolText(q) }
     val fr = askFr(q)
     q.card?.let { return if (fr) it.fr to it.de else it.de to it.fr }
     q.sent?.let { return if (q.method == "build" || !fr) it.de to it.fr else it.fr to it.de }
@@ -676,9 +686,10 @@ private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSO
     }
     err?.let { Text(it, color = C.bad, fontSize = 14.sp) }
     }, actions = {
-    val again = wrong.filter { it.q.item == null || it.q.method in MATH_METHODS }
+    val again = wrong.filter { it.q.item == null || it.q.method in MATH_METHODS || (it.q.method in SUBJ_METHODS && it.q.method != "frei") }
     if (again.isNotEmpty()) BigButton("↻ Yanlışları tekrar çalış" + if (run.test != null) " (süre kazandırmaz)" else "", C.warn) {
-        onRun(VRun(again.mapIndexed { k, a -> a.q.copy(i = k, sec = -1) }, if (again.any { it.q.method in MATH_METHODS }) "math" else run.method, run.dir, run.deckIds, "Yanlışlar", mode = run.test?.answerMode ?: run.mode, assigned = run.test != null || run.assigned))
+        onRun(VRun(again.mapIndexed { k, a -> a.q.copy(i = k, sec = -1) }, if (again.any { it.q.method in MATH_METHODS }) "math" else run.method, run.dir, run.deckIds, "Yanlışlar", mode = run.test?.answerMode ?: run.mode, assigned = run.test != null || run.assigned,
+            subject = run.subject ?: run.test?.subject?.takeIf { s -> SUBJECTS.any { it.code == s } }))
     }
     val t = run.test
     if (t != null) {

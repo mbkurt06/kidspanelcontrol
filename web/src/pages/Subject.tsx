@@ -5,6 +5,7 @@ import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
 import { ChildChips } from "../components/ChildChips";
 import { MinuteStepper } from "../components/MinuteStepper";
+import { PickMix, pickOf } from "../components/PickMix";
 import { Info } from "../components/Info";
 import { Icon } from "../components/Icon";
 import { ReportsBanner } from "../components/ReportsBanner";
@@ -287,6 +288,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
   const secs = t.sections ?? [];
   const scale = t.grade_scale?.length ? t.grade_scale : DEF_SCALE;
   const mode = String(t.mix?.answer_mode ?? "mc");
+  const pick = pickOf(t.mix);
   const chosen = new Set(t.deck_ids);
   const pool = props.rows.filter((r) => !t.deck_ids.length || chosen.has(r.deck_id));
   const poolBy = (type: string, types?: string[]) => pool.filter((r) => (type === "any" ? !types?.length || types.includes(r.type) : r.type === type)).length;
@@ -319,7 +321,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
           // alıştırmada çözüm yolu (ebeveyn puanlar) varsayılan olarak yok
           types: prac.types?.length ? prac.types : Object.keys(TYPE).filter((k) => k !== "frei") }];
     const row: Record<string, unknown> = {
-      family_id: t.family_id, name: t.name.trim(), subject: CODE, deck_ids: t.deck_ids, source: "all", mix: { answer_mode: mode }, methods: {}, direction: "mixed",
+      family_id: t.family_id, name: t.name.trim(), subject: CODE, deck_ids: t.deck_ids, source: "all", mix: { answer_mode: mode, pick }, methods: {}, direction: "mixed",
       reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode, pass_pct: Math.max(1, Math.min(100, Number(t.pass_pct) || 80)),
       attempts: Math.max(1, Math.min(10, Number(t.attempts) || 1)), kind, sections,
       time_limit_min: school ? Number(t.time_limit_min) || null : null, grade_scale: school ? scale : null, pass_grade: Number(t.pass_grade) || 3,
@@ -399,6 +401,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
             <span className="muted tiny">Toplam {total} soru · {n1(points)} puan.</span>
           </div>}
 
+          <PickMix value={pick} onChange={(v) => set("mix", { ...(t.mix ?? {}), pick: v })} />
           <div className="field"><span>3 · Cevap şekli <Info>Begriff sorularında: tanım verilir, terimi şıklardan seçer ya da kendisi yazar. Karışık: her denemede biri.</Info></span>
             <div className="chips">{Object.entries(MODE).map(([k, l]) => <button key={k} type="button" className={`chip-btn ${mode === k ? "on" : ""}`} onClick={() => set("mix", { ...(t.mix ?? {}), answer_mode: k })}>{l}</button>)}</div>
           </div>

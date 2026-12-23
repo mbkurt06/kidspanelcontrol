@@ -17,7 +17,7 @@ type SItem = { id: string; deck_id: string; type: string; data: Record<string, u
 type Prog = { child_id: string; card_id: string; box: number; wrong_count: number; right_count: number };
 type Test = { id: string; name: string; subject: string | null; kind: string; sections: { title?: string }[] | null };
 type RAns = { i?: number; correct?: boolean; score?: number; given?: string | null };
-type RItem = { i: number; sec?: number; method: string; points?: number; card?: string; sentence?: string; dir?: string; item?: string; data?: Record<string, unknown> };
+type RItem = { i: number; sec?: number; pick?: string | null; method: string; points?: number; card?: string; sentence?: string; dir?: string; item?: string; data?: Record<string, unknown> };
 type Run = {
   id: string; child_id: string; test_id: string; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null;
   score: number | null; max_score: number | null; grade: number | null; needs_review: boolean | null; review_points: number | null;
@@ -366,6 +366,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
               <b className={free ? "" : f >= 0.999 ? "good-text" : f > 0 ? "" : "danger-text"}>{free ? "✍️" : f >= 0.999 ? "✓" : f > 0 ? "≈" : "✗"}</b>
               <span className="grow small">
                 <span className="muted">{it.i + 1}.{secTitle(it.sec) ? ` ${secTitle(it.sec)} ·` : ""} </span>
+                {it.pick && it.pick !== "new" ? <span className="tiny" title="Bu soru çocuğun geçmişine göre seçildi">{it.pick === "wrong" ? "❌ " : it.pick === "once" ? "↺ " : "✅ "}</span> : null}
                 {d.expr ? <MathText text={String(d.expr)} /> : q}
                 {!free && f < 0.999 && right ? <><br /><span className="tiny muted">doğrusu {right}</span></> : null}
                 {free && (d.model || d.answer) ? <><br /><span className="tiny muted">örnek: {String(d.model ?? d.answer)}</span></> : null}

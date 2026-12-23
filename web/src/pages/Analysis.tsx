@@ -51,7 +51,7 @@ function qa(it: RItem | undefined, cards: Map<string, Card>, sents: Map<string, 
 
 export default function Analysis() {
   const fam = useFamily();
-  const [period, setPeriod] = useState<"1" | "7" | "30">("7");
+  const [period, setPeriod] = useState<"1" | "7" | "30">("1");
   const [sess, setSess] = useState<Sess[]>([]);
   const [ans, setAns] = useState<Ans[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);

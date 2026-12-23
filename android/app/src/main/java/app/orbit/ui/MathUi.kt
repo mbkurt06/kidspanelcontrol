@@ -168,11 +168,48 @@ private fun Figure(data: JSONObject) {
     }
 }
 
+/** Kitaptaki yeri: "S. 10 · Nr. 5c" (data.ref'ten; yoksa src) */
+fun mathRefLabel(d: org.json.JSONObject): String {
+    val r = d.optJSONObject("ref") ?: return d.optString("src")
+    val nr = r.optString("nr"); val part = r.optString("part"); val sub = r.optString("sub")
+    val p = when {
+        part.isEmpty() -> ""
+        part.all { it in "IVX" } -> " ($part)"
+        else -> part
+    }
+    val s = if (sub.isNotEmpty()) " ($sub)" else ""
+    val kind = r.optString("kind")
+    return if (r.optString("book") == "LS7") {
+        val k = when (kind) { "Nr" -> "Nr. "; else -> "$kind " }
+        "S. ${r.optInt("page")} · " + (if (nr.isEmpty() && p.isEmpty()) kind else "$k$nr$p$s").trim()
+    } else {
+        r.optString("book") + " · " + (if (kind == "Aufgabe") "A$nr$p$s" else kind)
+    }
+}
+
+@Composable
+private fun RefChip(d: org.json.JSONObject) {
+    val label = mathRefLabel(d)
+    if (label.isBlank()) return
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.clip(RoundedCornerShape(50)).background(C.accent).padding(horizontal = 6.dp)) {
+            Text("i", color = C.bg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 private fun MathHead(q: VQ) {
     val d = q.data ?: return
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row { Text(d.optString("src"), color = C.muted, fontSize = 11.sp, modifier = Modifier.weight(1f)); if (d.optString("tag") == "teste") Text("Teste dich!", color = C.accent, fontSize = 11.sp) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RefChip(d)
+            Spacer(Modifier.weight(1f))
+            if (d.optString("tag") == "teste") Text("Teste dich!", color = C.accent, fontSize = 11.sp)
+        }
         MathText(d.optString("q"), 16.sp)
         d.optString("expr").takeIf { it.isNotBlank() }?.let { MathText(it, 24.sp, bold = true, center = true) }
         Figure(d)

@@ -164,6 +164,7 @@ private fun pretty(s: String) = s.replace("*", "·").replace(" - ", " − ").rep
 private fun prettyOp(s: String) = pretty(s).replace("·", " · ").replace(":", " : ").replace("  ", " ")
 
 private val StrikeRed = Color(0xFFE5484D)
+private fun hasStrike(ns: List<MN>): Boolean = ns.any { it is MN.Strike || (it is MN.Acc && hasStrike(it.e)) }
 
 @Composable
 private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean, inDen: Boolean = false, inFr: Boolean = false) {
@@ -171,10 +172,16 @@ private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean,
         for (n in nodes) when (n) {
             is MN.T -> Text(pretty(n.s), fontSize = size, color = color, fontWeight = if (bold) FontWeight.SemiBold else null)
             is MN.Fr -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp).width(IntrinsicSize.Max)) {
+                // Kesir çizgisi satırın ortasında kalsın: bir tarafa eklenen küçük yazı (kısaltma sonucu, genişletme etiketi) kadar öbür tarafa boşluk
+                val small = size * 0.8f * 0.6f
+                val upN = hasStrike(n.n); val downD = hasStrike(n.d)
+                if (downD && !upN) Text(" ", fontSize = small)
+                if (n.tag != null) Text(" ", fontSize = size * 0.55f)
                 MNodes(n.n, size * 0.8f, color, bold, false, inFr = true)
                 Box(Modifier.fillMaxWidth().widthIn(min = 12.dp).height(1.5.dp).background(color))
                 MNodes(n.d, size * 0.8f, color, bold, true, inFr = true)
                 n.tag?.let { Text("($it)", fontSize = size * 0.55f, color = C.accent, fontWeight = FontWeight.SemiBold) }
+                if (upN && !downD) Text(" ", fontSize = small)
             }
             is MN.Sup -> Box(Modifier.padding(bottom = (size.value * 0.6f).dp)) { MNodes(n.e, size * 0.65f, color, bold) }
             is MN.Acc -> Row(verticalAlignment = Alignment.CenterVertically) {

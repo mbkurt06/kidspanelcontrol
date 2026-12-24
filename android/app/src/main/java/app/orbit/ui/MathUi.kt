@@ -457,7 +457,7 @@ private fun McQ(q: VQ, onResult: (VAns) -> Unit) {
         if (done) MathVerdict(if (ok) 1.0 else 0.0, opts.first { it.second }.first, d.optString("sol"))
     }, actions = {
         if (!done) BigButton("Kontrol et", enabled = pick != null) { done = true }
-        else BigButton("Devam ›") { onResult(VAns(q, ok, pick?.let { opts[it].first }, if (ok) 1.0 else 0.0)) }
+        else DevamButton() { onResult(VAns(q, ok, pick?.let { opts[it].first }, if (ok) 1.0 else 0.0)) }
     })
 }
 
@@ -481,7 +481,7 @@ private fun MultiQ(q: VQ, onResult: (VAns) -> Unit) {
             // her doğru işaret +, her yanlış işaret − (0'ın altına inmez)
             val hit = sel.count { it in right }; val bad = sel.count { it !in right }
             f = ((hit - bad).toDouble() / right.size.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-        } else BigButton("Devam ›") { onResult(VAns(q, (f ?: 0.0) >= 0.999, sel.sorted().joinToString(",") { opts[it] }, f)) }
+        } else DevamButton() { onResult(VAns(q, (f ?: 0.0) >= 0.999, sel.sorted().joinToString(",") { opts[it] }, f)) }
     })
 }
 
@@ -503,7 +503,7 @@ private fun ErrorQ(q: VQ, onResult: (VAns) -> Unit) {
         if (done) MathVerdict(if (ok) 1.0 else 0.0, if (answer >= 0) "${answer + 1}. satır" else "Hata yok", d.optString("sol"))
     }, actions = {
         if (!done) BigButton("Kontrol et", enabled = pick != null) { done = true }
-        else BigButton("Devam ›") { onResult(VAns(q, ok, pick?.let { if (it < 0) "Hata yok" else steps.getOrNull(it) }, if (ok) 1.0 else 0.0)) }
+        else DevamButton() { onResult(VAns(q, ok, pick?.let { if (it < 0) "Hata yok" else steps.getOrNull(it) }, if (ok) 1.0 else 0.0)) }
     })
 }
 
@@ -551,7 +551,7 @@ private fun WriteMathQ(q: VQ, onResult: (VAns) -> Unit) {
         if (f == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { check(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { check(false) }
-        } else BigButton("Devam ›") { onResult(VAns(q, (f ?: 0.0) >= 0.999, input.text, f)) }
+        } else DevamButton() { onResult(VAns(q, (f ?: 0.0) >= 0.999, input.text, f)) }
     })
 }
 
@@ -571,7 +571,7 @@ private fun OpenQ(q: VQ, onResult: (VAns) -> Unit) {
         }
     }, actions = {
         if (!sent) BigButton("Teslim et", enabled = input.text.isNotBlank()) { sent = true }
-        else BigButton("Devam ›") { onResult(VAns(q, false, input.text, 0.0)) }
+        else DevamButton() { onResult(VAns(q, false, input.text, 0.0)) }
     })
 }
 

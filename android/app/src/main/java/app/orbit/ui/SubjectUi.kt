@@ -427,7 +427,7 @@ private fun WriteB(q: VQ, onResult: (VAns) -> Unit) {
         if (r == null || r.grade == Vocab.Grade.CLOSE) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { submit(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { submit(false) }
-        } else BigButton("Devam ›") { onResult(VAns(q, ok(r), given)) }
+        } else DevamButton() { onResult(VAns(q, ok(r), given)) }
     })
 }
 
@@ -460,7 +460,7 @@ private fun ChoiceQ(q: VQ, onResult: (VAns) -> Unit) {
         }
     }, actions = {
         if (!done) BigButton("Cevabı onayla", enabled = pick != null) { done = true }
-        else BigButton("Devam ›") { onResult(VAns(q, right, pick?.let { opts[it].first })) }
+        else DevamButton() { onResult(VAns(q, right, pick?.let { opts[it].first })) }
     })
 }
 
@@ -481,7 +481,7 @@ private fun TfQ(q: VQ, onResult: (VAns) -> Unit) {
         if (pick == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton("✗ Falsch", C.bad, modifier = Modifier.weight(1f)) { pick = false }
             BigButton("✓ Richtig", C.good, modifier = Modifier.weight(1f)) { pick = true }
-        } else BigButton("Devam ›") { onResult(VAns(q, pick == truth, if (pick == true) "richtig" else "falsch")) }
+        } else DevamButton() { onResult(VAns(q, pick == truth, if (pick == true) "richtig" else "falsch")) }
     })
 }
 
@@ -529,7 +529,7 @@ private fun GapQ(q: VQ, onResult: (VAns) -> Unit) {
     }, actions = {
         if (res == null) BigButton("Kontrol et", enabled = inputs.any { it.isNotBlank() }) {
             res = ans.mapIndexed { k, a -> a.any { ok(Vocab.check(inputs[k], it)) } }
-        } else BigButton("Devam ›") {
+        } else DevamButton() {
             val r = res!!; val f = r.count { it }.toDouble() / r.size.coerceAtLeast(1)
             onResult(VAns(q, f >= 0.999, inputs.joinToString(" | "), f))
         }
@@ -567,7 +567,7 @@ private fun SeqQ(q: VQ, onResult: (VAns) -> Unit) {
         }
     }, actions = {
         if (!done) BigButton("Kontrol et") { done = true }
-        else BigButton("Devam ›") { onResult(VAns(q, score() >= 0.999, cur.joinToString(" → "), score())) }
+        else DevamButton() { onResult(VAns(q, score() >= 0.999, cur.joinToString(" → "), score())) }
     })
 }
 
@@ -598,7 +598,7 @@ private fun GroupQ(q: VQ, onResult: (VAns) -> Unit) {
         if (done) Verdict(score(), null, d.optString("sol"))
     }, actions = {
         if (!done) BigButton("Kontrol et", enabled = sel.size == its.size) { done = true }
-        else BigButton("Devam ›") { onResult(VAns(q, score() >= 0.999, its.indices.joinToString("; ") { "${its[it].optString("t")}: ${groups.getOrElse(sel[it] ?: -1) { "?" }}" }, score())) }
+        else DevamButton() { onResult(VAns(q, score() >= 0.999, its.indices.joinToString("; ") { "${its[it].optString("t")}: ${groups.getOrElse(sel[it] ?: -1) { "?" }}" }, score())) }
     })
 }
 
@@ -639,7 +639,7 @@ private fun LabelQ(q: VQ, onResult: (VAns) -> Unit) {
         if (done) Verdict(score(), null, d.optString("sol"))
     }, actions = {
         if (!done) BigButton("Kontrol et", enabled = sel.size == marks.size) { done = true }
-        else BigButton("Devam ›") { onResult(VAns(q, score() >= 0.999, marks.indices.joinToString("; ") { "${it + 1}: ${sel[it]}" }, score())) }
+        else DevamButton() { onResult(VAns(q, score() >= 0.999, marks.indices.joinToString("; ") { "${it + 1}: ${sel[it]}" }, score())) }
     })
 }
 
@@ -672,7 +672,7 @@ private fun CalcQ(q: VQ, onResult: (VAns) -> Unit) {
         if (f == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { f = 0.0 }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { f = if (right()) 1.0 else 0.0 }
-        } else BigButton("Devam ›") { onResult(VAns(q, (f ?: 0.0) >= 0.999, input.text, f)) }
+        } else DevamButton() { onResult(VAns(q, (f ?: 0.0) >= 0.999, input.text, f)) }
     })
 }
 
@@ -705,7 +705,7 @@ private fun FreeQ(q: VQ, onResult: (VAns) -> Unit) {
         }
     }, actions = {
         if (!sent) BigButton("Teslim et", enabled = input.text.isNotBlank()) { sent = true }
-        else BigButton("Devam ›") {
+        else DevamButton() {
             val f = if (inTest) 0.0 else if (checks.isEmpty()) 1.0 else tick.size.toDouble() / checks.size
             onResult(VAns(q, !inTest && f >= 0.999, input.text, f))
         }
@@ -751,7 +751,7 @@ fun SubjMatchQ(group: List<VQ>, onResult: (List<VAns>) -> Unit) {
             }
         }
     }, actions = {
-        if (matched.size == group.size) BigButton("Devam ›") { onResult(group.map { VAns(it, done[it.i] != false) }) }
+        if (matched.size == group.size) DevamButton() { onResult(group.map { VAns(it, done[it.i] != false) }) }
         else Muted("${matched.size} / ${group.size} eşleşti", 13)
     })
 }

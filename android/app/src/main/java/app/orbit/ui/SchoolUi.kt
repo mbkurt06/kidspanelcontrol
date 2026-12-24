@@ -93,7 +93,7 @@ private fun Verdict(f: Double, pts: Double, right: String?) {
 
 @Composable
 private fun Actions(checked: Boolean, canCheck: Boolean, onCheck: () -> Unit, onNext: () -> Unit) {
-    if (!checked) BigButton("Kontrol et", enabled = canCheck, onClick = onCheck) else BigButton("Devam ›", onClick = onNext)
+    if (!checked) BigButton("Kontrol et", enabled = canCheck, onClick = onCheck) else DevamButton(onClick = onNext)
 }
 
 /** Boşluklu cümle: ___ yerine kutu */
@@ -358,7 +358,7 @@ private fun WritingQ(q: VQ, onResult: (VAns) -> Unit) {
         if (sent) Text("Gönderildi. Ön puan %${(auto * 100).toInt()} · son puanı ebeveynin verecek.", color = C.warn, fontSize = 14.sp)
     }, actions = {
         if (!sent) BigButton("Teslim et", enabled = words >= 3) { sent = true }
-        else BigButton("Devam ›") { onResult(VAns(q, false, input.text, auto)) }
+        else DevamButton() { onResult(VAns(q, false, input.text, auto)) }
     })
 }
 

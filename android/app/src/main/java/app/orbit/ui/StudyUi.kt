@@ -127,6 +127,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     var finished by remember { mutableStateOf(false) }
     // Görev testinde süre: çıkış / arka plan / güncelleme arasında birikir (telefonda saklanır), yalnız ekran açıkken sayılır
     val tkey = run.test?.let { "tsec_${it.testRunId}" }
+    val commitMode = remember { BooleanArray(1) }
     val seg = remember { longArrayOf(System.currentTimeMillis()) }
     fun bank(): Int {
         if (tkey == null || finished || seg[0] == 0L) return 0
@@ -158,11 +159,14 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     }
 
     fun record(res: List<VAns>) {
+        // "Devam ›" göründüğünde: cevabı hemen kaydet, sonraki soruya geçme (yalnız görev testinde)
+        if (commitMode[0] && run.test == null) return
         // her soruya harcanan süre: son cevaptan bu cevaba kadar (eşleştirmede gruba bölünür)
         val spent = bank()
         val fresh = res.filter { it.q.i !in answers }
         for (a in fresh) answers[a.q.i] = if (tkey != null) a.copy(sec = spent / maxOf(1, fresh.size)) else a
-        run.test?.let { t -> val snap = answers.values.toList(); scope.launch(Dispatchers.IO) { Vocab.saveProgress(t, snap) } }
+        if (fresh.isNotEmpty()) run.test?.let { t -> val snap = answers.values.toList(); scope.launch(Dispatchers.IO) { Vocab.saveProgress(t, snap) } }
+        if (commitMode[0]) return
         val done = res.map { it.q.i }.toSet()
         val wrong = res.filter { !it.correct }.map { it.q }
         queue.removeAll { it.i in done }
@@ -284,6 +288,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     LinearProgressIndicator(progress = { answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
     Spacer(Modifier.height(8.dp))
     Box(Modifier.weight(1f).fillMaxWidth()) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalCommitMode provides commitMode) {
     key(q.i, queue.size) {
         when (q.method) {
             "write" -> WriteQ(q) { record(listOf(it)) }
@@ -300,6 +305,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             }
             else -> FlipQ(q) { record(listOf(it)) }
         }
+    }
     }
     if (q.method != "match" && q.method != "b_match") ReportFlag(q, Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
     }
@@ -351,6 +357,17 @@ private fun ResultLine(r: Vocab.Check, given: String, practice: Boolean, practic
     }
     Text(txt, color = col, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     if (practice && given.isNotBlank()) Muted("Senin cevabın: $given", 12)
+}
+
+/** Görev testinde cevap, sonuç gösterilir gösterilmez kaydedilir (çıkıp girince aynı soru tekrar gelmesin). */
+internal val LocalCommitMode = androidx.compose.runtime.staticCompositionLocalOf { BooleanArray(1) }
+
+/** "Devam ›": göründüğü an cevabı yalnız kaydeder (ilerlemeden), basınca sonraki soruya geçer */
+@Composable
+internal fun DevamButton(modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    val cm = LocalCommitMode.current
+    LaunchedEffect(Unit) { cm[0] = true; try { onClick() } finally { cm[0] = false } }
+    BigButton("Devam ›", modifier = modifier, onClick = onClick)
 }
 
 @Composable
@@ -512,7 +529,7 @@ private fun WriteQ(q: VQ, onResult: (VAns) -> Unit) {
         if (result == null) {
             Button(onClick = { submit(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { submit() }
-        } else BigButton("Devam ›") { next() }
+        } else DevamButton() { next() }
     }
     })
 }
@@ -561,7 +578,7 @@ private fun QuizQ(s: VState, q: VQ, onResult: (VAns) -> Unit) {
         Text(if (chosen == c.id) "✓ Doğru!" else "✗ Doğrusu: ${if (fr) c.de else c.fr}", color = if (chosen == c.id) C.good else C.bad, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (chosen != c.id) Button(onClick = { confirmed = false; chosen = null }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("↻ Tekrar dene", color = C.text) }
-            BigButton("Devam ›", modifier = Modifier.weight(1f)) { onResult(VAns(q, first == true, firstGiven)) }
+            DevamButton(modifier = Modifier.weight(1f)) { onResult(VAns(q, first == true, firstGiven)) }
         }
     }
     })
@@ -610,7 +627,7 @@ private fun MatchQ(items: List<VQ>, onResult: (List<VAns>) -> Unit) {
     }
     if (wrongOnce.isNotEmpty()) Muted("Yanlış eşleştirdiğin kelimeler yanlış sayılır.", 12)
     }, actions = {
-        if (done.size == items.size) BigButton("Devam ›") { onResult(items.map { VAns(it, wrongOnce[it.i] != true) }) }
+        if (done.size == items.size) DevamButton() { onResult(items.map { VAns(it, wrongOnce[it.i] != true) }) }
     })
 }
 
@@ -658,7 +675,7 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
         }
         else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (checked == false) Button(onClick = { pool.addAll(placed); placed.clear(); checked = null }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("↻ Tekrar dene", color = C.text) }
-            BigButton("Devam ›", modifier = Modifier.weight(1f)) { onResult(VAns(q, first == true, firstBuilt)) }
+            DevamButton(modifier = Modifier.weight(1f)) { onResult(VAns(q, first == true, firstBuilt)) }
         }
     }
     })
@@ -709,7 +726,7 @@ private fun SentenceQ(q: VQ, onResult: (VAns) -> Unit) {
             Button(onClick = { check(true) }, modifier = Modifier.weight(1f).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = C.surface2)) { Text("Bilmiyorum, göster", color = C.text) }
             BigButton("Kontrol et", enabled = input.text.isNotBlank(), modifier = Modifier.weight(1f)) { check(false) }
         }
-    } else BigButton("Devam ›") { onResult(VAns(q, ok(), given)) }
+    } else DevamButton() { onResult(VAns(q, ok(), given)) }
     })
 }
 

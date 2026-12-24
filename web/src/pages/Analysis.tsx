@@ -589,6 +589,7 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
     <div className="sheet-backdrop" onClick={p.onClose}>
       <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "94vh", overflowY: "auto" }}>
         <h2>Çalışma geçmişi{kids.length === 1 ? ` · ${kids[0].name}` : ""}</h2>
+        <ChildChips />
         <div className="report-seg" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
           {([["d", "Günlük"], ["w", "Haftalık"], ["m", "Aylık"]] as const).map(([k, l]) => (
             <button key={k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setOff(0); }}>{l}</button>

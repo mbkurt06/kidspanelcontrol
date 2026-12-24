@@ -380,6 +380,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
   }
   const items = p.r.items ?? [];
   const ans = (i: number) => (p.r.answers ?? []).find((a) => a.i === i);
+  const fracOf = (it: RItem) => { const a = ans(it.i); return Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0))); };
   const open = items.filter((it) => OPEN.has(it.method));
   const wmax = open.reduce((a, it) => a + (Number(it.points) || 0), 0);
   const auto = open.reduce((a, it) => a + (Number(ans(it.i)?.score) || 0) * (Number(it.points) || 0), 0);
@@ -399,6 +400,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
   const [hist, setHist] = useState<Map<string, { n: number; ok: number; last: string }> | null>(null);
   const [solOpen, setSolOpen] = useState<Record<number, boolean>>({});
   const [allOpen, setAllOpen] = useState(false);
+  const [filt, setFilt] = useState<"all" | "ok" | "bad" | "new" | "rep" | "wl">("all");
   useEffect(() => {
     const its = p.r.items ?? [];
     const ids = (k: "item" | "card" | "sentence") => [...new Set(its.map((it) => it[k]).filter((x): x is string => !!x))];
@@ -429,7 +431,23 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
           {fmt(p.r.finished_at)} · {p.r.max_score != null ? `${n1(p.r.score)} / ${n1(p.r.max_score)} puan${p.r.grade ? ` · not ${p.r.grade}` : ""}` : `${p.r.correct}/${p.r.questions} doğru`}
           {p.r.seconds ? ` · ${hm(p.r.seconds)} sürdü` : ""} · +{p.r.earned_minutes ?? 0} dk
         </span>
-        {newN != null && <span className="small">{real.length} soru · 🆕 {newN} yeni · 🔁 {real.length - newN} tekrar{wrongPick ? ` (${wrongPick}'i yanlış listesinden)` : ""} · ✓ {p.r.correct} doğru · ✗ {Math.max(0, real.length - p.r.correct)} yanlış</span>}
+        {(() => {
+          // üstteki sayılara basınca liste o gruba süzülür; tekrar basınca hepsi
+          const okN = real.filter((it) => fracOf(it) >= 0.999).length;
+          const chip = (k: typeof filt, label: string) => (
+            <button type="button" className={`chip small ${filt === k ? "on" : ""}`} onClick={() => setFilt(filt === k ? "all" : k)}>{label}</button>
+          );
+          return (
+            <div className="row gap-xs" style={{ flexWrap: "wrap" }}>
+              {chip("all", `${real.length} soru`)}
+              {chip("ok", `✓ ${okN} doğru`)}
+              {chip("bad", `✗ ${real.length - okN} yanlış`)}
+              {newN != null && chip("new", `🆕 ${newN} yeni`)}
+              {newN != null && chip("rep", `🔁 ${real.length - newN} tekrar`)}
+              {wrongPick > 0 && chip("wl", `❌ ${wrongPick} yanlış listesinden`)}
+            </div>
+          );
+        })()}
         {(p.r.exits?.length ?? 0) > 0 && <span className="tiny muted">🚪 {p.r.exits!.length} kez testten çıktı: {p.r.exits!.map((e) => {
           const t = new Date(e.at).toLocaleTimeString("tr-TR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
           return e.back ? `${t} (${Math.max(1, Math.round((new Date(e.back).getTime() - new Date(e.at).getTime()) / 60000))} dk dışarıda)` : `${t} (dönmedi)`;
@@ -439,7 +457,15 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
           <button className={allOpen ? "on" : ""} onClick={() => setAllOpen(true)}>Tümü çözümlerle</button>
         </div>
         {!allOpen && <span className="tiny muted">Ayrıntı ve çözüm için soruya bas.</span>}
-        {items.map((it) => {
+        {items.filter((it) => {
+          if (filt === "all") return true;
+          if (it.method === "intro") return false;
+          if (filt === "ok") return fracOf(it) >= 0.999;
+          if (filt === "bad") return fracOf(it) < 0.999;
+          if (filt === "wl") return it.pick === "wrong";
+          const seen = !!hist?.get(keyOf(it))?.n;
+          return filt === "new" ? !seen : seen;
+        }).map((it) => {
           const a = ans(it.i);
           const f = Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0)));
           const [q, right] = qa(it, p.cards, p.sents);
@@ -459,7 +485,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
                   // her sorunun hizasında: yeni mi / kaçıncı kez, önceki sonuçlar, nereden seçildi, süre
                   const h = hist?.get(keyOf(it));
                   const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
-                  const t = a?.sec != null ? ` · ⏱ ${a.sec >= 60 ? `${Math.floor(a.sec / 60)} dk ${a.sec % 60} sn` : `${a.sec} sn`}` : "";
+                  const t = "";
                   const hs = !hist ? "" : h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.ok}✓ ${h.n - h.ok}✗${isOpen ? ` · son ${fmt(h.last).slice(0, 5)}` : ""}` : "🆕 yeni";
                   return hs || t ? <><br /><span className="tiny muted">{hs}{from}{t}</span></> : null;
                 })()}
@@ -481,7 +507,8 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
                   </span> : null}
                 </>}
               </span>
-              <span className={`small ${free || f >= 0.999 ? "" : "danger-text"}`} style={{ whiteSpace: "pre-wrap", maxWidth: free ? "55%" : "40%", textAlign: "right" }}>{a?.given || "—"}</span>
+              <span className={`small ${free || f >= 0.999 ? "" : "danger-text"}`} style={{ whiteSpace: "pre-wrap", maxWidth: free ? "55%" : "40%", textAlign: "right" }}>{a?.given || "—"}
+                {a?.sec != null && <><br /><span className="tiny muted">⏱ {a.sec >= 60 ? `${Math.floor(a.sec / 60)} dk ${a.sec % 60} sn` : `${a.sec} sn`}</span></>}</span>
             </div>
           );
         })}

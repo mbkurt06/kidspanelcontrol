@@ -224,12 +224,8 @@ private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (Strin
         for (d in list) UnitRow(d) { onUnit(d.id) }
     }
     val own = s.decks.filter { it.book == null }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Title("Kendi destelerim")
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = { newDeck = true }) { Text("+ Yeni deste") }
-    }
-    if (own.isEmpty()) Muted("Henüz deste yok.")
+    // Çocuk deste/kelime ekleyemez; ebeveynin kitapsız desteleri burada
+    if (own.isNotEmpty()) Title("Diğer desteler")
     for (d in own) DeckRow(d) { onUnit(d.id) }
     if (newDeck) {
         var name by remember { mutableStateOf("") }
@@ -615,33 +611,9 @@ private fun DeckDetail(s: VState, d: VDeck, onBack: () -> Unit, onStudy: () -> U
             }
         }
     }
-    Card {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Title("Kelime ekle")
-            Muted("Her satıra bir kelime: ${Lang.name} - Almanca\nÖrnek: ${Lang.example}", 12)
-            OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().height(140.dp), placeholder = { Text("le chat - die Katze\nle chien - der Hund") })
-            if (text.isNotBlank()) Muted("${parsed.size} kelime algılandı", 12)
-            if (msg.isNotEmpty()) Text(msg, color = C.good, fontSize = 13.sp)
-            Button(enabled = parsed.isNotEmpty() && !busy, onClick = {
-                // Çift basmaya karşı: ekleme bitene kadar düğme kapalı, kutu hemen boşalır
-                busy = true
-                val list = parsed.map { Triple(it.first, it.second, null as String?) }
-                val before = text
-                text = ""
-                msg = "Ekleniyor…"
-                scope.launch {
-                    val n = withContext(Dispatchers.IO) { Vocab.addCards(d.id, list) }
-                    busy = false
-                    if (n != null) msg = if (n < list.size) "$n kelime eklendi (${list.size - n} zaten vardı)" else "$n kelime eklendi"
-                    else { text = before; msg = "Eklenemedi (internet?)" }
-                }
-            }) { Text(if (busy) "Ekleniyor…" else "Ekle") }
-        }
-    }
     Title("Kartlar")
-    if (d.cards.any { it.mine }) Muted("Kendi eklediğin kartı silmek için 🗑, düzeltmek için karta dokun.", 12)
     for (c in d.cards.asReversed()) {
-        Card(Modifier.clickable(enabled = c.mine) { edit = c }) {
+        Card {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(c.fr, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -653,7 +625,6 @@ private fun DeckDetail(s: VState, d: VDeck, onBack: () -> Unit, onStudy: () -> U
                     color = when { c.isNew -> C.muted; c.learned -> C.good; else -> C.warn }, fontSize = 12.sp,
                 )
                 TextButton(onClick = { tts.say(c.fr, Lang.locale) }) { Text("🔊") }
-                if (c.mine) TextButton(onClick = { askDelete = c }) { Text("🗑") }
             }
         }
     }

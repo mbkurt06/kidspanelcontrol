@@ -6,7 +6,7 @@ import { errorText, supabase } from "../lib/supabase";
 import { ChildChips } from "../components/ChildChips";
 import { LiveTests } from "../components/LiveTests";
 import { MinuteStepper } from "../components/MinuteStepper";
-import { MathText } from "../components/MathText";
+import { MathSolution, MathText } from "../components/MathText";
 import { useBackClose } from "../lib/useBackClose";
 import { ALL_SUBJECTS } from "../lib/subjects";
 import { UnitProgress } from "../components/UnitProgress";
@@ -394,6 +394,32 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
     p.onDone();
   }
   const secTitle = (k?: number) => (k != null && k >= 0 ? p.t?.sections?.[k]?.title : undefined);
+  // Her sorunun bu testten önceki geçmişi: kaç kez soruldu, kaç doğru, son ne zaman
+  const keyOf = (it: RItem) => it.item ?? it.card ?? it.sentence ?? "";
+  const [hist, setHist] = useState<Map<string, { n: number; ok: number; last: string }> | null>(null);
+  const [solOpen, setSolOpen] = useState<Record<number, boolean>>({});
+  useEffect(() => {
+    const its = p.r.items ?? [];
+    const ids = (k: "item" | "card" | "sentence") => [...new Set(its.map((it) => it[k]).filter((x): x is string => !!x))];
+    const q = (col: string, list: string[]) => list.length
+      ? supabase.from("vocab_answers").select(`${col},correct,at`).eq("child_id", p.r.child_id).lt("at", p.r.started_at).in(col, list).range(0, 9999)
+      : Promise.resolve({ data: [] as Record<string, unknown>[], error: null });
+    Promise.all([q("item_id", ids("item")), q("card_id", ids("card")), q("sentence_id", ids("sentence"))]).then((rs) => {
+      const m = new Map<string, { n: number; ok: number; last: string }>();
+      rs.forEach((r, k) => {
+        const col = ["item_id", "card_id", "sentence_id"][k];
+        for (const x of ((r.data ?? []) as unknown as Record<string, unknown>[])) {
+          const id = String(x[col]); const v = m.get(id) ?? { n: 0, ok: 0, last: "" };
+          v.n++; if (x.correct) v.ok++; if (String(x.at) > v.last) v.last = String(x.at);
+          m.set(id, v);
+        }
+      });
+      setHist(m);
+    });
+  }, [p.r.id]);
+  const real = items.filter((it) => it.method !== "intro");
+  const newN = hist ? real.filter((it) => !hist.get(keyOf(it))?.n).length : null;
+  const wrongPick = real.filter((it) => it.pick === "wrong").length;
   return createPortal(
     <div className="sheet-backdrop" onClick={p.onClose}>
       <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "92vh", overflowY: "auto" }}>
@@ -402,6 +428,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
           {fmt(p.r.finished_at)} · {p.r.max_score != null ? `${n1(p.r.score)} / ${n1(p.r.max_score)} puan${p.r.grade ? ` · not ${p.r.grade}` : ""}` : `${p.r.correct}/${p.r.questions} doğru`}
           {p.r.seconds ? ` · ${Math.round(p.r.seconds / 60)} dk sürdü` : ""} · +{p.r.earned_minutes ?? 0} dk
         </span>
+        {newN != null && <span className="small">{real.length} soru · 🆕 {newN} yeni · 🔁 {real.length - newN} tekrar{wrongPick ? ` (${wrongPick}'i yanlış listesinden)` : ""} · ✓ {p.r.correct} doğru · ✗ {Math.max(0, real.length - p.r.correct)} yanlış</span>}
         {(p.r.exits?.length ?? 0) > 0 && <span className="tiny muted">🚪 {p.r.exits!.length} kez testten çıktı: {p.r.exits!.map((e) => {
           const t = new Date(e.at).toLocaleTimeString("tr-TR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
           return e.back ? `${t} (${Math.max(1, Math.round((new Date(e.back).getTime() - new Date(e.at).getTime()) / 60000))} dk dışarıda)` : `${t} (dönmedi)`;
@@ -417,11 +444,31 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
               <b className={free ? "" : f >= 0.999 ? "good-text" : f > 0 ? "" : "danger-text"}>{free ? "✍️" : f >= 0.999 ? "✓" : f > 0 ? "≈" : "✗"}</b>
               <span className="grow small">
                 <span className="muted">{it.i + 1}.{secTitle(it.sec) ? ` ${secTitle(it.sec)} ·` : ""} </span>
-                {it.pick && it.pick !== "new" ? <span className="tiny" title="Bu soru çocuğun geçmişine göre seçildi">{it.pick === "wrong" ? "❌ " : it.pick === "once" ? "↺ " : "✅ "}</span> : null}
-                {d.expr ? <MathText text={String(d.expr)} /> : q}
+                {d.expr ? <>{d.q ? <span className="tiny muted">{String(d.q)} </span> : null}<MathText text={String(d.expr)} /></> : q}
+                {(() => {
+                  if (!hist) return null;
+                  const h = hist.get(keyOf(it));
+                  const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
+                  return <><br /><span className="tiny muted">{h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.n}'de ${h.ok} doğru ${h.n - h.ok} yanlış · son ${fmt(h.last).slice(0, 5)}` : "🆕 ilk kez"}{from}</span></>;
+                })()}
+                {it.method === "mc" && Array.isArray(d.options) ? (
+                  <span className="stack" style={{ gap: 1, margin: "4px 0 0" }}>
+                    {(d.options as unknown[]).map((o, k) => {
+                      const ok = k === Number(d.answer) || (Array.isArray(d.also) && (d.also as unknown[]).map(Number).includes(k));
+                      const chosen = a?.given != null && String(a.given).trim() === String(o).trim();
+                      return <span key={k} className={`tiny ${ok ? "good-text" : chosen ? "danger-text" : "muted"}`}>{ok ? "✓" : chosen ? "✗" : "·"} <MathText text={String(o)} />{chosen ? " ← seçti" : ""}</span>;
+                    })}
+                  </span>
+                ) : null}
                 {!free && f < 0.999 && right ? <><br /><span className="tiny muted">doğrusu {right}</span></> : null}
                 {free && (d.model || d.answer) ? <><br /><span className="tiny muted">örnek: {String(d.model ?? d.answer)}</span></> : null}
                 {free && arr(d.check).length ? <><br /><span className="tiny muted">kontrol: {arr(d.check).join(" · ")}</span></> : null}
+                {typeof d.sol === "string" && d.sol.trim() ? <>
+                  <br /><button type="button" className="btn ghost small" style={{ padding: "2px 6px" }} onClick={() => setSolOpen((x) => ({ ...x, [it.i]: !x[it.i] }))}>{solOpen[it.i] ? "Çözümü gizle" : "Çözümü göster"}</button>
+                  {solOpen[it.i] && <span style={{ display: "block", background: "var(--surface-2, rgba(127,127,127,.08))", borderRadius: 8, padding: "6px 8px", marginTop: 4 }}>
+                    {p.t?.subject === "math" || it.method === "rechnen" ? <MathSolution sol={String(d.sol)} /> : <span className="small" style={{ whiteSpace: "pre-wrap" }}>{String(d.sol)}</span>}
+                  </span>}
+                </> : null}
               </span>
               <span className={`small ${free || f >= 0.999 ? "" : "danger-text"}`} style={{ whiteSpace: "pre-wrap", maxWidth: free ? "55%" : "40%", textAlign: "right" }}>{a?.given || "—"}</span>
             </div>

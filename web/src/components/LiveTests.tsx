@@ -169,6 +169,16 @@ function LiveSheet({ l, child, onClose, now }: { l: Live; child: string; onClose
   const st = stats(l);
   const [cards, setCards] = useState<Record<string, { fr: string; de: string }>>({});
   const items = l.run.items ?? [];
+  // cümle soruları (cümle kur / çeviri): metinleri ayrıca yükle
+  const [sents, setSents] = useState<Record<string, { fr: string; de: string }>>({});
+  useEffect(() => {
+    const ids = [...new Set(items.map((x) => x.sentence).filter(Boolean))] as string[];
+    const need = ids.filter((id) => !sents[id]);
+    if (!need.length) return;
+    supabase.from("vocab_sentences").select("id,fr,de").in("id", need).then(({ data }) => {
+      setSents((c) => ({ ...c, ...Object.fromEntries(((data ?? []) as { id: string; fr: string; de: string }[]).map((x) => [x.id, { fr: x.fr, de: x.de }])) }));
+    });
+  }, [l.run.id, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ids = [...new Set(items.map((x) => x.card).filter(Boolean))] as string[];
     const need = ids.filter((id) => !cards[id]);
@@ -184,12 +194,14 @@ function LiveSheet({ l, child, onClose, now }: { l: Live; child: string; onClose
     if (!it) return "";
     const d = (it.data ?? {}) as Record<string, unknown>;
     if (it.card) { const c = cards[it.card]; return c ? (it.dir === "de_fr" ? c.de : c.fr) : "…"; }
+    if (it.sentence) { const c = sents[it.sentence]; return c ? (it.dir === "fr_de" ? c.fr : c.de) : "…"; }
     return String(d.expr || d.def || d.q || d.s || d.text || "").slice(0, 120);
   }
   function right(it?: Item): string {
     if (!it) return "";
     const d = (it.data ?? {}) as Record<string, unknown>;
     if (it.card) { const c = cards[it.card]; return c ? (it.dir === "de_fr" ? c.fr : c.de) : ""; }
+    if (it.sentence) { const c = sents[it.sentence]; return c ? (it.dir === "fr_de" ? c.de : c.fr) : ""; }
     if (Array.isArray(d.options) && typeof d.answer === "number") return String((d.options as string[])[d.answer] ?? "");
     if (it.method === "begriff") return String(d.term ?? "");
     return d.answer != null && typeof d.answer !== "object" ? String(d.answer) : "";

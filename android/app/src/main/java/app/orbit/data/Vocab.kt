@@ -347,7 +347,7 @@ object Vocab {
 
     /** Cümle cevabı: noktalama / büyük harf önemsiz; aksan eksikse ya da 1–2 harf hatası varsa doğru sayılır (notla) */
     fun checkSentence(answer: String, expected: String): Check {
-        fun clean(x: String) = x.lowercase().replace("’", "'").replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex("\\s+"), " ").trim()
+        fun clean(x: String) = x.lowercase().replace("’", "'").replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ").replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex("\\s+"), " ").trim()
         val a = clean(answer); val e = clean(expected)
         if (a.isEmpty()) return Check(Grade.WRONG, null)
         if (a == e) return Check(Grade.OK, null)
@@ -417,7 +417,11 @@ object Vocab {
     data class Check(val grade: Grade, val note: String?)
 
     private val ARTICLES = listOf("l'", "l’", "le ", "la ", "les ", "un ", "une ", "des ", "der ", "die ", "das ", "ein ", "eine ", "den ", "dem ")
-    fun norm(x: String) = x.trim().lowercase().replace(Regex("\\s+"), " ").trimEnd('.', '!', '?', ',', ';')
+    /** Karşılaştırma için: küçük harf, kesme işareti tek tip, parantez içi notlar ve noktalama (.,!?;:«»… - vb.) yok sayılır */
+    fun norm(x: String) = x.lowercase().replace('’', '\'').replace('`', '\'').replace('´', '\'')
+        .replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+        .replace(Regex("[.,!?;:¿¡«»\"“”„…–—\\-]"), " ")
+        .replace(Regex("\\s+"), " ").trim()
     fun noAccent(x: String) = java.text.Normalizer.normalize(x.replace("œ", "oe").replace("æ", "ae").replace("ß", "ss"), java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "").replace("’", "'")
     private fun noArticle(x: String): String { val l = x.replace("’", "'"); for (a in ARTICLES) if (l.startsWith(a.replace("’", "'"))) return l.removePrefix(a.replace("’", "'")).trim(); return l }
@@ -444,7 +448,8 @@ object Vocab {
         val a = norm(bare(answer)).ifEmpty { norm(answer) }
         if (a.isEmpty()) return Check(Grade.WRONG, null)
         val parts = listOf(expected) + expected.split('/', ';', ',')
-        val alts = (parts.map { norm(it) } + parts.map { norm(bare(it)) }).filter { it.isNotEmpty() }.distinct()
+        // "(denn)" gibi isteğe bağlı kısımlar: yazılsa da yazılmasa da doğru
+        val alts = (parts.map { norm(it) } + parts.map { norm(bare(it)) } + parts.map { norm(it.replace("(", " ").replace(")", " ")) }).filter { it.isNotEmpty() }.distinct()
         if (alts.any { it == a }) return Check(Grade.OK, null)
         alts.firstOrNull { noAccent(it) == noAccent(a) }?.let { return Check(Grade.NEAR, "Doğru sayıldı, aksanla: $it") }
         alts.firstOrNull { noArticle(it) == noArticle(a) || noAccent(noArticle(it)) == noAccent(noArticle(a)) }?.let { return Check(Grade.NEAR, "Doğru sayıldı, artikelle: $it") }

@@ -441,7 +441,9 @@ fun MathQ(q: VQ, mode: String, onResult: (VAns) -> Unit) {
 private fun McQ(q: VQ, onResult: (VAns) -> Unit) {
     val d = q.data!!
     val opts = remember(q.i) {
-        if (q.method == "mc") d.optJSONArray("options").strs().mapIndexed { k, s -> s to (k == d.optInt("answer")) }.shuffled()
+        // "also": aynı derecede doğru kabul edilen başka şıklar
+        if (q.method == "mc") { val also = d.optJSONArray("also")?.let { x -> (0 until x.length()).map { x.optInt(it) }.toSet() } ?: emptySet()
+            d.optJSONArray("options").strs().mapIndexed { k, s -> s to (k == d.optInt("answer") || k in also) }.shuffled() }
         else (listOf(d.optString("answer") to true) + d.optJSONArray("wrong").strs().take(3).map { it to false }).shuffled()
     }
     var pick by remember { mutableStateOf<Int?>(null) }

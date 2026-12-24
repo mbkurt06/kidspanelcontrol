@@ -677,7 +677,7 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
             <div className="an-grid">
               <div><span>Test</span><b>{br.length}</b></div>
               <div><span>Test süresi</span><b>{hm(br.reduce((a, r) => a + (r.seconds ?? 0), 0))}</b></div>
-              <div><span>Doğru · yanlış</span><b>{rq.ok} · {rq.n - rq.ok}{rq.n ? ` (%${Math.round((rq.ok * 100) / rq.n)})` : ""}</b></div>
+              <div><span>Çözülen soru</span><b>{rq.n}</b><span><span style={{ color: "var(--good)" }}>✓ {rq.ok}</span> · <span style={{ color: "var(--bad)" }}>✗ {rq.n - rq.ok}</span>{rq.n ? ` · %${Math.round((rq.ok * 100) / rq.n)}` : ""}</span></div>
               <div><span>Testten kazanılan</span><b>{earnedT} dk</b></div>
             </div>
             {rq.n > 0 && <span className="tiny muted">Test soruları: {rq.n} · {rq.seen != null ? `${rq.n - rq.seen} yeni · ${rq.seen} tekrar` : ""}{q > rq.n ? ` · kendi çalışmasıyla toplam ${q} soru, %${q ? Math.round((ok * 100) / q) : 0} doğru` : ""}</span>}

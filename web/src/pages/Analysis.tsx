@@ -490,15 +490,30 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
                   return hs || t ? <><br /><span className="tiny muted">{hs}{from}{t}</span></> : null;
                 })()}
                 {isOpen && <>
-                  {it.method === "mc" && Array.isArray(d.options) ? (
-                    <span className="stack" style={{ gap: 1, margin: "4px 0 0" }}>
-                      {(d.options as unknown[]).map((o, k) => {
-                        const ok = k === Number(d.answer) || (Array.isArray(d.also) && (d.also as unknown[]).map(Number).includes(k));
-                        const chosen = a?.given != null && String(a.given).trim() === String(o).trim();
-                        return <span key={k} className={`tiny ${ok ? "good-text" : chosen ? "danger-text" : "muted"}`}>{ok ? "✓" : chosen ? "✗" : "·"} <MathText text={String(o)} />{chosen ? " ← seçti" : ""}</span>;
-                      })}
-                    </span>
-                  ) : null}
+                  {(() => {
+                    // Seçenekler: çoktan seçmeli (mc), çok seçmeli (multi) ya da doğru cevap + yanlış şıklar (num vb.)
+                    const g = a?.given != null ? String(a.given).trim() : "";
+                    let opts: { t: string; ok: boolean; chosen: boolean }[] = [];
+                    if (Array.isArray(d.options) && (it.method === "mc" || it.method === "multi")) {
+                      const right = it.method === "multi" ? new Set(Array.isArray(d.answer) ? (d.answer as unknown[]).map(Number) : [])
+                        : new Set([Number(d.answer), ...(Array.isArray(d.also) ? (d.also as unknown[]).map(Number) : [])]);
+                      opts = (d.options as unknown[]).map((o, k) => {
+                        const t = String(o).trim();
+                        const chosen = it.method === "multi" ? g.split(/\s*[;|]\s*|,\s+/).includes(t) || (g.includes(t) && t.length > 1) : g === t;
+                        return { t, ok: right.has(k), chosen };
+                      });
+                    } else if (Array.isArray(d.wrong) && (d.wrong as unknown[]).length && d.answer != null) {
+                      opts = [String(d.answer), ...(d.wrong as unknown[]).slice(0, 3).map(String)].map((t, k) => ({ t, ok: k === 0, chosen: g === t.trim() }));
+                    }
+                    if (!opts.length) return null;
+                    return (
+                      <span className="stack" style={{ gap: 1, margin: "4px 0 0" }}>
+                        <span className="tiny muted">Seçenekler</span>
+                        {opts.map((o, k) => <span key={k} className={`tiny ${o.ok ? "good-text" : o.chosen ? "danger-text" : "muted"}`}>{o.ok ? "✓" : o.chosen ? "✗" : "·"} <MathText text={o.t} />{o.chosen ? " ← seçti" : ""}</span>)}
+                      </span>
+                    );
+                  })()}
+                  {f >= 0.999 && right ? <><br /><span className="tiny muted">doğru cevap {right}</span></> : null}
                   {free && (d.model || d.answer) ? <><br /><span className="tiny muted">örnek: {String(d.model ?? d.answer)}</span></> : null}
                   {free && arr(d.check).length ? <><br /><span className="tiny muted">kontrol: {arr(d.check).join(" · ")}</span></> : null}
                   {typeof d.sol === "string" && d.sol.trim() ? <span style={{ display: "block", background: "var(--surface-2, rgba(127,127,127,.08))", borderRadius: 8, padding: "6px 8px", marginTop: 4 }}>

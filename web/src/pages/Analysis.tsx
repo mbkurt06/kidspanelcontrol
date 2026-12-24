@@ -467,7 +467,7 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
   const [mode, setMode] = useState<"d" | "w" | "m">("d");
   const [off, setOff] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
-  const [data, setData] = useState<{ s: HSess[]; r: HRun[]; t: HTask[] } | null>(null);
+  const [data, setData] = useState<{ s: HSess[]; r: HRun[] } | null>(null);
   const [err, setErr] = useState("");
 
   // çubuklar: [başlangıç, bitiş (dahil), etiket]
@@ -498,12 +498,11 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
       supabase.from("vocab_sessions").select("child_id,day,subject,seconds,cards,known,source,method,started_at,test_run_id").gte("day", from).lte("day", to).order("started_at").range(0, 19999),
       supabase.from("test_runs").select("id,child_id,test_id,questions,correct,earned_minutes,finished_at,score,max_score,grade,seen_n,seen24_n,seconds,started_at").eq("status", "done")
         .gte("finished_at", `${from}T00:00:00+01:00`).lte("finished_at", `${addDays(to, 1)}T00:00:00+01:00`).order("finished_at").range(0, 4999),
-      supabase.from("task_runs").select("id,child_id,day,status,granted_minutes,round,task:tasks(title)").gte("day", from).lte("day", to).order("day").range(0, 9999),
-    ]).then(([s, r, t]) => {
+    ]).then(([s, r]) => {
       if (!live) return;
-      const e = s.error || r.error || t.error;
+      const e = s.error || r.error;
       if (e) return setErr(errorText(e));
-      setData({ s: (s.data ?? []) as HSess[], r: (r.data ?? []) as HRun[], t: (t.data ?? []) as unknown as HTask[] });
+      setData({ s: (s.data ?? []) as HSess[], r: (r.data ?? []) as HRun[] });
     });
     return () => { live = false; };
   }, [from, to]);
@@ -511,7 +510,6 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
 
   const S = (data?.s ?? []).filter((x) => ids.has(x.child_id));
   const R = (data?.r ?? []).filter((x) => ids.has(x.child_id));
-  const T = (data?.t ?? []).filter((x) => ids.has(x.child_id));
   const inB = (d: string, b: [string, string, string]) => d >= b[0] && d <= b[1];
   const runDay = (r: HRun) => day(new Date(r.finished_at));
   const per = buckets.map((b) => kids.map((c) => S.filter((s) => s.child_id === c.id && inB(s.day, b)).reduce((x, s) => x + s.seconds, 0)));
@@ -524,10 +522,10 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
   const b = sel != null ? buckets[sel] : null;
   const bs = b ? S.filter((s) => inB(s.day, b)) : [];
   const br = b ? R.filter((r) => inB(runDay(r), b)) : [];
-  const bt = b ? T.filter((t) => inB(t.day, b)) : [];
   const q = bs.reduce((a, s) => a + s.cards, 0), ok = bs.reduce((a, s) => a + s.known, 0);
   const earnedT = br.reduce((a, r) => a + (r.earned_minutes ?? 0), 0);
-  const earnedTask = bt.filter((t) => t.status === "approved").reduce((a, t) => a + Math.max(0, t.granted_minutes ?? 0), 0);
+  const rq = { n: br.reduce((a, r) => a + r.questions, 0), ok: br.reduce((a, r) => a + r.correct, 0),
+    seen: br.some((r) => r.seen_n != null) ? br.reduce((a, r) => a + (r.seen_n ?? 0), 0) : null };
   const subj = ALL_SUBJECTS.map((x) => x.code).map((c) => {
     const ss = bs.filter((s) => (s.subject ?? "fr") === c);
     return { c, sec: ss.reduce((a, s) => a + s.seconds, 0), n: ss.reduce((a, s) => a + s.cards, 0), ok: ss.reduce((a, s) => a + s.known, 0) };
@@ -539,7 +537,6 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
     ...br.map((r) => ({ at: r.finished_at, k: "r" as const, r })),
     ...free.map((s) => ({ at: s.started_at, k: "s" as const, s })),
   ].sort((x, y) => x.at.localeCompare(y.at));
-  const ST: Record<string, string> = { approved: "✅ onaylandı", submitted: "⏳ onay bekliyor", open: "◻️ yapılmadı", started: "▶️ başladı", rejected: "↩️ geri gönderildi", expired: "⌛ yapılmadı", failed: "❌ başarısız", claimed: "· başkası yaptı" };
 
   return createPortal(
     <div className="sheet-backdrop" onClick={p.onClose}>
@@ -577,11 +574,12 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
           <section className="card stack" style={{ gap: 8 }}>
             <b>{b[0] === b[1] ? new Date(b[0] + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" }) : `${dm(b[0])} – ${dm(b[1])}`} · {hm(bs.reduce((a, s) => a + s.seconds, 0))}</b>
             <div className="an-grid">
-              <div><span>Soru · doğru</span><b>{q} · %{q ? Math.round((ok * 100) / q) : 0}</b></div>
               <div><span>Test</span><b>{br.length}</b></div>
+              <div><span>Test süresi</span><b>{hm(br.reduce((a, r) => a + (r.seconds ?? 0), 0))}</b></div>
+              <div><span>Doğru · yanlış</span><b>{rq.ok} · {rq.n - rq.ok}{rq.n ? ` (%${Math.round((rq.ok * 100) / rq.n)})` : ""}</b></div>
               <div><span>Testten kazanılan</span><b>{earnedT} dk</b></div>
-              <div><span>Görevlerden</span><b>{earnedTask} dk</b></div>
             </div>
+            {rq.n > 0 && <span className="tiny muted">Test soruları: {rq.n} · {rq.seen != null ? `${rq.n - rq.seen} yeni · ${rq.seen} tekrar` : ""}{q > rq.n ? ` · kendi çalışmasıyla toplam ${q} soru, %${q ? Math.round((ok * 100) / q) : 0} doğru` : ""}</span>}
 
             <span className="small muted">Testler ve çalışmalar</span>
             {!lines.length && <span className="tiny muted">Bu dönemde çalışma yok.</span>}
@@ -607,13 +605,6 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
               </div>
             ))}
 
-            {bt.length > 0 && <span className="small muted">Görevler</span>}
-            {bt.map((t) => (
-              <div key={t.id} className="row" style={{ justifyContent: "space-between", fontSize: 13 }}>
-                <span>{b[0] !== b[1] ? `${dm(t.day)} · ` : ""}{many ? `${name(t.child_id)} · ` : ""}{t.task?.title ?? "Görev"}{(t.round ?? 1) > 1 ? ` · ${t.round}. tur` : ""}</span>
-                <span className="tiny muted">{ST[t.status] ?? t.status}{t.status === "approved" && t.granted_minutes ? ` · ${t.granted_minutes} dk` : ""}</span>
-              </div>
-            ))}
           </section>
         )}
       </div>

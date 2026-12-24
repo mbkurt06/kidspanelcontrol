@@ -93,7 +93,7 @@ data class VQ(
     val item: String? = null, val data: JSONObject? = null, val sec: Int = -1, val points: Double = 0.0,
 )
 /** Bir sorunun ilk cevabı */
-data class VAns(val q: VQ, val correct: Boolean, val given: String? = null, val score: Double? = null) {
+data class VAns(val q: VQ, val correct: Boolean, val given: String? = null, val score: Double? = null, /** bu soruya harcanan süre (sn) */ val sec: Int? = null) {
     /** 0–1 arası puan payı */
     val frac: Double get() = score ?: if (correct) 1.0 else 0.0
 }
@@ -257,7 +257,7 @@ object Vocab {
     private fun answersJson(answers: List<VAns>) = JSONArray().apply {
         for (a in answers) put(JSONObject().put("correct", a.correct).put("method", a.q.method).put("dir", a.q.dir)
             .put("given", a.given ?: JSONObject.NULL).put("i", a.q.i)
-            .apply { a.q.card?.let { put("card", it.id) }; a.q.sent?.let { put("sentence", it.id) }; a.q.item?.let { put("item", it) }; a.score?.let { put("score", it) } })
+            .apply { a.q.card?.let { put("card", it.id) }; a.q.sent?.let { put("sentence", it.id) }; a.q.item?.let { put("item", it) }; a.score?.let { put("score", it) }; a.sec?.let { put("sec", it) } })
     }
 
     /** Kendi çalışması bitti (6 yöntemin hepsi): cevaplar, ilerleme, oturum */

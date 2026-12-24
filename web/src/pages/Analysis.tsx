@@ -18,7 +18,7 @@ type Card = { id: string; deck_id: string; fr: string; de: string };
 type SItem = { id: string; deck_id: string; type: string; data: Record<string, unknown> };
 type Prog = { child_id: string; card_id: string; box: number; wrong_count: number; right_count: number };
 type Test = { id: string; name: string; subject: string | null; kind: string; sections: { title?: string }[] | null };
-type RAns = { i?: number; correct?: boolean; score?: number; given?: string | null };
+type RAns = { i?: number; correct?: boolean; score?: number; given?: string | null; sec?: number };
 type RItem = { i: number; sec?: number; pick?: string | null; method: string; points?: number; card?: string; sentence?: string; dir?: string; item?: string; data?: Record<string, unknown> };
 type Run = {
   id: string; child_id: string; test_id: string; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null;
@@ -426,7 +426,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
         <h2>{p.t?.name ?? "Test"} · {p.child}</h2>
         <span className="muted small">
           {fmt(p.r.finished_at)} · {p.r.max_score != null ? `${n1(p.r.score)} / ${n1(p.r.max_score)} puan${p.r.grade ? ` · not ${p.r.grade}` : ""}` : `${p.r.correct}/${p.r.questions} doğru`}
-          {p.r.seconds ? ` · ${Math.round(p.r.seconds / 60)} dk sürdü` : ""} · +{p.r.earned_minutes ?? 0} dk
+          {p.r.seconds ? ` · ${hm(p.r.seconds)} sürdü` : ""} · +{p.r.earned_minutes ?? 0} dk
         </span>
         {newN != null && <span className="small">{real.length} soru · 🆕 {newN} yeni · 🔁 {real.length - newN} tekrar{wrongPick ? ` (${wrongPick}'i yanlış listesinden)` : ""} · ✓ {p.r.correct} doğru · ✗ {Math.max(0, real.length - p.r.correct)} yanlış</span>}
         {(p.r.exits?.length ?? 0) > 0 && <span className="tiny muted">🚪 {p.r.exits!.length} kez testten çıktı: {p.r.exits!.map((e) => {
@@ -449,7 +449,8 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
                   if (!hist) return null;
                   const h = hist.get(keyOf(it));
                   const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
-                  return <><br /><span className="tiny muted">{h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.n}'de ${h.ok} doğru ${h.n - h.ok} yanlış · son ${fmt(h.last).slice(0, 5)}` : "🆕 ilk kez"}{from}</span></>;
+                  const t = a?.sec != null ? ` · ⏱ ${a.sec >= 60 ? `${Math.floor(a.sec / 60)} dk ${a.sec % 60} sn` : `${a.sec} sn`}` : "";
+                  return <><br /><span className="tiny muted">{h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.n}'de ${h.ok} doğru ${h.n - h.ok} yanlış · son ${fmt(h.last).slice(0, 5)}` : "🆕 ilk kez"}{from}{t}</span></>;
                 })()}
                 {it.method === "mc" && Array.isArray(d.options) ? (
                   <span className="stack" style={{ gap: 1, margin: "4px 0 0" }}>

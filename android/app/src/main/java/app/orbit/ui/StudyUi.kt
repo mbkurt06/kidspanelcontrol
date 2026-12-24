@@ -117,7 +117,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
                 val o = p.optJSONObject(k) ?: continue
                 val q = run.items.firstOrNull { it.i == o.optInt("i", -1) } ?: continue
                 put(q.i, VAns(q, o.optBoolean("correct"), o.optString("given").takeIf { !o.isNull("given") && it.isNotEmpty() },
-                    if (o.has("score")) o.optDouble("score") else null))
+                    if (o.has("score")) o.optDouble("score") else null, if (o.has("sec")) o.optInt("sec") else null))
             }
         }
     }
@@ -128,14 +128,15 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     // Görev testinde süre: çıkış / arka plan / güncelleme arasında birikir (telefonda saklanır), yalnız ekran açıkken sayılır
     val tkey = run.test?.let { "tsec_${it.testRunId}" }
     val seg = remember { longArrayOf(System.currentTimeMillis()) }
-    fun bank() {
-        if (tkey == null || finished || seg[0] == 0L) return
+    fun bank(): Int {
+        if (tkey == null || finished || seg[0] == 0L) return 0
         val now = System.currentTimeMillis()
         // tek seferde en fazla 15 dk sayılır (ekran açık unutulursa)
         val add = ((now - seg[0]) / 1000).coerceIn(0, 15 * 60).toInt()
         val p = app.orbit.data.Store.prefs()
         p.edit().putInt(tkey, p.getInt(tkey, 0) + add).apply()
         seg[0] = now
+        return add
     }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(Unit) { Speak.on = Speak.pref() }
@@ -157,8 +158,10 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     }
 
     fun record(res: List<VAns>) {
-        for (a in res) if (a.q.i !in answers) answers[a.q.i] = a
-        bank()
+        // her soruya harcanan süre: son cevaptan bu cevaba kadar (eşleştirmede gruba bölünür)
+        val spent = bank()
+        val fresh = res.filter { it.q.i !in answers }
+        for (a in fresh) answers[a.q.i] = if (tkey != null) a.copy(sec = spent / maxOf(1, fresh.size)) else a
         run.test?.let { t -> val snap = answers.values.toList(); scope.launch(Dispatchers.IO) { Vocab.saveProgress(t, snap) } }
         val done = res.map { it.q.i }.toSet()
         val wrong = res.filter { !it.correct }.map { it.q }

@@ -398,6 +398,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
   const keyOf = (it: RItem) => it.item ?? it.card ?? it.sentence ?? "";
   const [hist, setHist] = useState<Map<string, { n: number; ok: number; last: string }> | null>(null);
   const [solOpen, setSolOpen] = useState<Record<number, boolean>>({});
+  const [allOpen, setAllOpen] = useState(false);
   useEffect(() => {
     const its = p.r.items ?? [];
     const ids = (k: "item" | "card" | "sentence") => [...new Set(its.map((it) => it[k]).filter((x): x is string => !!x))];
@@ -433,43 +434,52 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
           const t = new Date(e.at).toLocaleTimeString("tr-TR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
           return e.back ? `${t} (${Math.max(1, Math.round((new Date(e.back).getTime() - new Date(e.at).getTime()) / 60000))} dk dışarıda)` : `${t} (dönmedi)`;
         }).join(" · ")}</span>}
+        <div className="report-seg" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
+          <button className={!allOpen ? "on" : ""} onClick={() => { setAllOpen(false); setSolOpen({}); }}>Kısa liste</button>
+          <button className={allOpen ? "on" : ""} onClick={() => setAllOpen(true)}>Tümü çözümlerle</button>
+        </div>
+        {!allOpen && <span className="tiny muted">Ayrıntı ve çözüm için soruya bas.</span>}
         {items.map((it) => {
           const a = ans(it.i);
           const f = Math.max(0, Math.min(1, a?.score ?? (a?.correct ? 1 : 0)));
           const [q, right] = qa(it, p.cards, p.sents);
           const free = OPEN.has(it.method);
           const d = it.data ?? {};
+          const isOpen = allOpen || !!solOpen[it.i];
+          const toggle = () => { if (!allOpen) setSolOpen((x) => ({ ...x, [it.i]: !x[it.i] })); };
           return (
-            <div key={it.i} className="live-row">
+            <div key={it.i} className="live-row" role="button" tabIndex={0} style={{ cursor: allOpen ? undefined : "pointer" }} onClick={toggle}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}>
               <b className={free ? "" : f >= 0.999 ? "good-text" : f > 0 ? "" : "danger-text"}>{free ? "✍️" : f >= 0.999 ? "✓" : f > 0 ? "≈" : "✗"}</b>
               <span className="grow small">
                 <span className="muted">{it.i + 1}.{secTitle(it.sec) ? ` ${secTitle(it.sec)} ·` : ""} </span>
-                {d.expr ? <>{d.q ? <span className="tiny muted">{String(d.q)} </span> : null}<MathText text={String(d.expr)} /></> : q}
-                {(() => {
-                  if (!hist) return null;
-                  const h = hist.get(keyOf(it));
-                  const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
-                  const t = a?.sec != null ? ` · ⏱ ${a.sec >= 60 ? `${Math.floor(a.sec / 60)} dk ${a.sec % 60} sn` : `${a.sec} sn`}` : "";
-                  return <><br /><span className="tiny muted">{h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.n}'de ${h.ok} doğru ${h.n - h.ok} yanlış · son ${fmt(h.last).slice(0, 5)}` : "🆕 ilk kez"}{from}{t}</span></>;
-                })()}
-                {it.method === "mc" && Array.isArray(d.options) ? (
-                  <span className="stack" style={{ gap: 1, margin: "4px 0 0" }}>
-                    {(d.options as unknown[]).map((o, k) => {
-                      const ok = k === Number(d.answer) || (Array.isArray(d.also) && (d.also as unknown[]).map(Number).includes(k));
-                      const chosen = a?.given != null && String(a.given).trim() === String(o).trim();
-                      return <span key={k} className={`tiny ${ok ? "good-text" : chosen ? "danger-text" : "muted"}`}>{ok ? "✓" : chosen ? "✗" : "·"} <MathText text={String(o)} />{chosen ? " ← seçti" : ""}</span>;
-                    })}
-                  </span>
-                ) : null}
+                {!isOpen && it.pick && it.pick !== "new" ? <span className="tiny" title="Bu soru çocuğun geçmişine göre seçildi">{it.pick === "wrong" ? "❌ " : it.pick === "once" ? "↺ " : "✅ "}</span> : null}
+                {d.expr ? <>{isOpen && d.q ? <span className="tiny muted">{String(d.q)} </span> : null}<MathText text={String(d.expr)} /></> : q}
                 {!free && f < 0.999 && right ? <><br /><span className="tiny muted">doğrusu {right}</span></> : null}
-                {free && (d.model || d.answer) ? <><br /><span className="tiny muted">örnek: {String(d.model ?? d.answer)}</span></> : null}
-                {free && arr(d.check).length ? <><br /><span className="tiny muted">kontrol: {arr(d.check).join(" · ")}</span></> : null}
-                {typeof d.sol === "string" && d.sol.trim() ? <>
-                  <br /><button type="button" className="btn ghost small" style={{ padding: "2px 6px" }} onClick={() => setSolOpen((x) => ({ ...x, [it.i]: !x[it.i] }))}>{solOpen[it.i] ? "Çözümü gizle" : "Çözümü göster"}</button>
-                  {solOpen[it.i] && <span style={{ display: "block", background: "var(--surface-2, rgba(127,127,127,.08))", borderRadius: 8, padding: "6px 8px", marginTop: 4 }}>
-                    {p.t?.subject === "math" || it.method === "rechnen" ? <MathSolution sol={String(d.sol)} /> : <span className="small" style={{ whiteSpace: "pre-wrap" }}>{String(d.sol)}</span>}
-                  </span>}
-                </> : null}
+                {isOpen && <>
+                  {(() => {
+                    if (!hist) return null;
+                    const h = hist.get(keyOf(it));
+                    const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
+                    const t = a?.sec != null ? ` · ⏱ ${a.sec >= 60 ? `${Math.floor(a.sec / 60)} dk ${a.sec % 60} sn` : `${a.sec} sn`}` : "";
+                    return <><br /><span className="tiny muted">{h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.n}'de ${h.ok} doğru ${h.n - h.ok} yanlış · son ${fmt(h.last).slice(0, 5)}` : "🆕 ilk kez"}{from}{t}</span></>;
+                  })()}
+                  {it.method === "mc" && Array.isArray(d.options) ? (
+                    <span className="stack" style={{ gap: 1, margin: "4px 0 0" }}>
+                      {(d.options as unknown[]).map((o, k) => {
+                        const ok = k === Number(d.answer) || (Array.isArray(d.also) && (d.also as unknown[]).map(Number).includes(k));
+                        const chosen = a?.given != null && String(a.given).trim() === String(o).trim();
+                        return <span key={k} className={`tiny ${ok ? "good-text" : chosen ? "danger-text" : "muted"}`}>{ok ? "✓" : chosen ? "✗" : "·"} <MathText text={String(o)} />{chosen ? " ← seçti" : ""}</span>;
+                      })}
+                    </span>
+                  ) : null}
+                  {free && (d.model || d.answer) ? <><br /><span className="tiny muted">örnek: {String(d.model ?? d.answer)}</span></> : null}
+                  {free && arr(d.check).length ? <><br /><span className="tiny muted">kontrol: {arr(d.check).join(" · ")}</span></> : null}
+                  {typeof d.sol === "string" && d.sol.trim() ? <span style={{ display: "block", background: "var(--surface-2, rgba(127,127,127,.08))", borderRadius: 8, padding: "6px 8px", marginTop: 4 }}>
+                    <span className="tiny muted">Çözüm</span>
+                    {p.t?.subject === "math" || it.method === "rechnen" ? <MathSolution sol={String(d.sol)} /> : <span className="small" style={{ display: "block", whiteSpace: "pre-wrap" }}>{String(d.sol)}</span>}
+                  </span> : null}
+                </>}
               </span>
               <span className={`small ${free || f >= 0.999 ? "" : "danger-text"}`} style={{ whiteSpace: "pre-wrap", maxWidth: free ? "55%" : "40%", textAlign: "right" }}>{a?.given || "—"}</span>
             </div>

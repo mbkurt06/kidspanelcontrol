@@ -4,12 +4,13 @@ import { useFamily } from "../lib/family";
 import { supabase } from "../lib/supabase";
 import { useBackClose } from "../lib/useBackClose";
 import { MathText } from "./MathText";
+import { QDetail, QLine, secText, useQuestionHistory } from "./QuestionInfo";
 import { ALL_SUBJECTS } from "../lib/subjects";
 
 const LNAME: Record<string, string> = Object.fromEntries(ALL_SUBJECTS.map((x) => [x.code, x.label]));
 
-type Ans = { i?: number; correct?: boolean; score?: number; given?: string | null; card?: string; method?: string };
-type Item = { i: number; sec?: number; method: string; points?: number; card?: string; dir?: string; data?: Record<string, unknown> };
+type Ans = { i?: number; correct?: boolean; score?: number; given?: string | null; card?: string; method?: string; sec?: number };
+type Item = { i: number; sec?: number; method: string; points?: number; card?: string; item?: string; sentence?: string; pick?: string | null; dir?: string; data?: Record<string, unknown> };
 type Run = {
   id: string; child_id: string; test_id: string; task_run_id: string | null; questions: number; started_at: string; progress_at: string | null;
   answers: Ans[] | null; items: Item[] | null; attempt: number; paused_at: string | null; exits?: { at: string; back?: string }[] | null;
@@ -177,6 +178,8 @@ function LiveSheet({ l, child, onClose, now }: { l: Live; child: string; onClose
     });
   }, [l.run.id, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const ans = (l.run.answers ?? []).filter((a) => a.i != null).slice().reverse();
+  const hist = useQuestionHistory(l.run.child_id, l.run.started_at, items, l.run.id);
+  const [open, setOpen] = useState<Record<number, boolean>>({});
   function qText(it?: Item): string {
     if (!it) return "";
     const d = (it.data ?? {}) as Record<string, unknown>;
@@ -200,20 +203,32 @@ function LiveSheet({ l, child, onClose, now }: { l: Live; child: string; onClose
           {st.school ? ` · ${n1(st.score)}/${n1(st.maxDone)} puan · şu an not ${st.grade}` : ` · %${Math.round(st.pct)}`}
           {l.test ? ` · şimdilik ${st.earned} dk` : ""}
         </span>
-        <span className="tiny muted">{l.run.progress_at ? `Son cevap ${ago(l.run.progress_at, now)}` : "Henüz cevap yok"} · kendiliğinden yenilenir</span>
+        <span className="tiny muted">{l.run.progress_at ? `Son cevap ${ago(l.run.progress_at, now)}` : "Henüz cevap yok"} · kendiliğinden yenilenir · ayrıntı ve çözüm için soruya bas</span>
+        {hist && ans.length > 0 && (() => {
+          const done = ans.map((a) => items.find((x) => x.i === a.i)).filter((x): x is Item => !!x);
+          const nw = done.filter((it) => !hist.get(it.item ?? it.card ?? it.sentence ?? "")?.n).length;
+          const wl = done.filter((it) => it.pick === "wrong").length;
+          const sec = ans.reduce((t, a) => t + (a.sec ?? 0), 0);
+          return <span className="small">🆕 {nw} yeni · 🔁 {done.length - nw} tekrar{wl ? ` (${wl}'i yanlış listesinden)` : ""}{sec ? ` · ⏱ ${secText(sec)}` : ""}</span>;
+        })()}
         {!ans.length && <p className="muted small">Henüz cevaplanan soru yok.</p>}
         {ans.map((a) => {
           const it = items.find((x) => x.i === a.i);
           const f = frac(a);
           return (
-            <div key={a.i} className="live-row">
+            <div key={a.i} className="live-row" role="button" tabIndex={0} style={{ cursor: "pointer" }}
+              onClick={() => setOpen((x) => ({ ...x, [a.i!]: !x[a.i!] }))}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen((x) => ({ ...x, [a.i!]: !x[a.i!] })); } }}>
               <b className={f >= 0.999 ? "good-text" : f > 0 ? "" : "danger-text"}>{f >= 0.999 ? "✓" : f > 0 ? "≈" : "✗"}</b>
               <span className="grow small">
                 <span className="muted">{(a.i ?? 0) + 1}. </span>
                 {it?.data?.expr ? <MathText text={String(it.data.expr)} /> : qText(it)}
                 {f < 0.999 && right(it) ? <><br /><span className="tiny muted">doğrusu {right(it)}</span></> : null}
+                {it && <QLine it={it} hist={hist} open={!!open[a.i!]} />}
+                {it && open[a.i!] && <QDetail it={it} a={a} right={f >= 0.999 ? right(it) : undefined} math={l.test?.subject === "math"} />}
               </span>
-              <span className={`small ${f >= 0.999 ? "" : "danger-text"}`} style={{ whiteSpace: "pre-wrap", maxWidth: "40%", textAlign: "right" }}>{a.given || "—"}</span>
+              <span className={`small ${f >= 0.999 ? "" : "danger-text"}`} style={{ whiteSpace: "pre-wrap", maxWidth: "40%", textAlign: "right" }}>{a.given || "—"}
+                {a.sec != null && <><br /><span className="tiny muted">⏱ {secText(a.sec)}</span></>}</span>
             </div>
           );
         })}

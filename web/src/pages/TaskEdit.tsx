@@ -483,7 +483,7 @@ export default function TaskEdit() {
       child_ids: f.child_ids,
       assign_mode: f.child_ids.length > 1 ? f.assign_mode : "each",
       recurrence: f.recurrence,
-      daily_rounds: Math.max(1, Math.min(50, Number(f.daily_rounds) || 3)),
+      daily_rounds: Math.max(1, Math.min(20, Number(f.daily_rounds) || 3)),
       days: f.recurrence === "endless" ? [1, 2, 3, 4, 5, 6, 7] : f.days,
       start_date: f.start_date || todayISO(),
       end_date: f.recurrence !== "once" ? f.end_date || null : null,
@@ -762,7 +762,7 @@ export default function TaskEdit() {
             <span className="muted small">Bitince hemen yeniden açılır; çocuk istediği zaman yeni tur yapar. Her tur süresini başarısına göre kazanır. Sıralı ilerleyen bir testle (dersin test ayarında "📈 Sıralı ilerle") her turda yeni sorular eklenir.</span>
             <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
               <span className="small">Günde en fazla tur</span>
-              <MinuteStepper value={Number(f.daily_rounds) || 3} onChange={(v) => set("daily_rounds", String(v))} min={1} max={50} unit="tur" label="Günlük tur" />
+              <MinuteStepper value={Number(f.daily_rounds) || 3} onChange={(v) => set("daily_rounds", String(v))} min={1} max={20} unit="tur" label="Günlük tur" />
             </div>
             <div className="grid2 task-date-grid">
               <div className="field">

@@ -125,6 +125,18 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     val total = remember { run.items.count { it.method != "intro" } }
     val started = remember { System.currentTimeMillis() }
     var finished by remember { mutableStateOf(false) }
+    // Görev testinde süre: çıkış / arka plan / güncelleme arasında birikir (telefonda saklanır), yalnız ekran açıkken sayılır
+    val tkey = run.test?.let { "tsec_${it.testRunId}" }
+    val seg = remember { longArrayOf(System.currentTimeMillis()) }
+    fun bank() {
+        if (tkey == null || finished || seg[0] == 0L) return
+        val now = System.currentTimeMillis()
+        // tek seferde en fazla 15 dk sayılır (ekran açık unutulursa)
+        val add = ((now - seg[0]) / 1000).coerceIn(0, 15 * 60).toInt()
+        val p = app.orbit.data.Store.prefs()
+        p.edit().putInt(tkey, p.getInt(tkey, 0) + add).apply()
+        seg[0] = now
+    }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(Unit) { Speak.on = Speak.pref() }
     val deadline = run.test?.deadline
@@ -132,9 +144,10 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
 
     fun finish() {
         if (finished) return
+        bank()
         finished = true
         val list = run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }
-        val secs = ((System.currentTimeMillis() - started) / 1000).toInt()
+        val secs = if (tkey != null) app.orbit.data.Store.prefs().getInt(tkey, 0) else ((System.currentTimeMillis() - started) / 1000).toInt()
         scope.launch {
             summary = withContext(Dispatchers.IO) {
                 if (run.test != null) Vocab.finishTest(run.test, secs, list)
@@ -145,6 +158,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
 
     fun record(res: List<VAns>) {
         for (a in res) if (a.q.i !in answers) answers[a.q.i] = a
+        bank()
         run.test?.let { t -> val snap = answers.values.toList(); scope.launch(Dispatchers.IO) { Vocab.saveProgress(t, snap) } }
         val done = res.map { it.q.i }.toSet()
         val wrong = res.filter { !it.correct }.map { it.q }
@@ -211,12 +225,16 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     androidx.compose.runtime.DisposableEffect(run.test?.testRunId) {
         val t = run.test
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (t != null && !finished && e == androidx.lifecycle.Lifecycle.Event.ON_STOP)
+            if (t != null && !finished && e == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                bank(); seg[0] = 0L
                 kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { Vocab.pauseTest(t) }
+            }
+            if (t != null && !finished && e == androidx.lifecycle.Lifecycle.Event.ON_START && seg[0] == 0L) seg[0] = System.currentTimeMillis()
         }
         owner.lifecycle.addObserver(obs)
         onDispose {
             owner.lifecycle.removeObserver(obs)
+            if (t != null && !finished) bank()
             if (t != null && !finished) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { Vocab.pauseTest(t) }
         }
     }

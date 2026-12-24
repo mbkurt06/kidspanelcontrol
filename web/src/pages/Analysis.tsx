@@ -23,7 +23,7 @@ type RItem = { i: number; sec?: number; pick?: string | null; method: string; po
 type Run = {
   id: string; child_id: string; test_id: string; attempt: number; questions: number; correct: number; earned_minutes: number | null; passed: boolean | null;
   score: number | null; max_score: number | null; grade: number | null; needs_review: boolean | null; review_points: number | null;
-  finished_at: string | null; started_at: string; seconds: number | null; items: RItem[] | null; answers: RAns[] | null; exits?: { at: string; back?: string }[] | null;
+  finished_at: string | null; started_at: string; seconds: number | null; items: RItem[] | null; answers: RAns[] | null; exits?: { at: string; back?: string }[] | null; seen_n?: number | null; seen24_n?: number | null;
 };
 type VSet = { direction: string; daily_goal: number; allow_closed: boolean };
 
@@ -32,6 +32,9 @@ const OPEN = new Set(["writing", "open", "frei"]);
 const day = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
 const n1 = (x: number | null | undefined) => (Math.round((Number(x) || 0) * 10) / 10).toString().replace(".", ",");
 const hm = (sec: number) => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`; };
+/** "12 yeni · 8 tekrar (5'i son 24 saatte)" */
+const seenText = (q: number, seen?: number | null, s24?: number | null) =>
+  seen == null ? "" : `${Math.max(0, q - seen)} yeni · ${seen} tekrar${s24 ? ` (${s24}'i son 24 saatte)` : ""}`;
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 const arr = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
 
@@ -104,7 +107,7 @@ export default function Analysis() {
     const [s, a, r, p] = await Promise.all([
       supabase.from("vocab_sessions").select("child_id,day,subject,seconds,cards,known,source").gte("day", since).range(0, 9999),
       supabase.from("vocab_answers").select("child_id,card_id,item_id,sentence_id,correct,at").gte("at", `${from}T00:00:00+01:00`).order("at", { ascending: false }).range(0, 19999),
-      supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers,exits")
+      supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers,exits,seen_n,seen24_n")
         .eq("status", "done").gte("finished_at", `${from}T00:00:00+01:00`).order("finished_at", { ascending: false }).range(0, 499),
       supabase.from("vocab_progress").select("child_id,card_id,box,wrong_count,right_count").gt("wrong_count", 0).range(0, 19999),
     ]);
@@ -268,7 +271,7 @@ export default function Analysis() {
         name={name} onRun={setRun} />}
       {unitSubj && <UnitProgress code={unitSubj} title={SNAME[unitSubj] ?? unitSubj} onClose={() => setUnitSubj(null)} />}
       {hist && <HistorySheet tests={tests} onClose={() => setHist(false)} onRun={async (id) => {
-        const { data, error } = await supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers,exits").eq("id", id).maybeSingle();
+        const { data, error } = await supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers,exits,seen_n,seen24_n").eq("id", id).maybeSingle();
         if (error) setErr(errorText(error)); else if (data) setRun(data as Run);
       }} />}
       {run && <RunSheet r={run} t={tests[run.test_id]} child={name(run.child_id)} cards={cards} sents={sents} onClose={() => setRun(null)} onDone={() => { setRun(null); load(); }} onErr={setErr} />}
@@ -281,7 +284,7 @@ function RunLine({ r, t, child, onOpen }: { r: Run; t?: Test; child: string; onO
   return (
     <button className="lesson-line live-line" onClick={onOpen}>
       <span className="tiny muted" style={{ width: 70 }}>{fmt(r.finished_at)}</span>
-      <span className="grow small">{child ? <b>{child} · </b> : null}{t?.name ?? "Test"}{r.attempt > 1 ? ` (${r.attempt}.)` : ""}<br /><span className="tiny muted">{SNAME[t?.subject ?? "fr"] ?? ""}</span></span>
+      <span className="grow small">{child ? <b>{child} · </b> : null}{t?.name ?? "Test"}{r.attempt > 1 ? ` (${r.attempt}.)` : ""}<br /><span className="tiny muted">{SNAME[t?.subject ?? "fr"] ?? ""}{r.seen_n != null ? ` · ${seenText(r.questions, r.seen_n, r.seen24_n)}` : ""}{r.seconds ? ` · ${hm(r.seconds)}` : ""}</span></span>
       <span className="small" style={{ textAlign: "right" }}>
         {school ? <>{n1(r.score)}/{n1(r.max_score)}{r.grade ? ` · not ${r.grade}` : ""}</> : <>{r.correct}/{r.questions}</>}
         <br />{r.needs_review ? <span className="tiny danger-text">puanla</span> : r.passed === false ? <span className="tiny danger-text">geçemedi</span> : <span className="tiny good-text">+{r.earned_minutes ?? 0} dk</span>}
@@ -447,7 +450,7 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
 
 /** Çalışma geçmişi: günlük / haftalık / aylık çubuklar; çubuğa basınca o dönemin detayı (testler, çalışmalar, dersler, görevler) */
 type HSess = { child_id: string; day: string; subject: string | null; seconds: number; cards: number; known: number; source: string | null; method: string | null; started_at: string; test_run_id: string | null };
-type HRun = { id: string; child_id: string; test_id: string; questions: number; correct: number; earned_minutes: number | null; finished_at: string; score: number | null; max_score: number | null; grade: number | null };
+type HRun = { id: string; child_id: string; test_id: string; questions: number; correct: number; earned_minutes: number | null; finished_at: string; score: number | null; max_score: number | null; grade: number | null; seen_n: number | null; seen24_n: number | null; seconds: number | null; started_at: string };
 type HTask = { id: string; child_id: string; day: string; status: string; granted_minutes: number | null; round?: number; task: { title: string } | null };
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const mondayOf = (iso: string) => { const d = new Date(iso + "T12:00:00Z"); return addDays(iso, -((d.getUTCDay() + 6) % 7)); };
@@ -493,7 +496,7 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
     setData(null); setErr("");
     Promise.all([
       supabase.from("vocab_sessions").select("child_id,day,subject,seconds,cards,known,source,method,started_at,test_run_id").gte("day", from).lte("day", to).order("started_at").range(0, 19999),
-      supabase.from("test_runs").select("id,child_id,test_id,questions,correct,earned_minutes,finished_at,score,max_score,grade").eq("status", "done")
+      supabase.from("test_runs").select("id,child_id,test_id,questions,correct,earned_minutes,finished_at,score,max_score,grade,seen_n,seen24_n,seconds,started_at").eq("status", "done")
         .gte("finished_at", `${from}T00:00:00+01:00`).lte("finished_at", `${addDays(to, 1)}T00:00:00+01:00`).order("finished_at").range(0, 4999),
       supabase.from("task_runs").select("id,child_id,day,status,granted_minutes,round,task:tasks(title)").gte("day", from).lte("day", to).order("day").range(0, 9999),
     ]).then(([s, r, t]) => {
@@ -585,7 +588,8 @@ function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onR
             {lines.map((x, i) => x.k === "r" ? (
               <button key={i} className="lesson-line live-line" onClick={() => p.onRun(x.r.id)}>
                 <span className="grow small">{tm(x.r.finished_at)} · {many ? `${name(x.r.child_id)} · ` : ""}{p.tests[x.r.test_id]?.name ?? "Test"}
-                  {p.tests[x.r.test_id]?.subject ? <span className="muted"> · {SNAME[p.tests[x.r.test_id]!.subject!] ?? ""}</span> : null}</span>
+                  {p.tests[x.r.test_id]?.subject ? <span className="muted"> · {SNAME[p.tests[x.r.test_id]!.subject!] ?? ""}</span> : null}
+                  {x.r.seen_n != null ? <><br /><span className="tiny muted">{seenText(x.r.questions, x.r.seen_n, x.r.seen24_n)}{x.r.seconds ? ` · ${hm(x.r.seconds)}` : ""}</span></> : null}</span>
                 <span className="tiny muted">{x.r.max_score ? `${n1(x.r.score)}/${n1(x.r.max_score)} puan${x.r.grade ? ` · not ${x.r.grade}` : ""}` : `${x.r.correct}/${x.r.questions}`} · +{x.r.earned_minutes ?? 0} dk</span>
                 <span className="muted">›</span>
               </button>

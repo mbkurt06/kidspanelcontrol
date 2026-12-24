@@ -313,7 +313,7 @@ object Vocab {
 
     /** Görev testi bitti: sunucu puanı ve kazanılan süreyi hesaplar, görevi kapatır */
     fun finishTest(t: VTest, seconds: Int, answers: List<VAns>): JSONObject? {
-        Store.prefs().edit().remove("tp_${t.testRunId}").remove("tam_${t.testRunId}").apply()
+        Store.prefs().edit().remove("tp_${t.testRunId}").remove("tam_${t.testRunId}").remove("tsec_${t.testRunId}").apply()
         return send("device_test_finish", JSONObject().put("p_test_run", t.testRunId).put("p_seconds", seconds).put("p_answers", answersJson(answers)))
     }
 

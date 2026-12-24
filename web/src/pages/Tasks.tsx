@@ -405,9 +405,9 @@ export default function Tasks() {
                   return (
                     <div key={c.id} className="stack-s">
                       <button type="button" className="row gap-s" aria-expanded={!hidden.has(c.id)} onClick={() => toggleHidden(c.id)}
-                        style={{ background: "none", border: 0, padding: 0, color: "inherit", textAlign: "left", cursor: "pointer", width: "100%" }}>
+                        style={{ background: "none", border: 0, padding: 0, color: "inherit", textAlign: "left", cursor: "pointer", width: "100%", font: "inherit", alignItems: "center" }}>
                         <span className="dot" style={{ background: c.color, marginTop: 0 }} />
-                        <b>{c.name}</b>
+                        <b style={{ fontSize: 17 }}>{c.name}</b>
                         <span className="muted small">
                           {all.filter((r) => r.status === "approved").length}/{all.filter((r) => r.status !== "claimed").length} görev tamam{hidden.has(c.id) ? ` · ${list.length} görev gizli` : ""}
                         </span>

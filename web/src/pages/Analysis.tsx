@@ -68,6 +68,7 @@ export default function Analysis() {
   const [subj, setSubj] = useState<string | null>(null);
   const [unitSubj, setUnitSubj] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
+  const [hist, setHist] = useState(false);
   const [wrongN, setWrongN] = useState<{ child_id: string; subject: string; n: number }[]>([]);
 
   const days = Number(period);
@@ -191,8 +192,8 @@ export default function Analysis() {
         <div><span>Testten kazanılan</span><b>{earned} dk</b></div>
       </div>
 
-      <section className="card stack" style={{ gap: 6 }}>
-        <span className="small muted">Günlük tekrar · son {barDays} gün · {activeDays}/{barDays} gün çalıştı</span>
+      <section className="card stack" style={{ gap: 6, cursor: "pointer" }} role="button" tabIndex={0} onClick={() => setHist(true)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setHist(true); }}>
+        <span className="small muted row" style={{ justifyContent: "space-between" }}><span>Günlük tekrar · son {barDays} gün · {activeDays}/{barDays} gün çalıştı</span><span style={{ color: "var(--accent)" }}>Geçmiş ›</span></span>
         <div className="an-bars">
           {perDay.map((v, k) => (
             <span key={k} title={`${bars[k].slice(8, 10)}.${bars[k].slice(5, 7)} · ${hm(v)}`} style={{ height: `${v ? Math.max(8, (v * 100) / maxDay) : 4}%`, background: v ? "var(--good)" : "var(--line)" }} />
@@ -266,6 +267,10 @@ export default function Analysis() {
         }}
         name={name} onRun={setRun} />}
       {unitSubj && <UnitProgress code={unitSubj} title={SNAME[unitSubj] ?? unitSubj} onClose={() => setUnitSubj(null)} />}
+      {hist && <HistorySheet tests={tests} onClose={() => setHist(false)} onRun={async (id) => {
+        const { data, error } = await supabase.from("test_runs").select("id,child_id,test_id,attempt,questions,correct,earned_minutes,passed,score,max_score,grade,needs_review,review_points,finished_at,started_at,seconds,items,answers,exits").eq("id", id).maybeSingle();
+        if (error) setErr(errorText(error)); else if (data) setRun(data as Run);
+      }} />}
       {run && <RunSheet r={run} t={tests[run.test_id]} child={name(run.child_id)} cards={cards} sents={sents} onClose={() => setRun(null)} onDone={() => { setRun(null); load(); }} onErr={setErr} />}
     </div>
   );
@@ -434,6 +439,179 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
         </div>
         <span className="tiny muted">Bu sorulardan yeni bir test oluşturulur ve görev ekranı açılır; çocuğu ve süreyi orada seçersin.</span>
         <button className="btn ghost" onClick={p.onClose}>Kapat</button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Çalışma geçmişi: günlük / haftalık / aylık çubuklar; çubuğa basınca o dönemin detayı (testler, çalışmalar, dersler, görevler) */
+type HSess = { child_id: string; day: string; subject: string | null; seconds: number; cards: number; known: number; source: string | null; method: string | null; started_at: string; test_run_id: string | null };
+type HRun = { id: string; child_id: string; test_id: string; questions: number; correct: number; earned_minutes: number | null; finished_at: string; score: number | null; max_score: number | null; grade: number | null };
+type HTask = { id: string; child_id: string; day: string; status: string; granted_minutes: number | null; round?: number; task: { title: string } | null };
+const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const mondayOf = (iso: string) => { const d = new Date(iso + "T12:00:00Z"); return addDays(iso, -((d.getUTCDay() + 6) % 7)); };
+const TRDAY = ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
+const TRMON = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const dm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+
+function HistorySheet(p: { onClose: () => void; tests: Record<string, Test>; onRun: (id: string) => void }) {
+  useBackClose(p.onClose);
+  const fam = useFamily();
+  const kids = fam.statChildren;
+  const ids = useMemo(() => new Set(kids.map((c) => c.id)), [kids]);
+  const today = day(new Date());
+  const [mode, setMode] = useState<"d" | "w" | "m">("d");
+  const [off, setOff] = useState(0);
+  const [sel, setSel] = useState<number | null>(null);
+  const [data, setData] = useState<{ s: HSess[]; r: HRun[]; t: HTask[] } | null>(null);
+  const [err, setErr] = useState("");
+
+  // çubuklar: [başlangıç, bitiş (dahil), etiket]
+  const buckets = useMemo(() => {
+    const out: [string, string, string][] = [];
+    if (mode === "d") {
+      const end = addDays(today, -7 * off);
+      for (let k = 6; k >= 0; k--) { const d = addDays(end, -k); out.push([d, d, TRDAY[new Date(d + "T12:00:00Z").getUTCDay()]]); }
+    } else if (mode === "w") {
+      const end = addDays(mondayOf(today), -56 * off);
+      for (let k = 7; k >= 0; k--) { const a = addDays(end, -7 * k); out.push([a, addDays(a, 6), dm(a)]); }
+    } else {
+      const [y0, m0] = today.split("-").map(Number);
+      for (let k = 5; k >= 0; k--) {
+        const idx = y0 * 12 + (m0 - 1) - 6 * off - k; const y = Math.floor(idx / 12), m = idx % 12;
+        const a = `${y}-${String(m + 1).padStart(2, "0")}-01`; const b = addDays(`${m === 11 ? y + 1 : y}-${String(m === 11 ? 1 : m + 2).padStart(2, "0")}-01`, -1);
+        out.push([a, b, TRMON[m]]);
+      }
+    }
+    return out;
+  }, [mode, off, today]);
+  const from = buckets[0][0], to = buckets[buckets.length - 1][1];
+
+  useEffect(() => {
+    let live = true;
+    setData(null); setErr("");
+    Promise.all([
+      supabase.from("vocab_sessions").select("child_id,day,subject,seconds,cards,known,source,method,started_at,test_run_id").gte("day", from).lte("day", to).order("started_at").range(0, 19999),
+      supabase.from("test_runs").select("id,child_id,test_id,questions,correct,earned_minutes,finished_at,score,max_score,grade").eq("status", "done")
+        .gte("finished_at", `${from}T00:00:00+01:00`).lte("finished_at", `${addDays(to, 1)}T00:00:00+01:00`).order("finished_at").range(0, 4999),
+      supabase.from("task_runs").select("id,child_id,day,status,granted_minutes,round,task:tasks(title)").gte("day", from).lte("day", to).order("day").range(0, 9999),
+    ]).then(([s, r, t]) => {
+      if (!live) return;
+      const e = s.error || r.error || t.error;
+      if (e) return setErr(errorText(e));
+      setData({ s: (s.data ?? []) as HSess[], r: (r.data ?? []) as HRun[], t: (t.data ?? []) as unknown as HTask[] });
+    });
+    return () => { live = false; };
+  }, [from, to]);
+  useEffect(() => { setSel(mode === "d" && off === 0 ? 6 : null); }, [mode, off]);
+
+  const S = (data?.s ?? []).filter((x) => ids.has(x.child_id));
+  const R = (data?.r ?? []).filter((x) => ids.has(x.child_id));
+  const T = (data?.t ?? []).filter((x) => ids.has(x.child_id));
+  const inB = (d: string, b: [string, string, string]) => d >= b[0] && d <= b[1];
+  const runDay = (r: HRun) => day(new Date(r.finished_at));
+  const per = buckets.map((b) => kids.map((c) => S.filter((s) => s.child_id === c.id && inB(s.day, b)).reduce((x, s) => x + s.seconds, 0)));
+  const tot = per.map((v) => v.reduce((a, x) => a + x, 0));
+  const max = Math.max(1, ...tot);
+  const name = (id: string) => fam.children.find((c) => c.id === id)?.name ?? "";
+  const color = (id: string) => fam.children.find((c) => c.id === id)?.color ?? "var(--good)";
+  const many = kids.length > 1;
+
+  const b = sel != null ? buckets[sel] : null;
+  const bs = b ? S.filter((s) => inB(s.day, b)) : [];
+  const br = b ? R.filter((r) => inB(runDay(r), b)) : [];
+  const bt = b ? T.filter((t) => inB(t.day, b)) : [];
+  const q = bs.reduce((a, s) => a + s.cards, 0), ok = bs.reduce((a, s) => a + s.known, 0);
+  const earnedT = br.reduce((a, r) => a + (r.earned_minutes ?? 0), 0);
+  const earnedTask = bt.filter((t) => t.status === "approved").reduce((a, t) => a + Math.max(0, t.granted_minutes ?? 0), 0);
+  const subj = ALL_SUBJECTS.map((x) => x.code).map((c) => {
+    const ss = bs.filter((s) => (s.subject ?? "fr") === c);
+    return { c, sec: ss.reduce((a, s) => a + s.seconds, 0), n: ss.reduce((a, s) => a + s.cards, 0), ok: ss.reduce((a, s) => a + s.known, 0) };
+  }).filter((x) => x.sec > 0 || x.n > 0);
+  // test olmayan çalışmalar (kendi tekrarı, ders çalışma)
+  const free = bs.filter((s) => !s.test_run_id);
+  const tm = (iso: string) => new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Berlin", ...(mode === "d" ? {} : { day: "2-digit", month: "2-digit" }), hour: "2-digit", minute: "2-digit" });
+  const lines = [
+    ...br.map((r) => ({ at: r.finished_at, k: "r" as const, r })),
+    ...free.map((s) => ({ at: s.started_at, k: "s" as const, s })),
+  ].sort((x, y) => x.at.localeCompare(y.at));
+  const ST: Record<string, string> = { approved: "✅ onaylandı", submitted: "⏳ onay bekliyor", open: "◻️ yapılmadı", started: "▶️ başladı", rejected: "↩️ geri gönderildi", expired: "⌛ yapılmadı", failed: "❌ başarısız", claimed: "· başkası yaptı" };
+
+  return createPortal(
+    <div className="sheet-backdrop" onClick={p.onClose}>
+      <div className="sheet stack" onClick={(e) => e.stopPropagation()} style={{ maxHeight: "94vh", overflowY: "auto" }}>
+        <h2>Çalışma geçmişi{kids.length === 1 ? ` · ${kids[0].name}` : ""}</h2>
+        <div className="report-seg" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+          {([["d", "Günlük"], ["w", "Haftalık"], ["m", "Aylık"]] as const).map(([k, l]) => (
+            <button key={k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setOff(0); }}>{l}</button>
+          ))}
+        </div>
+        {err && <p className="error">{err}</p>}
+        <section className="card stack" style={{ gap: 6 }}>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <button className="btn ghost small" onClick={() => setOff((x) => x + 1)} aria-label="Önceki">‹</button>
+            <span className="small muted">{dm(from)}.{from.slice(0, 4)} – {dm(to)} · toplam {hm(tot.reduce((a, x) => a + x, 0))}</span>
+            <button className="btn ghost small" disabled={off === 0} onClick={() => setOff((x) => Math.max(0, x - 1))} aria-label="Sonraki">›</button>
+          </div>
+          <div className="an-bars" style={{ height: 130 }}>
+            {buckets.map((bk, k) => (
+              <span key={k} role="button" tabIndex={0} title={`${bk[2]} · ${hm(tot[k])}`} onClick={() => setSel(k)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSel(k); }}
+                style={{ height: `${tot[k] ? Math.max(8, (tot[k] * 100) / max) : 4}%`, display: "flex", flexDirection: "column-reverse", overflow: "hidden", cursor: "pointer",
+                  background: tot[k] ? undefined : "var(--line)", outline: sel === k ? "2px solid var(--accent)" : undefined, outlineOffset: 2 }}>
+                {tot[k] > 0 && kids.map((c, i) => per[k][i] > 0 && <i key={c.id} style={{ display: "block", height: `${(per[k][i] * 100) / tot[k]}%`, background: many ? color(c.id) : "var(--good)" }} />)}
+              </span>
+            ))}
+          </div>
+          <div className="row tiny muted" style={{ gap: 4 }}>{buckets.map((bk, k) => <span key={k} style={{ flex: 1, textAlign: "center", color: sel === k ? "var(--accent)" : undefined }}>{bk[2]}</span>)}</div>
+          {many && <div className="row tiny muted" style={{ gap: 10 }}>{kids.map((c) => <span key={c.id}><i style={{ display: "inline-block", width: 8, height: 8, borderRadius: 4, background: color(c.id), marginRight: 4 }} />{c.name}</span>)}</div>}
+        </section>
+
+        {!data && !err && <p className="muted small">Yükleniyor…</p>}
+        {data && !b && <p className="muted small">Detay için bir çubuğa bas.</p>}
+        {data && b && (
+          <section className="card stack" style={{ gap: 8 }}>
+            <b>{b[0] === b[1] ? new Date(b[0] + "T12:00:00Z").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" }) : `${dm(b[0])} – ${dm(b[1])}`} · {hm(bs.reduce((a, s) => a + s.seconds, 0))}</b>
+            <div className="an-grid">
+              <div><span>Soru · doğru</span><b>{q} · %{q ? Math.round((ok * 100) / q) : 0}</b></div>
+              <div><span>Test</span><b>{br.length}</b></div>
+              <div><span>Testten kazanılan</span><b>{earnedT} dk</b></div>
+              <div><span>Görevlerden</span><b>{earnedTask} dk</b></div>
+            </div>
+
+            <span className="small muted">Testler ve çalışmalar</span>
+            {!lines.length && <span className="tiny muted">Bu dönemde çalışma yok.</span>}
+            {lines.map((x, i) => x.k === "r" ? (
+              <button key={i} className="lesson-line live-line" onClick={() => p.onRun(x.r.id)}>
+                <span className="grow small">{tm(x.r.finished_at)} · {many ? `${name(x.r.child_id)} · ` : ""}{p.tests[x.r.test_id]?.name ?? "Test"}
+                  {p.tests[x.r.test_id]?.subject ? <span className="muted"> · {SNAME[p.tests[x.r.test_id]!.subject!] ?? ""}</span> : null}</span>
+                <span className="tiny muted">{x.r.max_score ? `${n1(x.r.score)}/${n1(x.r.max_score)} puan${x.r.grade ? ` · not ${x.r.grade}` : ""}` : `${x.r.correct}/${x.r.questions}`} · +{x.r.earned_minutes ?? 0} dk</span>
+                <span className="muted">›</span>
+              </button>
+            ) : (
+              <div key={i} className="row" style={{ justifyContent: "space-between", gap: 8, fontSize: 13, padding: "4px 0" }}>
+                <span>{tm(x.s.started_at)} · {many ? `${name(x.s.child_id)} · ` : ""}{SNAME[x.s.subject ?? "fr"] ?? ""} · {x.s.source === "task" ? "görev çalışması" : "kendi çalışması"}</span>
+                <span className="tiny muted">{hm(x.s.seconds)} · {x.s.cards} soru · %{x.s.cards ? Math.round((x.s.known * 100) / x.s.cards) : 0}</span>
+              </div>
+            ))}
+
+            {subj.length > 0 && <span className="small muted">Derslere göre</span>}
+            {subj.map((x) => (
+              <div key={x.c} className="row" style={{ justifyContent: "space-between", fontSize: 13 }}>
+                <span>{SNAME[x.c]}</span><span className="tiny muted">{hm(x.sec)} · {x.n} soru · %{x.n ? Math.round((x.ok * 100) / x.n) : 0}</span>
+              </div>
+            ))}
+
+            {bt.length > 0 && <span className="small muted">Görevler</span>}
+            {bt.map((t) => (
+              <div key={t.id} className="row" style={{ justifyContent: "space-between", fontSize: 13 }}>
+                <span>{b[0] !== b[1] ? `${dm(t.day)} · ` : ""}{many ? `${name(t.child_id)} · ` : ""}{t.task?.title ?? "Görev"}{(t.round ?? 1) > 1 ? ` · ${t.round}. tur` : ""}</span>
+                <span className="tiny muted">{ST[t.status] ?? t.status}{t.status === "approved" && t.granted_minutes ? ` · ${t.granted_minutes} dk` : ""}</span>
+              </div>
+            ))}
+          </section>
+        )}
       </div>
     </div>,
     document.body,

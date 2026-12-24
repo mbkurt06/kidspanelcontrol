@@ -20,7 +20,8 @@ type Form = {
   description: string;
   child_ids: string[];
   assign_mode: "each" | "first";
-  recurrence: "once" | "days";
+  recurrence: "once" | "days" | "endless";
+  daily_rounds: string;
   days: number[];
   start_date: string;
   end_date: string;
@@ -170,6 +171,7 @@ const empty = (childIds: string[], defaults?: { task_before_photo_min?: number; 
   child_ids: childIds,
   assign_mode: "each",
   recurrence: "once",
+  daily_rounds: "3",
   days: [1, 2, 3, 4, 5, 6, 7],
   start_date: todayISO(),
   end_date: "",
@@ -370,6 +372,7 @@ export default function TaskEdit() {
             child_ids: t.child_ids,
             assign_mode: t.assign_mode,
             recurrence: t.recurrence,
+            daily_rounds: String(t.daily_rounds ?? 3),
             days: t.days,
             start_date: t.start_date,
             end_date: t.end_date ?? "",
@@ -480,11 +483,12 @@ export default function TaskEdit() {
       child_ids: f.child_ids,
       assign_mode: f.child_ids.length > 1 ? f.assign_mode : "each",
       recurrence: f.recurrence,
-      days: f.days,
+      daily_rounds: Math.max(1, Math.min(50, Number(f.daily_rounds) || 3)),
+      days: f.recurrence === "endless" ? [1, 2, 3, 4, 5, 6, 7] : f.days,
       start_date: f.start_date || todayISO(),
-      end_date: f.recurrence === "days" ? f.end_date || null : null,
+      end_date: f.recurrence !== "once" ? f.end_date || null : null,
       due_date: f.recurrence === "once" ? f.due_date || null : null,
-      due_time: f.due_time || null,
+      due_time: f.recurrence === "endless" ? null : f.due_time || null,
       proof: f.proof,
       before_after: f.proof !== "none" && f.before_after,
       proof_before_min: f.proof !== "none" && f.before_after ? Math.min(4, Math.max(1, Number(f.proof_before_min) || 1)) : 0,
@@ -749,8 +753,29 @@ export default function TaskEdit() {
           <button className={`chip ${f.recurrence === "days" ? "on" : ""}`} onClick={() => set("recurrence", "days")}>
             Tekrarlı
           </button>
+          <button className={`chip ${f.recurrence === "endless" ? "on" : ""}`} onClick={() => set("recurrence", "endless")}>
+            ♾️ Sürekli
+          </button>
         </div>
-        {f.recurrence === "days" ? (
+        {f.recurrence === "endless" ? (
+          <>
+            <span className="muted small">Bitince hemen yeniden açılır; çocuk istediği zaman yeni tur yapar. Her tur süresini başarısına göre kazanır. Sıralı ilerleyen bir testle (dersin test ayarında "📈 Sıralı ilerle") her turda yeni sorular eklenir.</span>
+            <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <span className="small">Günde en fazla tur</span>
+              <MinuteStepper value={Number(f.daily_rounds) || 3} onChange={(v) => set("daily_rounds", String(v))} min={1} max={50} unit="tur" label="Günlük tur" />
+            </div>
+            <div className="grid2 task-date-grid">
+              <div className="field">
+                <span>Başlangıç</span>
+                <DateField value={f.start_date} onChange={(v) => set("start_date", v)} />
+              </div>
+              <div className="field">
+                <span>Bitiş (isteğe bağlı)</span>
+                <DateField clearable value={f.end_date} onChange={(v) => set("end_date", v)} placeholder="Bitiş yok" />
+              </div>
+            </div>
+          </>
+        ) : f.recurrence === "days" ? (
           <>
             <DayPicker value={f.days} onChange={(d) => set("days", d)} />
             <div className="grid2 task-date-grid">
@@ -776,10 +801,10 @@ export default function TaskEdit() {
             </div>
           </div>
         )}
-        <div className="field">
+        {f.recurrence !== "endless" && <div className="field">
           <span>Saat <Info>İstersen son teslim saatini de belirle.</Info></span>
           <TimeField clearable value={f.due_time} onChange={(v) => set("due_time", v)} label="Saat" />
-        </div>
+        </div>}
       </div>}
 
       {f.vocab_on && f.kind !== "test" && <div className="card soft">

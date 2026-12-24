@@ -54,7 +54,7 @@ function taskWindow(t: Task, g: TaskGroup | null | undefined, day: string): Win 
     const [sDate, sTime] = startOf(g.created_at, day, g.start_time);
     return { sDate, sTime, eDate: day, eTime: hm(g.due_time) ?? "23:59" };
   }
-  if (t.recurrence === "days") {
+  if (t.recurrence !== "once") {
     const [sDate, sTime] = startOf(t.created_at, day, null);
     return { sDate, sTime, eDate: day, eTime: hm(t.due_time) ?? "23:59" };
   }
@@ -69,13 +69,13 @@ function taskSpan(t: Task, g: TaskGroup | null | undefined): Win | (Omit<Win, "e
     return eDate ? { sDate, sTime, eDate, eTime: hm(g.due_time) ?? "23:59" } : { sDate, sTime, eDate: null, eTime: null };
   }
   const [sDate, sTime] = startOf(t.created_at, t.start_date, null);
-  const eDate = t.recurrence === "days" ? t.end_date : t.due_date ?? t.end_date ?? t.start_date;
+  const eDate = t.recurrence !== "once" ? t.end_date : t.due_date ?? t.end_date ?? t.start_date;
   return eDate ? { sDate, sTime, eDate, eTime: hm(t.due_time) ?? "23:59" } : { sDate, sTime, eDate: null, eTime: null };
 }
 const spanText = (w: ReturnType<typeof taskSpan>) => (w.eDate ? winText(w as Win) : `${dShort(w.sDate)} ${w.sTime} – süresiz`);
 /** Bugün listesinde: tekrarlı görevlerde o günün tarihi, tek seferliklerde tüm süre */
 const dayLine = (t: Task, g: TaskGroup | null | undefined, day: string) => {
-  const rec = g ? g.recurrence !== "once" : t.recurrence === "days";
+  const rec = g ? g.recurrence !== "once" : t.recurrence !== "once";
   if (!rec) return spanText(taskSpan(t, g ?? null));
   const w = taskWindow(t, g, day);
   return `${dShort(day)} · ${w.eTime === "23:59" ? `${w.sTime}'dan itibaren` : `${w.sTime}–${w.eTime}`}`;
@@ -215,7 +215,7 @@ export default function Tasks() {
   // Tek görevler: tekrarlılar ve henüz bitmemiş / bugüne ait tek seferlikler. Bitmiş eski görevler geçmişte görünür.
   const singles = tasks.filter((t) => {
     if (t.group_id || !forChild(t.child_ids)) return false;
-    if (t.recurrence === "days") return true;
+    if (t.recurrence !== "once") return true;
     const rs = runs.filter((r) => r.task_id === t.id);
     if (!rs.length) return true;
     return rs.some((r) => ["open", "started", "submitted", "rejected"].includes(r.status) || r.day === today);
@@ -273,8 +273,8 @@ export default function Tasks() {
     r && r.status === "approved" && r.granted_minutes != null ? (r.granted_minutes > 0 ? `+${r.granted_minutes} dk` : "0 dk") : null;
   const taskMeta = (t: Task | undefined, status: string | null, arrow: JSX.Element | null = null, run?: TaskRun | null) => {
     const g = t?.group_id ? groups.find((x) => x.id === t.group_id) : null;
-    const repeat = !!t && !g && t.recurrence === "days";
-    return <Meta repeat={repeat} repeatTitle="Tekrarlı görev" reward={earnedText(run) ?? (t ? taskRewardText(t, status) : null)} status={status} edit={<EditIcon label="Görevi düzenle" />} arrow={arrow} />;
+    const repeat = !!t && !g && t.recurrence !== "once";
+    return <Meta repeat={repeat} repeatTitle={t?.recurrence === "endless" ? `Sürekli görev · günde ${t.daily_rounds ?? 3} tur` : "Tekrarlı görev"} reward={earnedText(run) ?? (t ? taskRewardText(t, status) : null)} status={status} edit={<EditIcon label="Görevi düzenle" />} arrow={arrow} />;
   };
   const groupMeta = (g: TaskGroup, pr: { all: number }, status: string | null, open: boolean | null, runs?: TaskRun[]) => {
     // Onaylanan görevler varsa: onayda verilen sürelerin toplamı ("grubun tamamı" ödülünde koşul sağlanınca tamamı)

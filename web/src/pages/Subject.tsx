@@ -321,7 +321,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
           // alıştırmada çözüm yolu (ebeveyn puanlar) varsayılan olarak yok
           types: prac.types?.length ? prac.types : Object.keys(TYPE).filter((k) => k !== "frei") }];
     const row: Record<string, unknown> = {
-      family_id: t.family_id, name: t.name.trim(), subject: CODE, deck_ids: t.deck_ids, source: "all", mix: { answer_mode: mode, pick, max_exits: Number(t.mix?.max_exits ?? 3) }, methods: {}, direction: "mixed",
+      family_id: t.family_id, name: t.name.trim(), subject: CODE, deck_ids: t.deck_ids, source: "all", mix: { answer_mode: mode, pick, max_exits: Number(t.mix?.max_exits ?? 3), progressive: t.mix?.progressive === true }, methods: {}, direction: "mixed",
       reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode, pass_pct: Math.max(1, Math.min(100, Number(t.pass_pct) || 80)),
       attempts: Math.max(1, Math.min(10, Number(t.attempts) || 1)), kind, sections,
       time_limit_min: school ? Number(t.time_limit_min) || null : null, grade_scale: school ? scale : null, pass_grade: Number(t.pass_grade) || 3,
@@ -402,6 +402,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
           </div>}
 
           <PickMix value={pick} onChange={(v) => set("mix", { ...(t.mix ?? {}), pick: v })} />
+          <label className="check"><input type="checkbox" checked={t.mix?.progressive === true} onChange={(e) => set("mix", { ...(t.mix ?? {}), progressive: e.target.checked })} /> 📈 Sıralı ilerle <span className="muted tiny">(seçilen bölümler/üniteler tek havuz; yeni sorular kitap sırasıyla gelir, çözdükçe sıradakiler eklenir)</span></label>
           <ExitLimit value={Number(t.mix?.max_exits ?? 3)} onChange={(v) => set("mix", { ...(t.mix ?? {}), max_exits: v })} />
           <div className="field"><span>3 · Cevap şekli <Info>Begriff sorularında: tanım verilir, terimi şıklardan seçer ya da kendisi yazar. Karışık: her denemede biri.</Info></span>
             <div className="chips">{Object.entries(MODE).map(([k, l]) => <button key={k} type="button" className={`chip-btn ${mode === k ? "on" : ""}`} onClick={() => set("mix", { ...(t.mix ?? {}), answer_mode: k })}>{l}</button>)}</div>

@@ -150,7 +150,8 @@ object Tasks {
         val stages = (0 until proofs.length()).map { proofs.getJSONObject(it).optString("stage") }
         TaskItem(
             runId = o.getString("run_id"),
-            title = o.optString("title"),
+            // Sürekli görev: kaçıncı tur (günlük sınır)
+            title = o.optString("title") + (if (o.has("rounds") && !o.isNull("rounds")) " · ♾️ ${o.optInt("round", 1)}/${o.optInt("rounds")}. tur" else ""),
             description = o.s("description"),
             status = o.optString("status"),
             rejectNote = o.s("reject_note"),

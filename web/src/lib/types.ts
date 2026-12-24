@@ -478,7 +478,9 @@ export type Task = TaskTemplate & {
   template_id: string | null;
   child_ids: string[];
   assign_mode: "each" | "first";
-  recurrence: "once" | "days";
+  recurrence: "once" | "days" | "endless";
+  /** Sürekli görevde günde en fazla tur */
+  daily_rounds?: number;
   days: number[];
   start_date: string;
   end_date: string | null;

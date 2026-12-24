@@ -424,7 +424,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
     setBusy(true);
     const methods = Object.fromEntries(Object.entries(t.methods).filter(([, n]) => Number(n) > 0));
     const cleanMix = t.source === "pick" ? { cards: [...picked] } : t.source === "smart"
-      ? { ...Object.fromEntries(SMART_KEYS.map((k) => [k, Number(mix[k]) || 0])), adaptive: mix.adaptive !== false, auto_methods: mix.auto_methods === true }
+      ? { ...Object.fromEntries(SMART_KEYS.map((k) => [k, Number(mix[k]) || 0])), adaptive: mix.adaptive !== false, auto_methods: mix.auto_methods === true, progressive: mix.progressive === true }
       : mixSum > 0 ? Object.fromEntries(["hard", "new", "easy", "random"].filter((k) => Number(mix[k]) > 0).map((k) => [k, Number(mix[k])])) : null;
     const row: Record<string, unknown> = {
       family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: cleanMix, methods: school ? {} : methods,
@@ -562,6 +562,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
               ))}
               <span className={`tiny ${sum === 100 ? "muted" : "danger-text"}`}>Toplam %{sum}</span>
               <label className="check"><input type="checkbox" checked={mix.adaptive !== false} onChange={(e) => setT((x) => ({ ...x, mix: { ...((x.mix ?? {}) as object), adaptive: e.target.checked } }))} /> Başarıya göre kendini ayarlasın <span className="muted tiny">(son 14 gün %85 üstü → daha çok yeni/zor, %60 altı → daha çok tekrar)</span></label>
+              <label className="check"><input type="checkbox" checked={mix.progressive === true} onChange={(e) => setT((x) => ({ ...x, mix: { ...((x.mix ?? {}) as object), progressive: e.target.checked } }))} /> 📈 Sıralı ilerle <span className="muted tiny">(seçilen üniteler tek havuz; yeni kelimeler kitap sırasıyla gelir, bildikçe sıradakiler eklenir)</span></label>
               <label className="check"><input type="checkbox" checked={mix.auto_methods === true} onChange={(e) => setT((x) => ({ ...x, mix: { ...((x.mix ?? {}) as object), auto_methods: e.target.checked } }))} /> Soru şeklini Orbit seçsin <span className="muted tiny">(yeni → eşleştir, zayıf → seçmeli, oturmuş → yaz; kelime soru sayısı 3. adımdaki toplamdır)</span></label>
             </div>
           );

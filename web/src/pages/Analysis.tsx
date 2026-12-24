@@ -453,17 +453,17 @@ function RunSheet(p: { r: Run; t?: Test; child: string; cards: Map<string, Card>
               <b className={free ? "" : f >= 0.999 ? "good-text" : f > 0 ? "" : "danger-text"}>{free ? "✍️" : f >= 0.999 ? "✓" : f > 0 ? "≈" : "✗"}</b>
               <span className="grow small">
                 <span className="muted">{it.i + 1}.{secTitle(it.sec) ? ` ${secTitle(it.sec)} ·` : ""} </span>
-                {!isOpen && it.pick && it.pick !== "new" ? <span className="tiny" title="Bu soru çocuğun geçmişine göre seçildi">{it.pick === "wrong" ? "❌ " : it.pick === "once" ? "↺ " : "✅ "}</span> : null}
                 {d.expr ? <>{isOpen && d.q ? <span className="tiny muted">{String(d.q)} </span> : null}<MathText text={String(d.expr)} /></> : q}
                 {!free && f < 0.999 && right ? <><br /><span className="tiny muted">doğrusu {right}</span></> : null}
+                {(() => {
+                  // her sorunun hizasında: yeni mi / kaçıncı kez, önceki sonuçlar, nereden seçildi, süre
+                  const h = hist?.get(keyOf(it));
+                  const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
+                  const t = a?.sec != null ? ` · ⏱ ${a.sec >= 60 ? `${Math.floor(a.sec / 60)} dk ${a.sec % 60} sn` : `${a.sec} sn`}` : "";
+                  const hs = !hist ? "" : h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.ok}✓ ${h.n - h.ok}✗${isOpen ? ` · son ${fmt(h.last).slice(0, 5)}` : ""}` : "🆕 yeni";
+                  return hs || t ? <><br /><span className="tiny muted">{hs}{from}{t}</span></> : null;
+                })()}
                 {isOpen && <>
-                  {(() => {
-                    if (!hist) return null;
-                    const h = hist.get(keyOf(it));
-                    const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
-                    const t = a?.sec != null ? ` · ⏱ ${a.sec >= 60 ? `${Math.floor(a.sec / 60)} dk ${a.sec % 60} sn` : `${a.sec} sn`}` : "";
-                    return <><br /><span className="tiny muted">{h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.n}'de ${h.ok} doğru ${h.n - h.ok} yanlış · son ${fmt(h.last).slice(0, 5)}` : "🆕 ilk kez"}{from}{t}</span></>;
-                  })()}
                   {it.method === "mc" && Array.isArray(d.options) ? (
                     <span className="stack" style={{ gap: 1, margin: "4px 0 0" }}>
                       {(d.options as unknown[]).map((o, k) => {

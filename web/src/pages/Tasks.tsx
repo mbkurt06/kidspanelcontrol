@@ -188,6 +188,15 @@ export default function Tasks() {
   const childColor = (id: string) => fam.children.find((c) => c.id === id)?.color ?? "#888";
   const visibleChildIds = new Set(fam.visibleChildren.map((c) => c.id));
   const forChild = (ids: string[]) => childFilter === "all" || ids.includes(childFilter);
+  // Bugün listesinde çocuğun görevlerini gizle / göster (bu cihazda hatırlanır)
+  const [hidden, setHidden] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem("orbit.tasksHidden") ?? "[]") as string[]); } catch { return new Set(); }
+  });
+  const toggleHidden = (id: string) => setHidden((x) => {
+    const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id);
+    try { localStorage.setItem("orbit.tasksHidden", JSON.stringify([...n])); } catch { /* yoksay */ }
+    return n;
+  });
 
   const pending = runs.filter((r) => r.status === "submitted" && visibleChildIds.has(r.child_id) && (childFilter === "all" || r.child_id === childFilter));
   const todays = runs.filter(
@@ -395,14 +404,16 @@ export default function Tasks() {
                   if (!list.length) return null;
                   return (
                     <div key={c.id} className="stack-s">
-                      <div className="row gap-s">
+                      <button type="button" className="row gap-s" aria-expanded={!hidden.has(c.id)} onClick={() => toggleHidden(c.id)}
+                        style={{ background: "none", border: 0, padding: 0, color: "inherit", textAlign: "left", cursor: "pointer", width: "100%" }}>
                         <span className="dot" style={{ background: c.color, marginTop: 0 }} />
                         <b>{c.name}</b>
                         <span className="muted small">
-                          {all.filter((r) => r.status === "approved").length}/{all.filter((r) => r.status !== "claimed").length} görev tamam
+                          {all.filter((r) => r.status === "approved").length}/{all.filter((r) => r.status !== "claimed").length} görev tamam{hidden.has(c.id) ? ` · ${list.length} görev gizli` : ""}
                         </span>
-                      </div>
-                      {(() => {
+                        <span className="muted" style={{ marginLeft: "auto" }}>{hidden.has(c.id) ? "▸" : "▾"}</span>
+                      </button>
+                      {!hidden.has(c.id) && (() => {
                         const row = (r: TaskRun, sub = false) => {
                           const t = taskById[r.task_id];
                           return (

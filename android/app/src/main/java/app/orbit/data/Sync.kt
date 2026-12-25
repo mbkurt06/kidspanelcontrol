@@ -195,7 +195,7 @@ object Sync {
             Api.patch("commands?id=in.(${ids.joinToString(",")})", JSONObject().put("acked_at", Instant.now().toString()))
         }
         // Ebeveyn panelden "güncellemeyi şimdi kontrol et" dediyse bir sonraki turda hemen kontrol edilir
-        if (fresh.any { it.optJSONObject("payload")?.optBoolean("update") == true }) { Store.updateCheckOnly = false; Store.lastUpdateCheck = 0 }
+        if (fresh.any { it.optJSONObject("payload")?.optBoolean("update") == true }) { Store.updateCheckOnly = false; Store.lastUpdateCheck = 0; Store.prefs().edit().putBoolean("updateNow", true).apply() }
         if (fresh.any { it.optJSONObject("payload")?.optBoolean("check_update") == true }) { Store.updateCheckOnly = true; Store.lastUpdateCheck = 0 }
         // Panel kasa anahtarı istiyor (yeni ebeveyn cihazı)
         if (fresh.any { it.optJSONObject("payload")?.optBoolean("vault") == true }) Vault.shareSoon()

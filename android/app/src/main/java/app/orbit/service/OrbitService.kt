@@ -133,6 +133,8 @@ class OrbitService : Service() {
                 Live.syncRequested = true
                 app.orbit.data.Realtime.kick()
             }
+            // Bekleyen güncelleme: ekran kapanınca sessizce kurulur (açık oyun yarıda kesilmez)
+            if (i.action == Intent.ACTION_SCREEN_OFF) scope.launch(Dispatchers.IO) { kotlinx.coroutines.delay(3000); Updater.installPending(this@OrbitService) }
         }
     }
 
@@ -227,7 +229,7 @@ class OrbitService : Service() {
             addAction(android.media.AudioManager.RINGER_MODE_CHANGED_ACTION)
         }) }
         registerReceiver(screenReceiver, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_OFF)
         })
         registerReceiver(packageReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED); addDataScheme("package")

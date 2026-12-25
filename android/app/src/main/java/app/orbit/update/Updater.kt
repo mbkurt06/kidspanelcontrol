@@ -38,7 +38,38 @@ object Updater {
         // Kurulum başlatıldıysa 3 dk bekle (Android kurarken yeniden indirme olmasın)
         if (System.currentTimeMillis() - installStarted < 180_000) return
         if (!busy.compareAndSet(false, true)) return
-        try { checkOnce(ctx, installIfNew) } finally { busy.set(false) }
+        try {
+            // İndirilmiş, kurulmayı bekleyen sürüm varsa yeniden indirme: uygunsa şimdi kur, değilse ekran kapanınca
+            val pv = Store.prefs().getInt("pendingVersion", 0)
+            val pf = pendingFile(ctx)
+            if (pv > BuildConfig.VERSION_CODE && pf.exists() && installIfNew) {
+                if (idle(ctx) || Store.prefs().getBoolean("updateNow", false)) install(ctx, pf, pv) else msg("Sürüm $pv hazır · ekran kapanınca kurulacak", pv)
+                return
+            }
+            checkOnce(ctx, installIfNew)
+        } finally { busy.set(false) }
+    }
+
+    private fun pendingFile(ctx: Context) = java.io.File(ctx.cacheDir, "orbit-pending.apk")
+
+    /**
+     * Çocuk telefonu kullanırken kurulum yapılmaz: Orbit kendini yenilerken açık oyun/uygulama yarıda kesilmesin.
+     * Ekran kapalıyken ya da kilit ekranındayken kurulur (panelden "Güncelle" komutu gelirse hemen).
+     */
+    fun idle(ctx: Context): Boolean {
+        val pm = ctx.getSystemService(android.os.PowerManager::class.java)
+        val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+        return pm?.isInteractive == false || km?.isKeyguardLocked == true
+    }
+
+    /** Ekran kapandığında: bekleyen sürüm varsa kur */
+    fun installPending(ctx: Context) {
+        val pv = Store.prefs().getInt("pendingVersion", 0)
+        val pf = pendingFile(ctx)
+        if (pv <= BuildConfig.VERSION_CODE || !pf.exists()) return
+        if (System.currentTimeMillis() - installStarted < 180_000) return
+        if (!busy.compareAndSet(false, true)) return
+        try { install(ctx, pf, pv) } catch (e: Throwable) { msg("Hata: ${e.message}", error = e.message) } finally { busy.set(false) }
     }
 
     private fun checkOnce(ctx: Context, installIfNew: Boolean) {
@@ -171,6 +202,16 @@ object Updater {
     }
 
     private fun install(ctx: Context, apk: java.io.File, version: Int) {
+        val now = Store.prefs().getBoolean("updateNow", false)
+        if (!now && !idle(ctx)) {
+            // Telefon kullanılıyor: dosyayı sakla, ekran kapanınca kur
+            val pf = pendingFile(ctx)
+            if (apk.absolutePath != pf.absolutePath) { pf.delete(); if (!apk.renameTo(pf)) { apk.copyTo(pf, overwrite = true); apk.delete() } }
+            Store.prefs().edit().putInt("pendingVersion", version).apply()
+            msg("Sürüm $version hazır · ekran kapanınca kurulacak", version)
+            return
+        }
+        Store.prefs().edit().putBoolean("updateNow", false).apply()
         // Test sürse de kurulur: cevaplar anlık kaydedildiği için test kaldığı yerden devam eder
         Store.prefs().edit().putInt("updateTarget", version).apply()
         installStarted = System.currentTimeMillis()
@@ -202,6 +243,8 @@ class InstallReceiver : BroadcastReceiver() {
         Store.prefs().edit().putString("updateStatus", text).apply()
         Sync.pushUpdateStatus(text, target, if (st == PackageInstaller.STATUS_SUCCESS) null else detail ?: "PackageInstaller kodu $st")
         if (st == PackageInstaller.STATUS_SUCCESS) {
+            java.io.File(context.cacheDir, "orbit-pending.apk").delete()
+            Store.prefs().edit().remove("pendingVersion").apply()
             Store.lastUpdateAt = System.currentTimeMillis()
             app.orbit.data.Notifier.init(context)
             val stamp = java.text.SimpleDateFormat("dd.MM.yyyy · HH:mm", java.util.Locale("tr", "TR")).format(java.util.Date())

@@ -159,7 +159,7 @@ private fun build(mode: String, all: List<MItem>, dirPref: String, limit: Int): 
                 add(b) { k ->
                     val other = pool.filter { it.optString("term") != b.data.optString("term") }.random()
                     val ok = Math.random() < 0.5
-                    bq(b, "b_rf", k, data = JSONObject(b.data.toString()).put("_def", if (ok) b.data.optString("def") else other.optString("def")).put("_ok", ok))
+                    bq(b, "b_rf", k, data = JSONObject(b.data.toString()).put("_def", if (ok) b.data.optString("def") else other.optString("def")).put("_ok", ok).put("_of", if (ok) "" else other.optString("term")))
                 }
             }
         }
@@ -460,6 +460,26 @@ private fun ChoiceQ(q: VQ, onResult: (VAns) -> Unit) {
         if (done) {
             Verdict(if (right) 1.0 else 0.0, null, d.optString("sol"))
             if (fromB) BegriffInfo(d, showTerm = !t2d, showDef = false)
+            // Her seçenek için kısa açıklama: doğru olan neden doğru, diğerleri ne anlama geliyor
+            val notes: List<Pair<String, String>> = if (fromB) {
+                val w = d.optJSONObject("_why")
+                opts.mapNotNull { (s, r) ->
+                    val txt = if (r) (if (t2d) "${d.optString("term")} = $s" else "$s = ${d.optString("def")}") else w?.optString(s)?.takeIf { it.isNotBlank() }?.let { if (t2d) "Das ist: $it" else "$s = $it" }
+                    txt?.let { s to it }
+                }
+            } else {
+                val why = d.optJSONArray("why")
+                val all = d.optJSONArray("options").strs()
+                if (why == null) emptyList() else opts.mapNotNull { (s, _) -> why.optString(all.indexOf(s)).takeIf { it.isNotBlank() }?.let { s to it } }
+            }
+            if (notes.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Muted("Seçenekler", 11)
+                for ((s, n) in notes) {
+                    val ok = opts.firstOrNull { it.first == s }?.second == true
+                    Text((if (ok) "✓ " else "✗ ") + s, color = if (ok) C.good else C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(n, color = C.muted, fontSize = 13.sp)
+                }
+            }
         }
     }, actions = {
         if (!done) BigButton("Cevabı onayla", enabled = pick != null) { done = true }
@@ -477,8 +497,9 @@ private fun TfQ(q: VQ, onResult: (VAns) -> Unit) {
     QLayout(body = {
         Head(d, "Richtig oder falsch?", stmt, img = !fromB)
         pick?.let { p ->
-            Verdict(if (p == truth) 1.0 else 0.0, if (truth) "Richtig" else "Falsch", d.optString("sol"))
-            if (fromB && !truth) Muted("${d.optString("term")}: ${d.optString("def")}", 13)
+            val bSol = if (!fromB) d.optString("sol") else if (truth) "${d.optString("term")} = ${d.optString("def")}"
+                else "Richtig wäre: ${d.optString("term")} = ${d.optString("def")}" + (d.optString("_of").takeIf { it.isNotBlank() }?.let { "\nDie angezeigte Beschreibung passt zu: $it" } ?: "")
+            Verdict(if (p == truth) 1.0 else 0.0, if (truth) "Richtig" else "Falsch", bSol)
         }
     }, actions = {
         if (pick == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -50,7 +50,10 @@ object SubjectItems {
     fun withOptions(d: JSONObject, pool: List<JSONObject>, dir: String): JSONObject {
         val key = if (dir == "t2d") "def" else "term"
         val right = d.optString(key)
-        val wrong = pool.map { it.optString(key) }.filter { it.isNotBlank() && !it.equals(right, true) }.distinct().shuffled().take(3)
-        return JSONObject(d.toString()).put("_opts", JSONArray(wrong))
+        val other = if (dir == "t2d") "term" else "def"
+        val picks = pool.filter { it.optString(key).isNotBlank() && !it.optString(key).equals(right, true) }.distinctBy { it.optString(key) }.shuffled().take(3)
+        // yanlış şıkların açıklaması: her seçeneğin aslında neyin tanımı / ne demek olduğu
+        val why = JSONObject().apply { for (p in picks) put(p.optString(key), p.optString(other)) }
+        return JSONObject(d.toString()).put("_opts", JSONArray(picks.map { it.optString(key) })).put("_why", why)
     }
 }

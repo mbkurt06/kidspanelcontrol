@@ -82,7 +82,7 @@ object PathLesson {
         fun rf(b: MItem): (Int) -> VQ = { k ->
             val other = pool.filter { it.optString("term") != b.data.optString("term") }.randomOrNull()
             val ok = other == null || Math.random() < 0.5
-            VQ("b_rf", dir = "d2t", i = k, item = b.id, data = JSONObject(b.data.toString()).put("_def", if (ok) b.data.optString("def") else other!!.optString("def")).put("_ok", ok))
+            VQ("b_rf", dir = "d2t", i = k, item = b.id, data = JSONObject(b.data.toString()).put("_def", if (ok) b.data.optString("def") else other!!.optString("def")).put("_ok", ok).put("_of", if (ok) "" else other!!.optString("term")))
         }
         val keep = level == 1
         when (level) {

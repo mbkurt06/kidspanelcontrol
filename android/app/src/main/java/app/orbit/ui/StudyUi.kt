@@ -316,6 +316,15 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
     }
     }
     if (q.method != "match" && q.method != "b_match") ReportFlag(q, Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
+    // Öğrenme yolu: soruyla ilgili bilgi kartını yeniden açma
+    q.data?.optJSONObject("_hint")?.let { h ->
+        var showHint by remember(q.i) { mutableStateOf(false) }
+        androidx.compose.material3.TextButton(onClick = { showHint = true }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 40.dp)) { Text("💡", fontSize = 18.sp) }
+        if (showHint) androidx.compose.material3.AlertDialog(onDismissRequest = { showHint = false },
+            title = { Text("📖 " + h.optString("title")) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { for (l in h.optString("text").split("\n").filter { it.isNotBlank() }) Text(if (l.startsWith("- ")) "•  " + l.drop(2) else l, fontSize = 15.sp) } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { showHint = false }) { Text("Tamam") } })
+    }
     }
     }
 }

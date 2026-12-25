@@ -546,7 +546,7 @@ private fun GapQ(q: VQ, onResult: (VAns) -> Unit) {
     }
     val inputs = remember(q.i) { mutableStateListOf<String>().apply { repeat(ans.size) { add("") } } }
     var res by remember { mutableStateOf<List<Boolean>?>(null) }
-    val bank = remember(q.i) { if (d.has("bank")) (ans.map { it.first() } + d.optJSONArray("bank").strs()).shuffled() else emptyList() }
+    val bank = remember(q.i) { if (d.has("bank")) (ans.map { it.first() } + d.optJSONArray("bank").strs()).distinctBy { it.trim().lowercase() }.shuffled() else emptyList() }
     QLayout(body = {
         Head(d, "Lückentext", if (q.method == "b_luecke") "Welcher Begriff fehlt?" else d.optString("q"))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.surface2).padding(12.dp)) {

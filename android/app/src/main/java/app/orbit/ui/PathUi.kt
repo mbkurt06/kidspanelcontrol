@@ -172,8 +172,24 @@ object PathLesson {
         return seq
     }
 
+    /** Sorunun konusunu anlatan bilgi kartı (anahtar kelime eşleşmesi) */
+    private fun hintFor(learn: List<MItem>, m: MItem?): JSONObject? {
+        if (m == null || learn.isEmpty()) return null
+        val d = m.data
+        val t = d.optString("term").lowercase()
+        val kws = if (t.isNotBlank()) listOf(t) else Regex("[A-Za-zÄÖÜäöüß]{6,}").findAll(listOf("q", "s", "text").joinToString(" ") { d.optString(it) } + " " + d.optJSONArray("items")?.toString().orEmpty() + " " + d.optJSONArray("options")?.toString().orEmpty()).map { it.value.lowercase() }.distinct().toList()
+        val c = learn.firstOrNull { l -> val tx = (l.data.optString("title") + " " + l.data.optString("text")).lowercase(); kws.any { tx.contains(it) } } ?: return null
+        return JSONObject().put("title", c.data.optString("title")).put("text", c.data.optString("text"))
+    }
+
     /** Bir konunun dersi. Bilgi kartları birinci seviyede, ikişer üçer, aralarına sorular serpiştirilir. */
-    fun build(code: String, deck: MDeck, level: Int): List<VQ> {
+    fun build(code: String, deck: MDeck, level: Int): List<VQ> = buildRaw(code, deck, level).map { v ->
+        // 💡 ile ilgili kartı yeniden gösterebilmek için (bilgi kartlarının kendisi hariç)
+        if (v.method in TEACH_METHODS || code == "math" || v.data == null) v
+        else hintFor(deck.items.filter { it.type == "lern" }, deck.items.firstOrNull { it.id == v.item })?.let { h -> v.copy(data = JSONObject(v.data.toString()).put("_hint", h)) } ?: v
+    }
+
+    private fun buildRaw(code: String, deck: MDeck, level: Int): List<VQ> {
         if (code == "math" && level == 1) return mathTeach(deck).mapIndexed { k, f -> f(k) }
         val learn = deck.items.filter { it.type in LEARN_METHODS }
         val rest = deck.items.filter { it.type !in LEARN_METHODS }

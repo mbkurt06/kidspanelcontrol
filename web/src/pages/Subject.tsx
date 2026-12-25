@@ -35,6 +35,8 @@ const TYPE: Record<string, string> = {
   gruppe: "🗂️ Zuordnen", beschrift: "🏷️ Beschriften", rechnen: "🧮 Rechnen", frei: "💬 Erklären",
 };
 const SEC_TYPE: Record<string, string> = { any: "Karışık (tüm türler)", ...TYPE };
+/** Liste görünümü: öğrenme yolu kartları da (testlere girmez) */
+const ITEM_LABEL: Record<string, string> = { ...TYPE, lern: "📖 Bilgi kartı", adim: "🪜 Adım adım örnek" };
 const KIND: Record<string, string> = { practice: "📝 Alıştırma testi", school_test: "🏫 Okul testi", school_exam: "🎓 Okul sınavı" };
 const MODE: Record<string, string> = { mc: "✅ Çoktan seçmeli", write: "✏️ Yazarak", mixed: "🔀 Karışık" };
 const DEF_SCALE = [{ min: 87.5, grade: 1 }, { min: 75, grade: 2 }, { min: 62.5, grade: 3 }, { min: 50, grade: 4 }, { min: 25, grade: 5 }, { min: 0, grade: 6 }];
@@ -252,7 +254,7 @@ export default function SubjectPage() {
               const types = rows.filter((r) => r.deck_id === d.id).reduce<Record<string, number>>((m, r) => ({ ...m, [r.type]: (m[r.type] ?? 0) + 1 }), {});
               return (
                 <button key={d.id} className="vocab-deck-head" style={{ textAlign: "left", marginLeft: 16 }} onClick={() => setOpenDeck(d)}>
-                  <span className="grow"><b>{d.name}</b><br /><span className="muted tiny">{countOf[d.id] ?? 0} soru · {Object.entries(types).map(([k, n]) => `${TYPE[k] ?? k} ${n}`).join(" · ")}</span></span>
+                  <span className="grow"><b>{d.name}</b><br /><span className="muted tiny">{countOf[d.id] ?? 0} soru · {Object.entries(types).map(([k, n]) => `${ITEM_LABEL[k] ?? k} ${n}`).join(" · ")}</span></span>
                   <span className="muted">›</span>
                 </button>
               );
@@ -486,7 +488,7 @@ function refLabel(d: D): string {
 }
 
 function Img({ d, marks }: { d: D; marks?: { x: number; y: number; a: string }[] }) {
-  if (typeof d.img !== "string" || !d.img.startsWith("data:image")) return null;
+  if (typeof d.img !== "string" || !(d.img.startsWith("data:image") || d.img.startsWith("https://"))) return null;
   return (
     <div style={{ position: "relative", maxWidth: 420, background: "#fff", borderRadius: 8 }}>
       <img src={d.img} alt="" style={{ width: "100%", display: "block", borderRadius: 8 }} />
@@ -551,6 +553,23 @@ function ItemBody({ type, d, open }: { type: string; d: D; open: boolean }) {
       <span className="small">{String(d.q ?? "")}</span><Img d={d} />
       {open && <><span className="tiny muted">Örnek cevap: {String(d.model ?? "")}</span>{arr(d.check).length ? <span className="tiny muted">Kontrol: {arr(d.check).join(" · ")}</span> : null}</>}
     </>;
+    case "lern": return <>
+      {d.title ? <b>{String(d.title)}</b> : null}
+      <Img d={d} />
+      {String(d.text ?? "").split("\n").filter(Boolean).map((l, k) => <span key={k} className="small">{l.startsWith("- ") ? "• " + l.slice(2) : l}</span>)}
+      {arr(d.math).map((m, k) => <span key={"m" + k} className="small" style={{ fontFamily: "var(--mono, monospace)" }}>{m}</span>)}
+      {arr(d.terms).length ? <span className="tiny muted">🔑 {arr(d.terms).join(" · ")}</span> : null}
+      {d.tip ? <span className="tiny">💡 {String(d.tip)}</span> : null}
+    </>;
+    case "adim": {
+      const steps = (Array.isArray(d.steps) ? d.steps : []) as ({ t?: string; m?: string } | string)[];
+      return <>
+        <span className="small"><b>{String(d.q ?? "")}</b></span><Img d={d} />
+        {(open ? steps : steps.slice(0, 1)).map((st, k) => <span key={k} className="small">{k + 1}. {typeof st === "string" ? st : [st.t, st.m].filter(Boolean).join(" ")}</span>)}
+        {!open && steps.length > 1 ? <span className="tiny muted">… {steps.length} adım</span> : null}
+        {open && d.answer ? <span className="small">→ {good(String(d.answer))}</span> : null}
+      </>;
+    }
     default: return <span className="small">{JSON.stringify(d).slice(0, 200)}</span>;
   }
 }
@@ -594,7 +613,7 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
           return (
             <div key={it.id} className="stack" style={{ gap: 4, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <span className="tiny muted" onClick={() => setOpen((o) => ({ ...o, [it.id]: !o[it.id] }))} style={{ cursor: "pointer" }}>
-                <b>{refLabel(d)}</b>{refLabel(d) ? " · " : ""}{TYPE[it.type] ?? it.type}
+                <b>{refLabel(d)}</b>{refLabel(d) ? " · " : ""}{ITEM_LABEL[it.type] ?? it.type}
                 {flags[it.id] ? <span className="danger-text"> · ⚑ {flags[it.id]} bildirim</span> : null}
                 {it.type !== "begriff" && <span style={{ float: "right" }}>{isOpen ? "▲" : "▼ cevap"}</span>}
               </span>

@@ -515,6 +515,22 @@ function TopicSheet(props: { deck: Deck; onClose: () => void; onErr: (e: string)
           const d = it.data as Record<string, string | string[] | number | number[]>;
           const isOpen = all || !!open[it.id];
           const opts = Array.isArray(d.options) ? (d.options as string[]) : Array.isArray(d.wrong) ? [answerText(it.type, d), ...(d.wrong as string[])] : [];
+          if (it.type === "lern" || it.type === "adim") {
+            // öğrenme yolu: kural kartı / adım adım örnek (testlere girmez)
+            const steps = (Array.isArray(d.steps) ? d.steps : []) as unknown as ({ t?: string; m?: string } | string)[];
+            return (
+              <div key={it.id} className="stack" style={{ gap: 4, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+                <span className="tiny muted">{it.type === "lern" ? "📖 Kural kartı (öğrenme yolu)" : "🪜 Adım adım örnek (öğrenme yolu)"}</span>
+                {d.title ? <b>{String(d.title)}</b> : null}
+                {d.q ? <b className="small">{String(d.q)}</b> : null}
+                {String(d.text ?? "").split("\n").filter(Boolean).map((l, k) => <span key={k} className="small">{l.startsWith("- ") ? "• " + l.slice(2) : l}</span>)}
+                {(Array.isArray(d.math) ? (d.math as string[]) : []).map((m, k) => <b key={"m" + k} className="small"><MathText text={m} /></b>)}
+                {steps.map((st, k) => <span key={"s" + k} className="small">{k + 1}. {typeof st === "string" ? st : [st.t, st.m].filter(Boolean).join(" ")}</span>)}
+                {d.answer ? <span className="small">→ <b className="good-text">{String(d.answer)}</b></span> : null}
+                {d.tip ? <span className="tiny">💡 {String(d.tip)}</span> : null}
+              </div>
+            );
+          }
           return (
             <div key={it.id} className="stack" style={{ gap: 4, borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
               <div onClick={() => setOpen((o) => ({ ...o, [it.id]: !o[it.id] }))} style={{ cursor: "pointer" }} className="stack">

@@ -14,6 +14,7 @@ import { hhmm, minutesText, todayISO } from "../lib/util";
 import { Ring } from "../components/Ring";
 import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
+import { GrantLedger } from "../components/GrantLedger";
 import { MinuteStepper } from "../components/MinuteStepper";
 import { AppPicker, DayLimitSheet, DistributeSheet, applyAppTimeMap, breakdownText, fillEven, limitText, raiseCaps, resetAppTime, splitEven, useAppTime } from "../components/AppTime";
 import type { Child, Section } from "../lib/types";
@@ -1207,6 +1208,7 @@ function ChildCard({ child }: { child: Child }) {
             <div className="stack-s">
               {infoLines.map((l, n) => <p key={n} className="small" style={{ margin: 0 }}>{l}</p>)}
             </div>
+            {st && <GrantLedger childId={child.id} phoneAt={st.updated_at ?? null} used={(st.grant_used ?? null) as Record<string, number> | null} remaining={st.remaining_minutes ?? null} />}
             {kioskItems.length > 0 && (
               <div className="stack-s">
                 <b className="small">🔒 Kilitliyken açık uygulamalar{kioskMin > 0 ? ` · toplam ${minutesText(kioskMin)}` : ""}</b>

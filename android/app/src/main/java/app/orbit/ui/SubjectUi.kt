@@ -615,7 +615,7 @@ private fun LabelQ(q: VQ, onResult: (VAns) -> Unit) {
     val sel = remember(q.i) { mutableStateMapOf<Int, String>() }
     var done by remember { mutableStateOf(false) }
     val src = d.optString("img")
-    val bmp = remember(src) { runCatching { val b = Base64.decode(src.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() }
+    val bmp = rememberImage(src)
     fun score() = marks.indices.count { sel[it] == marks[it].optString("a") }.toDouble() / marks.size.coerceAtLeast(1)
     QLayout(body = {
         Head(d, subjMethodName("beschrift"), d.optString("q").ifBlank { "Beschrifte die markierten Stellen." }, img = false)

@@ -256,8 +256,8 @@ fun MathSolution(sol: String) {
 
 @Composable
 internal fun Figure(data: JSONObject) {
-    val src = data.optString("img").takeIf { it.startsWith("data:image") } ?: return
-    val bmp = remember(src) { runCatching { val b = Base64.decode(src.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() } ?: return
+    val src = data.optString("img").takeIf { NetImage.isImage(it) } ?: return
+    val bmp = rememberImage(src) ?: return
     var zoom by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { zoom = true }.padding(6.dp), contentAlignment = Alignment.Center) {
         Image(bmp, null, contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High, modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp))

@@ -225,10 +225,12 @@ export default function Analysis() {
           const wn = wrongOf(code);
           return (
             <button key={code} className="lesson-line live-line" onClick={() => setSubj(code)}>
-              <span className="grow">{SNAME[code]}</span>
-              <span className="tiny muted" style={{ textAlign: "right" }}>
-                {hm(ss.reduce((x, s) => x + s.seconds, 0))}{q ? ` · %${Math.round((ok * 100) / q)}` : ""}
-                {weak && weak.pct < 80 ? ` · zayıf: ${short(weak.deck)} %${weak.pct}` : ""}{wn ? ` · ❌ ${wn} yanlış listesinde` : ""}
+              <span className="grow" style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
+                <span>{(SNAME[code] ?? code).replace(/^[^\p{L}]+/u, "")}</span>
+                <span className="tiny muted">
+                  {hm(ss.reduce((x, s) => x + s.seconds, 0))}{q ? ` · %${Math.round((ok * 100) / q)}` : ""}
+                  {weak && weak.pct < 80 ? ` · zayıf: ${short(weak.deck)} %${weak.pct}` : ""}{wn ? ` · ${wn} yanlış listesinde` : ""}
+                </span>
               </span>
               <span className="muted">›</span>
             </button>

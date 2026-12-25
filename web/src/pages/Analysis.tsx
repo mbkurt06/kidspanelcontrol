@@ -189,8 +189,18 @@ export default function Analysis() {
       )}
 
       <div className="an-grid">
-        <div><span>Çalışma</span><b>{hm(sum.sec)}</b></div>
-        <div><span>Soru · doğru</span><b>{sum.q} · %{sum.q ? Math.round((sum.ok * 100) / sum.q) : 0}</b></div>
+        {(() => {
+          // Geçmiş ekranıyla aynı: sorular ve süre görev testlerinden; kendi çalışması ayrıca (kendi işaretlediği kartlar yüzdeye katılmaz)
+          const done = R.filter((r) => r.finished_at);
+          const tq = done.reduce((a, r) => a + r.questions, 0), tok = done.reduce((a, r) => a + r.correct, 0);
+          const tsec = done.reduce((a, r) => a + (r.seconds ?? 0), 0);
+          const selfS = S.filter((x) => x.source !== "task" && x.source !== "test");
+          const selfQ = selfS.reduce((a, x) => a + x.cards, 0);
+          return <>
+            <div><span>Test süresi</span><b>{hm(tsec)}</b>{sum.sec > tsec + 59 && <span className="tiny muted">+ kendi çalışması {hm(Math.max(0, sum.sec - tsec))}</span>}</div>
+            <div><span>Çözülen soru</span><b>{tq}</b><span><span style={{ color: "var(--good)" }}>✓ {tok}</span> · <span style={{ color: "var(--bad)" }}>✗ {tq - tok}</span>{tq ? ` · %${Math.round((tok * 100) / tq)}` : ""}</span>{selfQ > 0 && <span className="tiny muted">+ kendi çalışmasında {selfQ} kart/soru</span>}</div>
+          </>;
+        })()}
         <div><span>Test</span><b>{R.length}{graded.length ? ` · ort. not ${n1(graded.reduce((x, r) => x + (r.grade ?? 0), 0) / graded.length)}` : ""}</b></div>
         <div><span>Testten kazanılan</span><b>{earned} dk</b></div>
       </div>

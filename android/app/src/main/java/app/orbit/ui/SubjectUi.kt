@@ -384,16 +384,29 @@ private fun FlipB(q: VQ, onResult: (VAns) -> Unit) {
         Column(Modifier.fillMaxWidth().heightIn(min = 220.dp).clip(RoundedCornerShape(22.dp)).background(C.surface2)
             .border(2.dp, if (back) C.accent else C.line, RoundedCornerShape(22.dp)).clickable { back = !back }.padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-            Muted(if (termFront) "Begriff" else "Definition", 12)
             if (!back) {
+                // Ön yüz: sadece soru
+                Muted(if (termFront) "Begriff · Was bedeutet das?" else "Definition · Welcher Begriff ist das?", 12)
                 if (termFront) Text(d.optString("term"), color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 else Text(d.optString("def"), color = C.text, fontSize = 18.sp, textAlign = TextAlign.Center)
                 Muted("Çevirmek için dokun", 12)
-            } else BegriffInfo(d, showTerm = true, showDef = true)
+            } else {
+                // Arka yüz: cevap büyük, soru küçük
+                Muted("Cevap", 12)
+                if (termFront) {
+                    Text(d.optString("term"), color = C.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    Text(d.optString("def"), color = C.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                } else {
+                    Text(d.optString("term"), color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    d.optJSONArray("alt")?.strs()?.takeIf { it.isNotEmpty() }?.let { Muted("auch: " + it.joinToString(", "), 12) }
+                }
+                BegriffInfo(d, showTerm = false, showDef = false)
+            }
         }
         if (back) Figure(d)
     }, actions = {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!back) BigButton("Cevabı göster", C.accent) { back = true }
+        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton("✗ Bilmiyorum", C.bad, modifier = Modifier.weight(1f)) { onResult(VAns(q, false)) }
             BigButton("✓ Biliyorum", C.good, modifier = Modifier.weight(1f)) { onResult(VAns(q, true)) }
         }

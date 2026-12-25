@@ -58,7 +58,8 @@ export function GrantLedger({ childId, phoneAt, used, remaining }: { childId: st
   const nowM = nowBerlin().minute;
   let sumLeft = 0;
   const items = list.map((r) => {
-    const reached = !!phoneAt && r.created_at <= phoneAt;
+    // Telefon bildirimi süre verildikten en az 1 dk sonra geldiyse ya da süre kullanılmaya başlandıysa ulaştı say
+    const reached = used?.[r.id] != null || (!!phoneAt && new Date(phoneAt).getTime() - new Date(r.created_at).getTime() >= 60e3);
     const u = used?.[r.id] ?? 0;
     const endM = r.window_end ? (r.window_end.startsWith("23:59") ? 1440 : mins(r.window_end)) : 1440;
     const startM = r.window_start ? mins(r.window_start) : 0;

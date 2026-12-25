@@ -128,7 +128,7 @@ export function FamilyProvider({ children: kids }: { children: React.ReactNode }
   useEffect(() => {
     reload();
     // Panel açıkken durumları düzenli yenile; uygulama ön plana gelince hemen yenile.
-    const t = setInterval(reload, 20000);
+    const t = setInterval(reload, 10000);
     const onVis = () => document.visibilityState === "visible" && reload();
     document.addEventListener("visibilitychange", onVis);
     return () => {

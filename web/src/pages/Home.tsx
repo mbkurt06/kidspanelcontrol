@@ -159,7 +159,7 @@ function ChildCard({ child }: { child: Child }) {
   const loadPend = async () => {
     if (!st) return;
     const [g, c] = await Promise.all([
-      supabase.from("time_grants").select("id,minutes,carry_to,note,vault,window_start,window_end,valid_on,created_at").eq("child_id", child.id).gt("created_at", st.updated_at).is("settled_at", null),
+      supabase.from("time_grants").select("id,minutes,carry_to,note,vault,window_start,window_end,valid_on,created_at").eq("child_id", child.id).gt("created_at", new Date(new Date(st.updated_at).getTime() - 60e3).toISOString()).is("settled_at", null),
       supabase.from("commands").select("type,payload,created_at").eq("child_id", child.id).is("acked_at", null).is("cancelled_at", null).gt("created_at", new Date(Date.now() - 36 * 3600e3).toISOString()).order("created_at"),
     ]);
     type G = { id: string; minutes: number; carry_to: string | null; note: string | null; vault: boolean; window_start: string | null; window_end: string | null; valid_on: string | null; created_at: string };
@@ -175,6 +175,9 @@ function ChildCard({ child }: { child: Child }) {
         continue;
       }
       if (r.vault || carry.has(r.id) || r.minutes <= 0) continue;
+      // Telefonun son bildirimi süre verildikten hemen sonra geldiyse (≤60 sn) telefon onu henüz uygulamamış olabilir:
+      // telefonun kalanı verilen süreden azsa veya süre kullanılmaya başlanmadıysa hâlâ "yolda" say
+      if (r.created_at <= st.updated_at && (st.grant_used?.[r.id] != null || (st.remaining_minutes ?? 0) >= r.minutes)) continue;
       give += r.minutes;
       count++;
       items.push({ text: `⏱ +${minutesText(r.minutes)} süre verildi`, at: r.created_at });

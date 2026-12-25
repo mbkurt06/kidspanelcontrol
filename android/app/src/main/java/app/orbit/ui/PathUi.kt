@@ -57,6 +57,8 @@ import org.json.JSONObject
  */
 
 val LEARN_METHODS = setOf("lern", "adim")
+/** Öğrenme yolunda puanlanmayan adımlar: bilgi kartı, adım adım örnek, kitaptaki örnekten çözümlü örnek */
+val TEACH_METHODS = LEARN_METHODS + "ex"
 
 private fun JSONArray?.list(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 
@@ -122,8 +124,51 @@ object PathLesson {
         return pick.take(n).map { it -> { k: Int -> MathItems.q(it, k) } }
     }
 
+    private fun refKey(d: JSONObject): String {
+        val r = d.optJSONObject("ref") ?: return ""
+        return r.optString("page") + ":" + (if (r.isNull("nr")) "" else r.optString("nr"))
+    }
+    private fun isExample(it: MItem) = it.data.optString("tag") == "beispiel"
+
+    /**
+     * Matematik ⭐ Tanı: kural → çözümlü örnek (adım adım) → sen dene (benzer 2 soru) → sonraki kural …
+     * Kural kartı (lern): ex = kitaptaki örneklerin ifadeleri, try = "sayfa:nr" alıştırmaları.
+     * Kural kartı yoksa: kitaptaki her örnek, aynı sayfadaki/sonraki sayfadaki alıştırmalarla verilir.
+     */
+    private fun mathTeach(deck: MDeck): List<(Int) -> VQ> {
+        val items = deck.items
+        val rules = items.filter { it.type in LEARN_METHODS }
+        val examples = items.filter { isExample(it) }
+        val practice = items.filter { it.type !in LEARN_METHODS && it.type != "open" && !isExample(it) }
+        val used = HashSet<String>()
+        val seq = ArrayList<(Int) -> VQ>()
+        fun teach(it: MItem) { seq.add { k -> VQ(if (it.type in LEARN_METHODS) it.type else "ex", dir = "learn", i = k, item = it.id, data = it.data) } }
+        fun tryOn(cands: List<MItem>, n: Int) {
+            for (it in prio(cands.filter { it.id !in used }, true).take(n)) { used.add(it.id); seq.add { k -> MathItems.q(it, k) } }
+        }
+        if (rules.isNotEmpty()) {
+            for (r in rules) {
+                teach(r)
+                val ex = r.data.optJSONArray("ex").list()
+                for (e in examples.filter { it.data.optString("expr") in ex && it.id !in used }.distinctBy { it.data.optString("expr") }.take(2)) { used.add(e.id); teach(e) }
+                val tr = r.data.optJSONArray("try").list()
+                if (tr.isNotEmpty()) tryOn(practice.filter { refKey(it.data) in tr }, r.data.optInt("n", 2))
+            }
+        } else {
+            for (e in examples.distinctBy { it.data.optString("expr") }) {
+                teach(e)
+                val p = e.data.optJSONObject("ref")?.optInt("page") ?: -1
+                tryOn(practice.filter { val q = it.data.optJSONObject("ref")?.optInt("page") ?: -2; q == p || q == p + 1 }, 2)
+            }
+        }
+        // kural/örnek hiç yoksa: kitaptaki sırayla ilk sorular
+        if (seq.none { true }) tryOn(practice, 8)
+        return seq
+    }
+
     /** Bir konunun dersi. Bilgi kartları birinci seviyede, ikişer üçer, aralarına sorular serpiştirilir. */
     fun build(code: String, deck: MDeck, level: Int): List<VQ> {
+        if (code == "math" && level == 1) return mathTeach(deck).mapIndexed { k, f -> f(k) }
         val learn = deck.items.filter { it.type in LEARN_METHODS }
         val rest = deck.items.filter { it.type !in LEARN_METHODS }
         val n = if (level == 1) 10 else 12
@@ -282,6 +327,7 @@ fun PathScreen(code: String, title: String, onBack: () -> Unit, onStart: (VRun) 
 fun LearnCardQ(q: VQ, onResult: (VAns) -> Unit) {
     val d = q.data ?: return
     if (q.method == "adim") { StepsQ(q, onResult); return }
+    if (q.method == "ex") { ExampleQ(q, onResult); return }
     QLayout(body = {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface2).border(2.dp, C.accent.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -351,4 +397,29 @@ fun PathTile(stars: Int, max: Int, onClick: () -> Unit) {
         }
         Text("›", color = Color.White, fontSize = 26.sp)
     }
+}
+
+/** 🪜 Kitaptaki örnek, çözümüyle adım adım (puanlanmaz): soru → her "Sonraki adım"da çözümün bir satırı */
+@Composable
+private fun ExampleQ(q: VQ, onResult: (VAns) -> Unit) {
+    val d = q.data ?: return
+    val lines = d.optString("sol").split("\n").map { it.trim() }.filter { it.isNotBlank() }
+        .let { l -> if (l.isNotEmpty() && d.optString("expr").isNotBlank() && l.first().replace(" ", "") == d.optString("expr").replace(" ", "")) l.drop(1) else l }
+    var shown by remember(q.i) { mutableIntStateOf(0) }
+    QLayout(body = {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface2).border(2.dp, C.good.copy(alpha = 0.45f), RoundedCornerShape(20.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Muted("🪜 Örnek · nasıl çözülür?", 12)
+            Text(d.optString("q"), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            d.optString("expr").takeIf { it.isNotBlank() }?.let { MathText(it, 22.sp, bold = true, center = true) }
+            Figure(d)
+            if (shown > 0) MathSolution(lines.take(shown).joinToString("\n"))
+            if (shown >= lines.size) d.optString("answer").takeIf { it.isNotBlank() }?.let {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.good.copy(alpha = 0.18f)).padding(10.dp)) { MathText("Ergebnis: $it", 18.sp, bold = true) }
+            }
+        }
+    }, actions = {
+        if (shown < lines.size) BigButton("Sonraki adım ›  (${shown + 1}/${lines.size})", C.surface2) { shown++ }
+        else BigButton("Anladım, şimdi ben deneyeyim ›", C.accent) { onResult(VAns(q, true)) }
+    })
 }

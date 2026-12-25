@@ -93,7 +93,7 @@ fun isSentenceMethod(m: String) = m == "build" || m == "sentence"
  * regen: "Testi baştan yap (yeni sorular)" için yeni soru üretir.
  */
 /** Puanlanmayan adımlar: yeni kelime tanıtımı, bilgi kartı, adım adım örnek */
-val NO_SCORE = setOf("intro", "lern", "adim")
+val NO_SCORE = setOf("intro", "lern", "adim", "ex")
 
 data class VRun(
     val items: List<VQ>, val method: String, val dir: String, val deckIds: List<String>,
@@ -272,7 +272,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             Text(when {
                 q.method == "intro" -> "✨ Yeni kelime"
                 q.method == "lern" -> "📖 Öğren"
-                q.method == "adim" -> "🪜 Örnek"
+                q.method == "adim" || q.method == "ex" -> "🪜 Örnek"
                 secName != null -> "${('A' + q.sec)} · $secName"
                 q.method in SCHOOL_METHODS -> schoolMethodName(q.method)
                 q.method in MATH_METHODS -> mathMethodName(q.method)
@@ -302,7 +302,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             "build" -> BuildQ(q) { record(listOf(it)) }
             "sentence" -> SentenceQ(q) { record(listOf(it)) }
             "intro" -> IntroQ(q) { record(listOf(it)) }
-            in LEARN_METHODS -> LearnCardQ(q) { record(listOf(it)) }
+            in TEACH_METHODS -> LearnCardQ(q) { record(listOf(it)) }
             in SCHOOL_METHODS -> SchoolQ(q) { record(listOf(it)) }
             "b_match" -> SubjMatchQ(group) { record(it) }
             in SUBJ_METHODS -> SubjQ(q) { record(listOf(it)) }

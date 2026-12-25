@@ -108,10 +108,10 @@ const taskRewardText = (t: Task, status?: string | null) => {
   return plus ? `+${plus} / −${minus}` : `−${minus} dk`;
 };
 /** Satır sonu sütunları: tekrar · puan · durum · düzenle · aç/kapa — her satırda aynı hizada */
-function Meta({ repeat, repeatTitle, reward, status, edit, arrow }: { repeat?: boolean; repeatTitle?: string; reward?: string | null; status?: string | null; edit?: JSX.Element | null; arrow?: JSX.Element | null }) {
+function Meta({ repeat, repeatTitle, repeatCount, reward, status, edit, arrow }: { repeat?: boolean; repeatTitle?: string; repeatCount?: string | null; reward?: string | null; status?: string | null; edit?: JSX.Element | null; arrow?: JSX.Element | null }) {
   return (
     <span className="row-meta">
-      <span className="m-repeat">{repeat && <span className="repeat-badge" title={repeatTitle ?? "Tekrarlı"} aria-label="Tekrarlı">↻</span>}</span>
+      <span className="m-repeat">{repeat && <span className="repeat-badge" title={repeatTitle ?? "Tekrarlı"} aria-label="Tekrarlı">↻</span>}{repeat && repeatCount && <span className="repeat-count" title="Bugün yapılan tur / günlük en fazla">{repeatCount}</span>}</span>
       <span className="m-reward">{reward != null && <span className="reward-chip">{reward}</span>}</span>
       <span className="m-status">{status && <span className={`pill ${runTone(status)}`}>{STATUS_LABEL[status as keyof typeof STATUS_LABEL] ?? status}</span>}</span>
       <span className="m-edit">{edit}</span>
@@ -283,7 +283,14 @@ export default function Tasks() {
   const taskMeta = (t: Task | undefined, status: string | null, arrow: JSX.Element | null = null, run?: TaskRun | null) => {
     const g = t?.group_id ? groups.find((x) => x.id === t.group_id) : null;
     const repeat = !!t && !g && t.recurrence !== "once";
-    return <Meta repeat={repeat} repeatTitle={t?.recurrence === "endless" ? `Sürekli görev · günde ${t.daily_rounds ?? 3} tur` : "Tekrarlı görev"} reward={earnedText(run) ?? (t ? taskRewardText(t, status) : null)} status={status} edit={<EditIcon label="Görevi düzenle" />} arrow={arrow} />;
+    // Sürekli görev: bugün biten tur sayısı / günlük en fazla tur (ör. 0/15)
+    let repeatCount: string | null = null;
+    if (t?.recurrence === "endless" && run) {
+      const max = t.daily_rounds ?? 3;
+      const done = runs.filter((x) => x.task_id === t.id && x.child_id === run.child_id && x.day === run.day && ["approved", "failed", "claimed"].includes(x.status)).length;
+      repeatCount = `${Math.min(done, max)}/${max}`;
+    }
+    return <Meta repeat={repeat} repeatCount={repeatCount} repeatTitle={t?.recurrence === "endless" ? `Sürekli görev · günde ${t.daily_rounds ?? 3} tur` : "Tekrarlı görev"} reward={earnedText(run) ?? (t ? taskRewardText(t, status) : null)} status={status} edit={<EditIcon label="Görevi düzenle" />} arrow={arrow} />;
   };
   const groupMeta = (g: TaskGroup, pr: { all: number }, status: string | null, open: boolean | null, runs?: TaskRun[]) => {
     // Onaylanan görevler varsa: onayda verilen sürelerin toplamı ("grubun tamamı" ödülünde koşul sağlanınca tamamı)

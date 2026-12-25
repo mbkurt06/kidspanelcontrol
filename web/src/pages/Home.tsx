@@ -177,7 +177,9 @@ function ChildCard({ child }: { child: Child }) {
       if (r.vault || carry.has(r.id) || r.minutes <= 0) continue;
       // Telefonun son bildirimi süre verildikten hemen sonra geldiyse (≤60 sn) telefon onu henüz uygulamamış olabilir:
       // telefonun kalanı verilen süreden azsa veya süre kullanılmaya başlanmadıysa hâlâ "yolda" say
-      if (r.created_at <= st.updated_at && (st.grant_used?.[r.id] != null || (st.remaining_minutes ?? 0) >= r.minutes)) continue;
+      // Telefon aldığı süreleri grant_used'da bildirir (kullanılmadıysa 0). Eski sürüm: bildirimden sonra verilenler yolda sayılır.
+      const known = Object.values(st.grant_used ?? {}).some((v) => v === 0);
+      if (st.grant_used?.[r.id] != null || (!known && r.created_at <= st.updated_at)) continue;
       give += r.minutes;
       count++;
       items.push({ text: `⏱ +${minutesText(r.minutes)} süre verildi`, at: r.created_at });

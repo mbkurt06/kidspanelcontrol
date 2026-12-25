@@ -295,7 +295,11 @@ object Sync {
             } ?: continue
             m[id] = (m[id] ?: 0L) + v
         }
-        return JSONObject().apply { for ((id, sec) in m) if (sec >= 60) put(id, (sec / 60).toInt()) }
+        return JSONObject().apply {
+            for ((id, sec) in m) if (sec >= 60) put(id, (sec / 60).toInt())
+            // Telefonun aldığı ama henüz kullanılmayan süreler de 0 ile bildirilir: panel "telefona ulaştı mı" buradan anlar
+            runCatching { for (g in Store.rules().grants) if (!has(g.id) && (g.validOn == null || g.validOn == u.day)) put(g.id, 0) }
+        }
     }
 
     fun pushUpdateStatus(status: String, target: Int? = null, error: String? = null) {

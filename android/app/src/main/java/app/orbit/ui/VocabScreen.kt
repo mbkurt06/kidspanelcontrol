@@ -147,8 +147,13 @@ fun VocabScreen() {
             val d = s.decks.firstOrNull { it.id == page.removePrefix("unit:") }
             if (d == null) page = "home" else UnitScreen(s, d, onBack = { page = "home" }, onWords = { page = "deck:${d.id}" }, onStart = { run = it })
         }
-        page.startsWith("subj:") -> SubjectScreen(page.removePrefix("subj:"), onStart = { run = it })
-        page == "math" -> MathScreen(onBack = { page = "home"; app.orbit.data.Vocab.openRun.value = null }, onStart = { run = it })
+        page.startsWith("subj:") -> SubjectScreen(page.removePrefix("subj:"), onStart = { run = it }, onPath = { page = "path:" + page.removePrefix("subj:") })
+        page == "math" -> MathScreen(onBack = { page = "home"; app.orbit.data.Vocab.openRun.value = null }, onStart = { run = it }, onPath = { page = "path:math" })
+        page.startsWith("path:") -> {
+            val c = page.removePrefix("path:")
+            PathScreen(c, if (c == "math") "Matematik" else SUBJECTS.firstOrNull { it.code == c }?.de ?: c,
+                onBack = { page = if (c == "math") "math" else "subj:$c" }, onStart = { run = it })
+        }
         page == "learn" -> LearnScreen(s, onBack = { page = "home" }, onStart = { run = it })
         page == "custom" -> CustomTestScreen(s, onBack = { page = "home" }, onStart = { run = it })
         else -> VocabHome(s, note, testErr, onTest = { startTest(it) }, onUnit = { page = "unit:$it" }, onStart = { run = it }, onPage = { page = it })

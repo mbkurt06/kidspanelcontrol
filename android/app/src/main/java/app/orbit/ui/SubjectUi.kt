@@ -90,6 +90,8 @@ fun subjectIcon(code: String?): String = when (code) {
 /** Üst başlık: Öğren ekranındaki sayfaya göre */
 fun studyTitle(page: String): String = when {
     page == "math" -> "Matematik"
+    page == "path:math" -> "Matematik"
+    page.startsWith("path:") -> SUBJECTS.firstOrNull { it.code == page.removePrefix("path:") }?.name ?: "Ders"
     page.startsWith("subj:") -> SUBJECTS.firstOrNull { it.code == page.removePrefix("subj:") }?.name ?: "Ders"
     else -> Lang.name
 }
@@ -212,7 +214,7 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 // ---------------- Ders ekranı (telefon) ----------------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SubjectScreen(code: String, onStart: (VRun) -> Unit) {
+fun SubjectScreen(code: String, onStart: (VRun) -> Unit, onPath: () -> Unit = {}) {
     val subj = SUBJECTS.firstOrNull { it.code == code } ?: return
     val all by SubjectItems.state.collectAsState()
     var note by remember(code) { mutableStateOf<String?>(null) }
@@ -221,7 +223,7 @@ fun SubjectScreen(code: String, onStart: (VRun) -> Unit) {
     var dir by remember { mutableStateOf(SubjPrefs.dir()) }
     var size by remember { mutableStateOf(SubjPrefs.size()) }
     LaunchedEffect(code) { SubjectItems.cached(code); note = withContext(Dispatchers.IO) { SubjectItems.load(code) } }
-    val ds = all[code]
+    val ds = all[code]?.map { d -> d.copy(items = d.items.filter { it.type !in LEARN_METHODS }) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (open != null) TextButton(onClick = { open = null }) { Text("‹ Geri") }
         Title(open?.name ?: "${subj.icon} ${subj.de}")
@@ -277,6 +279,7 @@ fun SubjectScreen(code: String, onStart: (VRun) -> Unit) {
 
     val o = open
     if (o != null) { Modes(o.items, o.name, listOf(o.id)); return }
+    PathTile(ds.sumOf { it.stars }, ds.size * 3, onPath)
     if (picked.isNotEmpty()) {
         val sel = ds.filter { it.id in picked }
         Text("${sel.size} konu seçili", color = C.muted, fontSize = 12.sp)

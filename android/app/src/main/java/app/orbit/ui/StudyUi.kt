@@ -92,6 +92,9 @@ fun isSentenceMethod(m: String) = m == "build" || m == "sentence"
  * Bir çalışma: sorular, kendi çalışması mı (süre kazandırmaz) yoksa görev testi mi.
  * regen: "Testi baştan yap (yeni sorular)" için yeni soru üretir.
  */
+/** Puanlanmayan adımlar: yeni kelime tanıtımı, bilgi kartı, adım adım örnek */
+val NO_SCORE = setOf("intro", "lern", "adim")
+
 data class VRun(
     val items: List<VQ>, val method: String, val dir: String, val deckIds: List<String>,
     val title: String, val test: VTest? = null, val regen: (() -> List<VQ>)? = null, val id: Long = System.nanoTime(),
@@ -122,7 +125,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         }
     }
     val queue = remember { mutableStateListOf<VQ>().apply { addAll(run.items.filter { it.i !in answers }) } }
-    val total = remember { run.items.count { it.method != "intro" } }
+    val total = remember { run.items.count { it.method !in NO_SCORE } }
     val started = remember { System.currentTimeMillis() }
     var finished by remember { mutableStateOf(false) }
     // Görev testinde süre: çıkış / arka plan / güncelleme arasında birikir (telefonda saklanır), yalnız ekran açıkken sayılır
@@ -148,7 +151,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         if (finished) return
         bank()
         finished = true
-        val list = run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }
+        val list = run.items.mapNotNull { answers[it.i] }.filter { it.q.method !in NO_SCORE }
         val secs = if (tkey != null) app.orbit.data.Store.prefs().getInt(tkey, 0) else ((System.currentTimeMillis() - started) / 1000).toInt()
         scope.launch {
             summary = withContext(Dispatchers.IO) {
@@ -171,9 +174,9 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         val wrong = res.filter { !it.correct }.map { it.q }
         queue.removeAll { it.i in done }
         // Kendi çalışmasında kart / yazma: yanlış bilinen birkaç soru sonra tekrar gelir (puan ilk cevaptan)
-        if (selfStudy && run.source == "learn") {
+        if (selfStudy && (run.source == "learn" || run.source == "path")) {
             // Öğren dersi: yanlış yapılan soru dersin sonunda tekrar gelir (eşleştirme hariç)
-            for (q in wrong) if (q.method != "match" && q.method != "intro") queue.add(q)
+            for (q in wrong) if (q.method != "match" && q.method !in NO_SCORE) queue.add(q)
         } else if (selfStudy) for (q in wrong) if (q.method == "flip" || q.method == "write") queue.add(minOf(3, queue.size), q)
         if (queue.isEmpty()) finish()
     }
@@ -218,7 +221,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         )
     }
     if (askSubmit) {
-        val left = total - answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }
+        val left = total - answers.keys.count { k -> run.items.any { it.i == k && it.method !in NO_SCORE } }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { askSubmit = false },
             title = { Text("Testi teslim et?") },
@@ -246,7 +249,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         }
     }
     if (finished || queue.isEmpty()) {
-        Column(Modifier.fillMaxSize()) { ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }.filter { it.q.method != "intro" }, summary, onExit, onRun) }
+        Column(Modifier.fillMaxSize()) { ResultScreen(s, run, run.items.mapNotNull { answers[it.i] }.filter { it.q.method !in NO_SCORE }, summary, onExit, onRun) }
         return
     }
     val q = queue.first()
@@ -268,6 +271,8 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             val secName = run.test?.sections?.getOrNull(q.sec)?.title
             Text(when {
                 q.method == "intro" -> "✨ Yeni kelime"
+                q.method == "lern" -> "📖 Öğren"
+                q.method == "adim" -> "🪜 Örnek"
                 secName != null -> "${('A' + q.sec)} · $secName"
                 q.method in SCHOOL_METHODS -> schoolMethodName(q.method)
                 q.method in MATH_METHODS -> mathMethodName(q.method)
@@ -279,13 +284,13 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             val sec = (ms / 1000).coerceAtLeast(0)
             Text("⏱ %d:%02d".format(sec / 60, sec % 60), color = if (sec < 120) C.bad else C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
         }
-        val introIds = run.items.filter { it.method == "intro" }.map { it.i }.toSet()
+        val introIds = run.items.filter { it.method in NO_SCORE }.map { it.i }.toSet()
         val real = answers.values.filter { it.q.i !in introIds }
         if (run.test != null) TextButton(onClick = { askSubmit = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) { Text(if (school) "Teslim et" else "Bitir") }
         Text(if (Speak.on) "🔊" else "🔇", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { Speak.on = !Speak.on }.padding(6.dp))
         Muted("${real.size} / $total · ✓ ${real.count { it.correct }}", 13)
     }
-    LinearProgressIndicator(progress = { answers.keys.count { k -> run.items.any { it.i == k && it.method != "intro" } }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
+    LinearProgressIndicator(progress = { answers.keys.count { k -> run.items.any { it.i == k && it.method !in NO_SCORE } }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
     Spacer(Modifier.height(8.dp))
     Box(Modifier.weight(1f).fillMaxWidth()) {
     androidx.compose.runtime.CompositionLocalProvider(LocalCommitMode provides commitMode) {
@@ -297,6 +302,7 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             "build" -> BuildQ(q) { record(listOf(it)) }
             "sentence" -> SentenceQ(q) { record(listOf(it)) }
             "intro" -> IntroQ(q) { record(listOf(it)) }
+            in LEARN_METHODS -> LearnCardQ(q) { record(listOf(it)) }
             in SCHOOL_METHODS -> SchoolQ(q) { record(listOf(it)) }
             "b_match" -> SubjMatchQ(group) { record(it) }
             in SUBJ_METHODS -> SubjQ(q) { record(listOf(it)) }
@@ -776,6 +782,12 @@ private fun ResultScreen(s: VState, run: VRun, answers: List<VAns>, summary: JSO
                             "Geçen sefer ${prev.optInt("known")} / ${prev.optInt("cards")} (%$pp) → bu sefer %$now " + when { now > pp -> "⬆ daha iyi!"; now < pp -> "⬇"; else -> "= aynı" },
                             color = if (now >= pp) C.good else C.warn, fontSize = 15.sp, textAlign = TextAlign.Center,
                         )
+                    }
+                    val lvl = run.method.removePrefix("path").toIntOrNull()
+                    if (run.source == "path" && lvl != null) {
+                        val now = good * 100 / total
+                        if (now >= PathLesson.PASS) Text("⭐".repeat(lvl) + " Yıldız kazandın! (%$now)", color = C.warn, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        else Text("%$now · yıldız için %${PathLesson.PASS} gerekiyor. Tekrar dene!", color = C.warn, fontSize = 15.sp, textAlign = TextAlign.Center)
                     }
                     Muted("Kendi çalışman süre kazandırmaz, ama her cevap kaydedilir.", 12)
                 }

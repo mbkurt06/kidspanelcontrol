@@ -589,7 +589,7 @@ fun mathText(q: VQ): Pair<String, String> {
 
 // ---------------- Matematik ana ekranı (telefon) ----------------
 @Composable
-fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit) {
+fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit, onPath: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val decks by MathItems.state.collectAsState()
     var note by remember { mutableStateOf<String?>(null) }
@@ -597,13 +597,14 @@ fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit) {
     val picked = remember { mutableStateListOf<String>() }
     var mode by remember { mutableStateOf(MathPrefs.mathMode()) }
     LaunchedEffect(Unit) { MathItems.cached(); note = withContext(Dispatchers.IO) { MathItems.load() } }
-    val ds = decks
+    val ds = decks?.map { d -> d.copy(items = d.items.filter { it.type !in LEARN_METHODS }) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (open != null) TextButton(onClick = { open = null }) { Text("‹ Geri") }
         Title(open?.name ?: "➗ Matematik")
     }
     if (ds == null) { Muted(note ?: "Yükleniyor…"); return }
     if (ds.isEmpty()) { Card { Column(Modifier.padding(16.dp)) { Muted("Henüz matematik konusu yok.") } }; return }
+    if (open == null) PathTile(ds.sumOf { it.stars }, ds.size * 3, onPath)
     Card {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Cevap şekli", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))

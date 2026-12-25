@@ -9,7 +9,8 @@ import kotlin.math.pow
 
 /** Matematik: konu (deste) ve soruları */
 data class MItem(val id: String, val type: String, val data: JSONObject, val last: Boolean?)
-data class MDeck(val id: String, val name: String, val book: String?, val unit: Int, val section: Int, val items: List<MItem>) {
+data class MDeck(val id: String, val name: String, val book: String?, val unit: Int, val section: Int, val items: List<MItem>,
+                 /** öğrenme yolu: kazanılan yıldız (0–3) ve yapılan ders sayısı */ val stars: Int = 0, val lessons: Int = 0) {
     val done get() = items.count { it.last != null }
     val right get() = items.count { it.last == true }
 }
@@ -27,7 +28,7 @@ object MathItems {
                 (0 until its.length()).map { j ->
                     val x = its.getJSONObject(j)
                     MItem(x.getString("id"), x.optString("type"), x.optJSONObject("data") ?: JSONObject(), if (x.isNull("last")) null else x.optBoolean("last"))
-                })
+                }, d.optInt("stars"), d.optInt("lessons"))
         }
     }
 

@@ -31,6 +31,10 @@ data class TaskItem(
     /** Kelime kartı hedefi: bugün bu kadar kart çalışınca görev kendiliğinden tamamlanır */
     val vocabCards: Int? = null,
     val vocabDone: Int = 0,
+    /** Öğrenme yolu görevi: bugün N ders (isteğe bağlı ders kodu) */
+    val pathLessons: Int? = null,
+    val pathSubject: String? = null,
+    val pathDone: Int = 0,
     /** Ders · test görevi */
     val test: TaskTest? = null,
     val rewardText: String?,
@@ -167,6 +171,9 @@ object Tasks {
             failMinutes = o.optInt("fail_minutes", 0).takeIf { it > 0 },
             vocabCards = o.optInt("vocab_cards", 0).takeIf { it > 0 },
             vocabDone = o.optInt("vocab_done", 0),
+            pathLessons = o.optInt("path_lessons", 0).takeIf { it > 0 },
+            pathSubject = o.optString("path_subject").takeIf { it.isNotBlank() && !o.isNull("path_subject") },
+            pathDone = o.optInt("path_done", 0),
             test = o.optJSONObject("test")?.let { x ->
                 val last = x.optJSONObject("last")
                 TaskTest(

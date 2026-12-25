@@ -400,6 +400,19 @@ fun TasksCard(tasks: List<TaskItem>) {
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),
                     ) { Text(if (tt.school) (if (tt.pending) "🏫 Sınava devam et" else "🏫 Sınava başla" + if (tt.timeLimit > 0) " (⏱ ${tt.timeLimit} dk)" else "") else if (tt.pending) "📝 Teste devam et" else subjectIcon(tt.subject) + " Teste başla") }
                 }
+                if (t.open && t.pathLessons != null) {
+                    val pctx = androidx.compose.ui.platform.LocalContext.current
+                    Text("🚀 Bugün ${t.pathDone} / ${t.pathLessons} ders · tamamlanınca kendiliğinden onaylanır", color = C.muted, fontSize = 13.sp)
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            app.orbit.data.Vocab.openPage.value = "path:" + (t.pathSubject ?: "bio")
+                            pctx.startActivity(android.content.Intent(pctx, MainActivity::class.java)
+                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.VOCAB.name)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),
+                    ) { Text("🚀 Öğrenme yoluna git") }
+                }
                 if (t.open && t.vocabCards != null) {
                     val vctx = androidx.compose.ui.platform.LocalContext.current
                     Text(

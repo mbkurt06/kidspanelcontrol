@@ -132,6 +132,8 @@ object Vocab {
     private const val TAG = "OrbitVocab"
     /** Görevden "Teste başla": açılacak görev çalışması (run id) */
     val openRun = MutableStateFlow<String?>(null)
+    /** Görevden açılacak ders sayfası, ör. "path:bio" (öğrenme yolu) */
+    val openPage = MutableStateFlow<String?>(null)
     private val _state = MutableStateFlow<VState?>(null)
     val state: StateFlow<VState?> = _state
 

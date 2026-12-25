@@ -113,6 +113,8 @@ fun VocabScreen() {
                 }
         }
     }
+    val openPage by Vocab.openPage.collectAsState()
+    LaunchedEffect(openPage) { openPage?.let { Vocab.openPage.value = null; run = null; page = it } }
     LaunchedEffect(openRun) { openRun?.let { Vocab.openRun.value = null; page = "home"; opening = true; startTest(it) } }
     if (opening && run == null) {
         Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

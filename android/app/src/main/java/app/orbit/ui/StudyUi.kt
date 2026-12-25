@@ -271,8 +271,10 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
             val secName = run.test?.sections?.getOrNull(q.sec)?.title
             Text(when {
                 q.method == "intro" -> "✨ Yeni kelime"
-                q.method == "lern" -> "📖 Öğren"
-                q.method == "adim" || q.method == "ex" -> "🪜 Örnek"
+                q.method == "lern" -> run.items.filter { it.method == "lern" }.let { l -> "📖 Kural " + (l.indexOfFirst { it.i == q.i } + 1) + " / " + l.size }
+                q.method == "adim" || q.method == "ex" -> "🪜 Örnek – nasıl çözülür?"
+                run.source == "path" && q.dir == "guided" -> "✏️ Şimdi sen: örnekteki gibi çöz"
+                run.source == "path" && run.method == "path1" -> "✏️ Sen dene · " + (if (q.method in MATH_METHODS) mathMethodName(q.method) else subjMethodName(q.method, run.subject))
                 secName != null -> "${('A' + q.sec)} · $secName"
                 q.method in SCHOOL_METHODS -> schoolMethodName(q.method)
                 q.method in MATH_METHODS -> mathMethodName(q.method)

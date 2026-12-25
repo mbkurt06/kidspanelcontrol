@@ -150,13 +150,19 @@ object PathLesson {
             for (r in rules) {
                 teach(r)
                 val ex = r.data.optJSONArray("ex").list()
-                for (e in examples.filter { it.data.optString("expr") in ex && it.id !in used }.distinctBy { it.data.optString("expr") }.take(2)) { used.add(e.id); teach(e) }
+                // ilk örnek adım adım gösterilir; ikinci örneği çocuk kendisi çözer (örnekteki gibi)
+                val exs = examples.filter { it.data.optString("expr") in ex && it.id !in used }.distinctBy { it.data.optString("expr") }.take(2)
+                exs.forEachIndexed { j, e ->
+                    used.add(e.id)
+                    if (j == 0) teach(e) else seq.add { k -> MathItems.q(e, k).copy(dir = "guided") }
+                }
                 val tr = r.data.optJSONArray("try").list()
                 if (tr.isNotEmpty()) tryOn(practice.filter { refKey(it.data) in tr }, r.data.optInt("n", 2))
             }
         } else {
-            for (e in examples.distinctBy { it.data.optString("expr") }) {
-                teach(e)
+            for ((j, e) in examples.distinctBy { it.data.optString("expr") }.withIndex()) {
+                used.add(e.id)
+                if (j % 2 == 0) teach(e) else { seq.add { k -> MathItems.q(e, k).copy(dir = "guided") }; continue }
                 val p = e.data.optJSONObject("ref")?.optInt("page") ?: -1
                 tryOn(practice.filter { val q = it.data.optJSONObject("ref")?.optInt("page") ?: -2; q == p || q == p + 1 }, 2)
             }
@@ -174,7 +180,32 @@ object PathLesson {
         val n = if (level == 1) 10 else 12
         val practice = if (code == "math") mathPractice(rest, level, n) else subjPractice(rest, level, n)
         val seq = ArrayList<(Int) -> VQ>()
-        if (level == 1 && learn.isNotEmpty()) {
+        if (level == 1 && learn.isNotEmpty() && code != "math") {
+            // her soru, onu anlatan bilgi kartından sonra gelir (terim / anahtar kelime kartta geçiyorsa)
+            val texts = learn.map { (it.data.optString("title") + " " + it.data.optString("text") + " " + it.data.optJSONArray("terms").list().joinToString(" ")).lowercase() }
+            fun keyWords(m: MItem): List<String> {
+                val d = m.data
+                val t = d.optString("term").lowercase()
+                if (t.isNotBlank()) return listOf(t)
+                val raw = listOf("q", "s", "text").joinToString(" ") { d.optString(it) } + " " + d.optJSONArray("items")?.toString().orEmpty() + " " + d.optJSONArray("marks")?.toString().orEmpty()
+                return Regex("[A-Za-zÄÖÜäöüß]{6,}").findAll(raw).map { it.value.lowercase() }.distinct().toList()
+            }
+            val buckets = Array(learn.size) { ArrayList<(Int) -> VQ>() }
+            val tail = ArrayList<(Int) -> VQ>()
+            val pItems = practice.map { f -> f to rest.firstOrNull { it.id == f(0).item } }
+            for ((f, m) in pItems) {
+                val kw = m?.let { keyWords(it) }.orEmpty()
+                val idx = if (kw.isEmpty()) -1 else texts.indexOfFirst { tx -> kw.any { w -> tx.contains(w) } }
+                if (idx >= 0) buckets[idx].add(f) else tail.add(f)
+            }
+            for (i in learn.indices) {
+                val it = learn[i]
+                seq.add { k -> VQ(it.type, dir = "learn", i = k, item = it.id, data = it.data) }
+                seq.addAll(buckets[i].take(3))
+                tail.addAll(buckets[i].drop(3))
+            }
+            seq.addAll(tail)
+        } else if (level == 1 && learn.isNotEmpty()) {
             val chunks = learn.chunked(2)
             val per = maxOf(1, practice.size / chunks.size)
             var p = 0
@@ -346,7 +377,12 @@ fun LearnCardQ(q: VQ, onResult: (VAns) -> Unit) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.warn.copy(alpha = 0.18f)).padding(10.dp)) { Text("💡 $it", color = C.text, fontSize = 14.sp) }
             }
         }
-    }, actions = { BigButton("Anladım ›", C.accent) { onResult(VAns(q, true)) } })
+    }, actions = {
+        // hemen geçilmesin: kartı okumak için kısa bir süre
+        var ready by remember(q.i) { mutableStateOf(false) }
+        LaunchedEffect(q.i) { kotlinx.coroutines.delay(2500); ready = true }
+        BigButton(if (ready) "Anladım ›" else "Oku…", C.accent, enabled = ready) { onResult(VAns(q, true)) }
+    })
 }
 
 /** 🪜 Adım adım örnek: {q, img?, steps:[{t, m?}], answer?} — adımlar tek tek açılır */

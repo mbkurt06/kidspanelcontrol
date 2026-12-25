@@ -22,6 +22,13 @@ export default function Lessons() {
           </Link>
         ))}
       </div>
+      <div className="card lesson-list">
+        <Link to="/lessons/audit" className="lesson-line">
+          <span className="lesson-ico">🔍</span>
+          <span className="grow">İçerik denetimi</span>
+          <span className="muted">›</span>
+        </Link>
+      </div>
     </div>
   );
 }

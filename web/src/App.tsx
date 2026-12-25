@@ -32,6 +32,7 @@ import { useParams as useRouteParams } from "react-router-dom";
 /** Ders değişince sayfa baştan kurulur */
 function SubjectRoute() { const { code } = useRouteParams(); return <SubjectPage key={code} />; }
 import Lessons from "./pages/Lessons";
+import ContentAudit from "./pages/ContentAudit";
 import { Icon } from "./components/Icon";
 import { authenticateBiometric, biometricDue, biometricEnabled, markSeen } from "./lib/biometric";
 
@@ -311,6 +312,7 @@ function ShellContent() {
           <Route path="/english" element={<Vocab key="en" lang="en" />} />
           <Route path="/subject/:code" element={<SubjectRoute />} />
           <Route path="/lessons" element={<Lessons />} />
+          <Route path="/lessons/audit" element={<ContentAudit />} />
           <Route path="/events" element={<Events />} />
           <Route path="/messages" element={<MessagesList />} />
           <Route path="/messages/:id" element={<MessagesChat />} />

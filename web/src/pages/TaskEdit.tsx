@@ -41,7 +41,10 @@ type Form = {
   vocab_on: boolean;
   vocab_cards: string;
   /** Görev türü: normal | test (Ders · test) */
-  kind: "normal" | "test";
+  kind: "normal" | "test" | "path";
+  /** Öğrenme yolu görevi: günde N ders, isteğe bağlı ders kodu ("" = hepsi) */
+  path_lessons: string;
+  path_subject: string;
   test_id: string;
   reward_text: string;
   reward_validity: RewardValidity;
@@ -191,6 +194,8 @@ const empty = (childIds: string[], defaults?: { task_before_photo_min?: number; 
   vocab_on: false,
   vocab_cards: "20",
   kind: "normal",
+  path_lessons: "2",
+  path_subject: "",
   test_id: "",
   reward_text: "",
   reward_validity: "today",
@@ -391,7 +396,9 @@ export default function TaskEdit() {
             fail_target: t.fail_target ?? "today",
             vocab_on: t.vocab_cards != null,
             vocab_cards: String(t.vocab_cards ?? 20),
-            kind: (t as Task & { test_id?: string | null }).test_id ? "test" : "normal",
+            kind: (t as Task & { test_id?: string | null }).test_id ? "test" : t.path_lessons != null ? "path" : "normal",
+            path_lessons: String(t.path_lessons ?? 2),
+            path_subject: t.path_subject ?? "",
             test_id: (t as Task & { test_id?: string | null }).test_id ?? "",
             reward_text: t.reward_text ?? "",
             reward_validity: t.reward_validity,
@@ -500,6 +507,8 @@ export default function TaskEdit() {
       fail_target: f.fail_target,
       vocab_cards: f.kind !== "test" && f.vocab_on && Number(f.vocab_cards) > 0 ? Math.min(500, Number(f.vocab_cards)) : null,
       test_id: f.kind === "test" && f.test_id ? f.test_id : null,
+      path_lessons: f.kind === "path" ? Math.min(20, Math.max(1, Number(f.path_lessons) || 1)) : null,
+      path_subject: f.kind === "path" && f.path_subject ? f.path_subject : null,
       reward_text: f.reward_text.trim() || null,
       reward_validity: f.reward_validity,
       reward_date: f.reward_validity === "date" ? f.reward_date : null,
@@ -652,8 +661,25 @@ export default function TaskEdit() {
           <div className="chips">
             <button type="button" className={`chip-btn ${f.kind === "normal" ? "on" : ""}`} onClick={() => set("kind", "normal")}>Normal görev</button>
             <button type="button" className={`chip-btn ${f.kind === "test" ? "on" : ""}`} onClick={() => setF((x) => ({ ...x, kind: "test", vocab_on: false }))}>📝 Ders · test</button>
+            <button type="button" className={`chip-btn ${f.kind === "path" ? "on" : ""}`} onClick={() => setF((x) => ({ ...x, kind: "path", vocab_on: false, title: x.title.trim() ? x.title : "Öğrenme yolu" }))}>🚀 Öğrenme yolu</button>
           </div>
         </div>
+        {f.kind === "path" && (
+          <div className="extra-group">
+            <label className="field"><span>Ders</span>
+              <select value={f.path_subject} onChange={(e) => set("path_subject", e.target.value)}>
+                <option value="">Herhangi bir ders</option>
+                {ALL_SUBJECTS.filter((x) => x.code !== "fr" && x.code !== "en").map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
+              </select>
+            </label>
+            <div className="extra-row">
+              <span className="muted small">Günde</span>
+              <MinuteStepper value={Number(f.path_lessons) || 1} onChange={(v) => set("path_lessons", String(v))} min={1} max={20} unit="ders" label="Ders sayısı" />
+              <span className="muted small">tamamlasın</span>
+            </div>
+            <span className="muted tiny">Çocuk telefonda Ders → {f.path_subject ? ALL_SUBJECTS.find((x) => x.code === f.path_subject)?.label : "bir ders"} → 🚀 Öğrenme yolu'ndan dersleri yapar. Sayı tamamlanınca görev kendiliğinden onaylanır ve süre verilir.</span>
+          </div>
+        )}
         {f.kind === "test" && (() => {
           const st = studyTests.find((t) => t.id === f.test_id);
           const subj = st?.subject ?? testSubject;

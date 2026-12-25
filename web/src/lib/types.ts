@@ -143,6 +143,8 @@ export type TaskDefaults = Partial<{
   reward_minutes: number | null;
   fail_minutes?: number | null;
   vocab_cards?: number | null;
+  path_lessons?: number | null;
+  path_subject?: string | null;
   fail_target?: "today" | "wallet" | "vault";
   reward_text: string | null;
   reward_validity: RewardValidity;
@@ -450,6 +452,8 @@ export type TaskTemplate = {
   reward_minutes: number | null;
   fail_minutes?: number | null;
   vocab_cards?: number | null;
+  path_lessons?: number | null;
+  path_subject?: string | null;
   fail_target?: "today" | "wallet" | "vault";
   reward_text: string | null;
   reward_validity: RewardValidity;
@@ -606,6 +610,8 @@ export type ActivityDef = {
   reward_minutes: number | null;
   fail_minutes?: number | null;
   vocab_cards?: number | null;
+  path_lessons?: number | null;
+  path_subject?: string | null;
   fail_target?: "today" | "wallet" | "vault";
   reward_to: "today" | "vault";
   sort_order: number;

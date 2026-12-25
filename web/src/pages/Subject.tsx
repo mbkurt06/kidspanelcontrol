@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { PageRange, inPages, type Pages } from "../components/PageRange";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
@@ -14,7 +15,7 @@ import { MathSolution } from "../components/MathText";
 import { subjectByCode } from "../lib/subjects";
 
 type Deck = { id: string; name: string; book: string | null; unit_no: number | null; section_no: number | null };
-type ItemRow = { id: string; deck_id: string; type: string };
+type ItemRow = { id: string; deck_id: string; type: string; page?: string | null };
 type Item = { id: string; deck_id: string; type: string; data: Record<string, unknown>; sort: number | null };
 type Sec = { type: string; count: number; points: number; title: string; all?: boolean; types?: string[] };
 type MTest = {
@@ -86,7 +87,7 @@ export default function SubjectPage() {
     const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
     const [d, it, st, ss] = await Promise.all([
       supabase.from("vocab_decks").select("id,name,book,unit_no,section_no").eq("subject", code).is("deleted_at", null).order("unit_no").order("section_no"),
-      supabase.from("study_items").select("id,deck_id,type").is("deleted_at", null).in("type", Object.keys(TYPE)).range(0, 19999),
+      supabase.from("study_items").select("id,deck_id,type,page:data->ref->>page").is("deleted_at", null).in("type", Object.keys(TYPE)).range(0, 19999),
       supabase.from("study_tests").select("*").eq("subject", code).is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("vocab_sessions").select("child_id,day,cards,known,seconds,source,deck_ids,started_at").eq("subject", code).gte("day", since).order("started_at", { ascending: false }).range(0, 4999),
     ]);
@@ -222,7 +223,7 @@ export default function SubjectPage() {
                 <div className="vocab-deck-head" style={{ cursor: "default" }}>
                   <span className="grow">
                     <b>{t.kind === "school_exam" ? "🎓 " : t.kind === "school_test" ? "🏫 " : "📝 "}{t.name}</b>
-                    <span className="muted small"> · {all ? "tüm sorular" : `${total} soru`}{t.kind !== "practice" ? ` · ${n1(pts)} puan` : ""}{t.time_limit_min ? ` · ⏱ ${t.time_limit_min} dk` : ""} · {MODE[String(t.mix?.answer_mode ?? "mc")]}</span>
+                    <span className="muted small"> · {all ? "tüm sorular" : `${total} soru`}{t.kind !== "practice" ? ` · ${n1(pts)} puan` : ""}{t.time_limit_min ? ` · ⏱ ${t.time_limit_min} dk` : ""}{(() => { const p = t.mix?.pages as Pages; return p && (p.from != null || p.to != null) ? ` · S. ${p.from ?? "…"}–${p.to ?? "…"}` : ""; })()} · {MODE[String(t.mix?.answer_mode ?? "mc")]}</span>
                     <br />
                     <span className="muted tiny">
                       {t.deck_ids.length ? t.deck_ids.map(deckName).map((x) => x.split(" ")[0]).join(", ") : "Tüm konular"}
@@ -292,7 +293,9 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
   const mode = String(t.mix?.answer_mode ?? "mc");
   const pick = pickOf(t.mix);
   const chosen = new Set(t.deck_ids);
-  const pool = props.rows.filter((r) => !t.deck_ids.length || chosen.has(r.deck_id));
+  const pagesSel = (t.mix?.pages ?? null) as Pages;
+  const deckRows = props.rows.filter((r) => !t.deck_ids.length || chosen.has(r.deck_id));
+  const pool = deckRows.filter((r) => inPages(r.page, pagesSel));
   const poolBy = (type: string, types?: string[]) => pool.filter((r) => (type === "any" ? !types?.length || types.includes(r.type) : r.type === type)).length;
   const prac = secs[0] ?? { type: "any", count: 15, points: 15, title: "Sorular", all: false, types: [] };
   const total = school ? secs.reduce((a, x) => a + (Number(x.count) || 0), 0) : prac.all ? poolBy("any", prac.types) : Number(prac.count) || 0;
@@ -314,7 +317,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
   async function save() {
     if (!t.name.trim()) return props.onErr("Test adı yaz.");
     if (!kind) return props.onErr("Test türünü seç.");
-    if (!pool.length) return props.onErr("Seçilen konularda soru yok.");
+    if (!pool.length) return props.onErr(pagesSel ? "Bu sayfa aralığında soru yok." : "Seçilen konularda soru yok.");
     if (total < 1) return props.onErr("En az bir soru olmalı.");
     setBusy(true);
     const sections = school
@@ -323,7 +326,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
           // alıştırmada çözüm yolu (ebeveyn puanlar) varsayılan olarak yok
           types: prac.types?.length ? prac.types : Object.keys(TYPE).filter((k) => k !== "frei") }];
     const row: Record<string, unknown> = {
-      family_id: t.family_id, name: t.name.trim(), subject: CODE, deck_ids: t.deck_ids, source: "all", mix: { answer_mode: mode, pick, max_exits: Number(t.mix?.max_exits ?? 3), progressive: t.mix?.progressive === true }, methods: {}, direction: "mixed",
+      family_id: t.family_id, name: t.name.trim(), subject: CODE, deck_ids: t.deck_ids, source: "all", mix: { answer_mode: mode, pick, max_exits: Number(t.mix?.max_exits ?? 3), progressive: t.mix?.progressive === true, ...(pagesSel ? { pages: pagesSel } : {}) }, methods: {}, direction: "mixed",
       reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode, pass_pct: Math.max(1, Math.min(100, Number(t.pass_pct) || 80)),
       attempts: Math.max(1, Math.min(10, Number(t.attempts) || 1)), kind, sections,
       time_limit_min: school ? Number(t.time_limit_min) || null : null, grade_scale: school ? scale : null, pass_grade: Number(t.pass_grade) || 3,
@@ -366,6 +369,7 @@ function TestEditor(props: { t: MTest; units: [number, Deck[]][]; countOf: Recor
             ))}
             <span className="muted tiny">{t.deck_ids.length ? `${t.deck_ids.length} konu seçili` : "Tüm konular"} · havuzda {pool.length} soru</span>
           </div>
+          <PageRange value={pagesSel} onChange={(v) => set("mix", { ...(t.mix ?? {}), pages: v })} pages={[...new Set(deckRows.map((r) => Number(r.page)).filter((n) => Number.isFinite(n) && n > 0))]} />
 
           {!school && <div className="field"><span>2 · Sorular</span>
             <div className="chips">

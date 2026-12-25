@@ -195,7 +195,7 @@ function LiveSheet({ l, child, onClose, now }: { l: Live; child: string; onClose
     const d = (it.data ?? {}) as Record<string, unknown>;
     if (it.card) { const c = cards[it.card]; return c ? (it.dir === "de_fr" ? c.de : c.fr) : "…"; }
     if (it.sentence) { const c = sents[it.sentence]; return c ? (it.dir === "fr_de" ? c.fr : c.de) : "…"; }
-    return String(d.expr || d.def || d.q || d.s || d.text || "").slice(0, 120);
+    return String(d.expr || d.def || d.q || d.s || d.text || "").replace(/\[\[[^\]]*\]\]/g, "____").slice(0, 160);
   }
   function right(it?: Item): string {
     if (!it) return "";
@@ -204,6 +204,7 @@ function LiveSheet({ l, child, onClose, now }: { l: Live; child: string; onClose
     if (it.sentence) { const c = sents[it.sentence]; return c ? (it.dir === "fr_de" ? c.de : c.fr) : ""; }
     if (Array.isArray(d.options) && typeof d.answer === "number") return String((d.options as string[])[d.answer] ?? "");
     if (it.method === "begriff") return String(d.term ?? "");
+    if (typeof d.text === "string" && d.text.includes("[[")) return [...d.text.matchAll(/\[\[([^\]]*)\]\]/g)].map((m) => m[1]).join(" | ");
     return d.answer != null && typeof d.answer !== "object" ? String(d.answer) : "";
   }
   return createPortal(

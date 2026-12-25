@@ -38,11 +38,13 @@ export const secText = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} dk ${s %
 
 /** Sorunun hizasındaki küçük satır: yeni / kaçıncı kez, önceki doğru-yanlış, nereden seçildi */
 export function QLine({ it, hist, open }: { it: QItem; hist: QHist | null; open?: boolean }) {
-  if (!hist) return null;
+  const ref = (it.data?.ref ?? null) as { page?: unknown } | null;
+  const pg = ref?.page != null && ref.page !== "" ? `📖 S. ${ref.page} · ` : "";
+  if (!hist) return pg ? <><br /><span className="tiny muted">{pg.slice(0, -3)}</span></> : null;
   const h = hist.get(qKey(it));
   const from = it.pick === "wrong" ? " · yanlış listesinden" : it.pick === "once" ? " · 1 kez bilmişti" : it.pick === "solid" ? " · sağlam bildiği" : "";
   const hs = h?.n ? `🔁 ${h.n + 1}. kez · önceki ${h.ok}✓ ${h.n - h.ok}✗${open ? ` · son ${dm(h.last)}` : ""}` : "🆕 yeni";
-  return <><br /><span className="tiny muted">{hs}{from}</span></>;
+  return <><br /><span className="tiny muted">{pg}{hs}{from}</span></>;
 }
 
 /** Açılan soru: soru metni, seçenekler (doğru / seçtiği), doğru cevap, çözüm */

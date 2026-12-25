@@ -9,11 +9,37 @@ type G = {
 };
 
 const hm = (t: string | null) => (t ? t.slice(0, 5) : "");
-const at = (iso: string) => new Date(iso).toLocaleTimeString("tr-TR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+const at = (iso: string) => {
+  const d = new Date(iso);
+  const t = d.toLocaleTimeString("tr-TR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+  const day = d.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+  return day === todayISO() ? t : `${d.toLocaleDateString("tr-TR", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit" })} ${t}`;
+};
+type Item = { id: string; time: string; what: string; state: string; cls: string; task: boolean };
+function Section({ title, items, open, toggle }: { title: string; items: Item[]; open: boolean; toggle: () => void }) {
+  if (!items.length) return null;
+  return (
+    <div className="stack-s">
+      <button type="button" className="row between small" onClick={toggle} aria-expanded={open}
+        style={{ background: "none", border: 0, padding: 0, color: "inherit", font: "inherit", cursor: "pointer", width: "100%", textAlign: "left" }}>
+        <b>{title} <span className="muted">({items.length})</span></b>
+        <span className="muted" aria-hidden>{open ? "▾" : "▸"}</span>
+      </button>
+      {open && items.map((x) => (
+        <div key={x.id} className="stack" style={{ gap: 0 }}>
+          <span className="small"><span className="muted">{x.time}</span> {x.what}</span>
+          <span className={`tiny ${x.cls}`}>{x.state}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** Bugün verilen süreler: her biri telefona ulaştı mı, ne kadarı kullanıldı, kalan, neden yansımadı */
 export function GrantLedger({ childId, phoneAt, used, remaining }: { childId: string; phoneAt: string | null; used: Record<string, number> | null; remaining: number | null }) {
   const [rows, setRows] = useState<G[] | null>(null);
+  const [openManual, setOpenManual] = useState(true);
+  const [openTask, setOpenTask] = useState(false);
   useEffect(() => {
     let live = true;
     const today = todayISO();
@@ -52,17 +78,14 @@ export function GrantLedger({ childId, phoneAt, used, remaining }: { childId: st
       else { state = `✓ telefona ulaştı · ${minutesText(u)} kullanıldı · ${left > 0 ? `${minutesText(left)} kaldı` : "bitti"}`; sumLeft += left; }
       cls = left > 0 ? "good-text" : "muted";
     }
-    return { id: r.id, time: at(r.created_at), what, state, cls };
-  });
+    const task = r.source === "task" || r.vault || !!r.note?.startsWith("Kullanılmayan süre");
+    return { id: r.id, time: at(r.created_at), what, state, cls, task, sort: r.created_at };
+  }).sort((a, b) => (a.sort < b.sort ? 1 : -1));
   return (
     <div className="stack-s">
       <b className="small">⏱ Bugün verilen süreler</b>
-      {items.map((x) => (
-        <div key={x.id} className="stack" style={{ gap: 0 }}>
-          <span className="small"><span className="muted">{x.time}</span> {x.what}</span>
-          <span className={`tiny ${x.cls}`}>{x.state}</span>
-        </div>
-      ))}
+      <Section title="✋ Elle verdiklerim" items={items.filter((x) => !x.task)} open={openManual} toggle={() => setOpenManual((v) => !v)} />
+      <Section title="⭐ Görevlerden kazandıkları" items={items.filter((x) => x.task)} open={openTask} toggle={() => setOpenTask((v) => !v)} />
       <span className="tiny muted">
         Verilen sürelerden kalan: {minutesText(sumLeft)}{remaining != null ? ` · telefonun bildirdiği kalan: ${minutesText(remaining)}` : ""}
         {remaining != null && Math.abs(remaining - sumLeft) > 2 ? " (fark: günlük hak, uygulama sınırları ya da henüz ulaşmamış süreler)" : ""}

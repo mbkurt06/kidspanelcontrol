@@ -90,6 +90,8 @@ fun VocabScreen() {
     var page by StudyState.page // home | learn | custom | unit:<id> | deck:<id>
     var run by StudyState.run
     var testErr by remember { mutableStateOf<String?>(null) }
+    // Görevden "Teste başla": arada başka sayfa (önceki ders / matematik) görünmesin, doğrudan test açılsın
+    var opening by remember { mutableStateOf(false) }
     LaunchedEffect(Lang.code.value) {
         Vocab.cached()
         note = withContext(Dispatchers.IO) { Vocab.load() }
@@ -98,8 +100,9 @@ fun VocabScreen() {
         testErr = "Test hazırlanıyor…"
         scope.launch {
             withContext(Dispatchers.IO) { Vocab.startTest(runId) }
-                .onSuccess { t -> testErr = null; run = VRun(t.items, "test", "mixed", emptyList(), t.name.ifBlank { t.title }, test = t) }
+                .onSuccess { t -> testErr = null; opening = false; run = VRun(t.items, "test", "mixed", emptyList(), t.name.ifBlank { t.title }, test = t) }
                 .onFailure { e ->
+                    opening = false
                     val m = e.message.orEmpty()
                     testErr = when {
                         "no_attempts" in m -> "Bu testin deneme hakkı bitti."
@@ -110,7 +113,14 @@ fun VocabScreen() {
                 }
         }
     }
-    LaunchedEffect(openRun) { openRun?.let { Vocab.openRun.value = null; startTest(it) } }
+    LaunchedEffect(openRun) { openRun?.let { Vocab.openRun.value = null; page = "home"; opening = true; startTest(it) } }
+    if (opening && run == null) {
+        Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Title("📝 Test açılıyor…")
+            Muted("Birkaç saniye sürebilir.")
+        } }
+        return
+    }
     val s = state
     if (s == null) {
         Card { Column(Modifier.padding(16.dp)) { Title("${Lang.flag} ${Lang.name}"); Muted(note ?: "Yükleniyor…") } }

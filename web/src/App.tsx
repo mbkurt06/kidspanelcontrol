@@ -269,6 +269,8 @@ function ShellContent() {
     if (child.test(prev) && child.test(loc.pathname)) return;
     document.getElementById("scroller")?.scrollTo(0, 0);
   }, [loc.pathname]);
+  // Dersler modülü kabuğun dışında tam ekran açılır (kendi alt menüsü var)
+  if (loc.pathname.startsWith("/learn")) return <Routes><Route path="/learn/*" element={<LearnApp />} /></Routes>;
   return (
     <div className="shell">
       <button className="menu-toggle" aria-label="Menüyü aç" onClick={() => setMenuOpen(true)}>☰{fam.unreadMessages > 0 && <span className="badge">{fam.unreadMessages}</span>}</button>
@@ -314,7 +316,6 @@ function ShellContent() {
           <Route path="/english" element={<Vocab key="en" lang="en" />} />
           <Route path="/subject/:code" element={<SubjectRoute />} />
           <Route path="/lessons" element={<Lessons />} />
-          <Route path="/learn/*" element={<LearnApp />} />
           <Route path="/lessons/audit" element={<ContentAudit />} />
           <Route path="/events" element={<Events />} />
           <Route path="/messages" element={<MessagesList />} />

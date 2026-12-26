@@ -183,7 +183,7 @@ function Home() {
           <div className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
             <button className="lx-today" style={{ width: "100%", border: 0, textAlign: "left", color: "var(--text)" }} onClick={() => nav(`/learn/run/${next.d.id}`)}>
               <span className="lx-today-ic" style={{ background: next.sub.color }}><I d={IC.play} fill="#10131F" size={16} /></span>
-              <span style={{ minWidth: 0, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 800 }}>
+              <span style={{ minWidth: 0, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 800, fontSize: "1.125em" }}>
 {next.sub.name} · {shortName(next.d)}
               </span>
               <I d={IC.arrow} size={18} sw={2.4} color="var(--on-primary-c)" />

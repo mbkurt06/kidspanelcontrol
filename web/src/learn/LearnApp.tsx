@@ -2,7 +2,7 @@ import { type CSSProperties, createContext, useContext, useEffect, useMemo, useR
 import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TestRunner } from "./TestRunner";
 import { useFamily } from "../lib/family";
-import { bridge, deviceProfile, deviceSrc, embedded, parentSrc, type Run, type Src } from "./source";
+import { bridge, deviceProfile, deviceSrc, embedded, parentSrc, type Lock, type Run, type Src } from "./source";
 import { MathPara, MathSolution } from "../components/MathText";
 import "./learn.css";
 import { SUBJECTS, buildLesson, subjectOf, type Card, type Deck, type Item } from "./data";
@@ -37,7 +37,7 @@ const HERO: Record<string, string> = {
 };
 
 /* ================= veri ================= */
-type Store = { decks: Deck[]; stars: Record<string, number>; loading: boolean; reloadStars: () => void };
+type Store = { decks: Deck[]; stars: Record<string, number>; loading: boolean; reloadStars: () => void; locks: Lock[]; reloadLocks: () => void };
 const DataCtx = createContext<Store>(null!);
 const useData = () => useContext(DataCtx);
 
@@ -100,6 +100,9 @@ function LearnRoot({ src }: { src: Src }) {
   const [loading, setLoading] = useState(true);
   useEffect(() => { if (!src.ready) return; src.decks().then((d) => { setDecks(d); setLoading(false); }); }, [src]);
   const reloadStars = () => { src.stars(decks.map((d) => d.id)).then(setStars); };
+  const [locks, setLocks] = useState<Lock[]>([]);
+  const reloadLocks = () => { src.lock?.get().then(setLocks).catch(() => undefined); };
+  useEffect(reloadLocks, [src, loc.pathname === "/learn"]);
   useEffect(reloadStars, [childId, decks.length]);
   // Orbit alt menüsü: ders ve test sırasında gizli
   useEffect(() => { if (embedded()) bridge()?.nav?.(!/\/(run|test)\//.test(loc.pathname)); }, [loc.pathname]);
@@ -121,7 +124,7 @@ function LearnRoot({ src }: { src: Src }) {
   return (
     <SrcCtx.Provider value={src}>
     <Ctx.Provider value={{ s: { ...s, child: childId }, set, photo, setPhoto, dark }}>
-      <DataCtx.Provider value={{ decks, stars, loading, reloadStars }}>
+      <DataCtx.Provider value={{ decks, stars, loading, reloadStars, locks, reloadLocks }}>
         <div className={"lx" + (dark ? "" : " light") + (s.reduce ? " nomotion" : "") + (embedded() ? " embedded" : "")} style={style}>
           <div className="lx-app">
             <Routes>
@@ -245,7 +248,7 @@ function TasksScreen() {
 function Home() {
   const { s } = useS();
   const src = useSrc();
-  const { decks, stars, loading } = useData();
+  const { decks, stars, loading, locks } = useData();
   const nav = useNavigate();
   const child = src.childName ? { name: src.childName, profile_nickname: "" } : null;
   const bySub = (code: string) => decks.filter((d) => d.subject === code);
@@ -264,6 +267,30 @@ function Home() {
           </div>
           {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}
         </div>
+        {locks.map((lk) => (
+          <div key={lk.id} className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
+            <div className="lx-card" style={{ border: "2px solid #FF9A5A", display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 26 }}>🎯</span>
+                <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+                  <span style={{ fontWeight: 900, fontSize: "1.05em" }}>Eksiklerim · {subjectOf(lk.subject).name}</span>
+                  <span className="lx-small lx-muted">{lk.status === "retest" ? "Konular tamam! Tekrar testini geçince testler açılır." : "Bu konuları çalış, sonra tekrar testi açılır."}</span>
+                </span>
+              </div>
+              {lk.topics.map((tp) => (
+                <button key={tp.id} className="lx-row" disabled={tp.done} style={{ width: "100%", textAlign: "left", color: "var(--text)", border: 0, background: "var(--surface2)" }}
+                  onClick={() => nav(`/learn/run/${tp.id}?fix=${lk.id}`)}>
+                  <span className="lx-row-ic" style={{ background: tp.done ? "var(--good)" : subjectOf(lk.subject).color }}><I d={tp.done ? IC.check : IC.play} size={18} fill={tp.done ? "none" : "#10131F"} color="#10131F" /></span>
+                  <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+                    <span className="lx-row-t">{shortName({ name: tp.name, book: tp.book } as Deck)}</span>
+                    <span className="lx-small lx-muted">{tp.done ? "Tamamlandı" : `${tp.wrong.length} hatalı soru · %80 ile bitir`}</span>
+                  </span>
+                </button>
+              ))}
+              {lk.status === "retest" && <button className="lx-btn" onClick={() => nav(`/learn/test/lock:${lk.id}`)}>Tekrar testine başla</button>}
+            </div>
+          </div>
+        ))}
         {next && (
           <div className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
             <button className="lx-today" style={{ width: "100%", border: 0, textAlign: "left", color: "var(--text)" }} onClick={() => nav(`/learn/run/${next.d.id}`)}>
@@ -474,7 +501,8 @@ function Runner() {
   const { deck: deckId = "" } = useParams();
   const [sp] = useSearchParams();
   const all = sp.get("mode") === "all";
-  const { decks, stars, reloadStars } = useData();
+  const fixLock = sp.get("fix");
+  const { decks, stars, reloadStars, locks, reloadLocks } = useData();
   const src = useSrc();
   const { s: st } = useS();
   const nav = useNavigate();
@@ -485,7 +513,7 @@ function Runner() {
   const level = Math.min(3, (stars[deckId] ?? 0) + 1);
   const record = (qq: QItem, f: number) => {
     if (TEACHING.has(qq.type)) return;
-    answers.current.push({ ...(qq.type === "card" ? { card: qq.id } : { item: qq.id }), correct: f >= 0.999, method: all ? "learn" : `path${level}` });
+    answers.current.push({ ...(qq.type === "card" ? { card: qq.id } : { item: qq.id }), correct: f >= 0.999, method: all || fixLock ? "learn" : `path${level}` });
   };
   const code = deck?.subject ?? "fr";
   const sub = subjectOf(code);
@@ -493,6 +521,24 @@ function Runner() {
   const [queue, setQueue] = useState<QItem[] | null>(null);
   useEffect(() => {
     Promise.all([src.items([deckId]), code === "fr" || code === "en" ? src.cards([deckId]) : Promise.resolve([] as Card[])]).then(([items, cards]) => {
+      if (fixLock) {
+        // Eksik konu dersi: kural kartları + hatalı sorular + aynı konudan pratik (en fazla 10 soru)
+        const wrong = new Set(locks.find((l) => l.id === fixLock)?.topics.find((t) => t.id === deckId)?.wrong ?? []);
+        const teach = (items as Item[]).filter((i) => i.type === "lern" || i.type === "adim").slice(0, 3);
+        const qs = (items as Item[]).filter((i) => i.type !== "lern" && i.type !== "adim");
+        const wq = qs.filter((i) => wrong.has(i.id));
+        const other = qs.filter((i) => !wrong.has(i.id)).sort(() => Math.random() - 0.5);
+        const wc = cards.filter((c) => wrong.has(c.id));
+        const oc = cards.filter((c) => !wrong.has(c.id)).sort(() => Math.random() - 0.5);
+        const cardPick = [...wc, ...oc].slice(0, cards.length ? 10 : 0);
+        const qPick = [...wq, ...other].slice(0, Math.max(0, 10 - cardPick.length));
+        setQueue([
+          ...teach.map((i) => ({ id: i.id, type: i.type, data: i.data })),
+          ...cardPick.map((c) => ({ id: c.id, type: "card", data: { fr: c.fr, de: c.de, example: c.example } })),
+          ...qPick.map((i) => ({ id: i.id, type: i.type, data: i.data })),
+        ]);
+        return;
+      }
       const lesson = all ? items : buildLesson(items as Item[]);
       const cardQ: QItem[] = cards.slice(0, all ? 9999 : 12).map((c) => ({ id: c.id, type: "card", data: { fr: c.fr, de: c.de, example: c.example } }));
       setQueue([...cardQ, ...lesson.map((i) => ({ id: i.id, type: i.type, data: i.data }))]);
@@ -516,23 +562,25 @@ function Runner() {
       if (cur && SWIPE.has(cur.type)) setIdx(idx + 1); else setRes(r);
     },
   }), [idx, queue]);
-  const back = () => nav(deck ? `/learn/s/${code}` : "/learn");
+  const back = () => nav(fixLock ? "/learn" : deck ? `/learn/s/${code}` : "/learn");
   if (!queue) return <div className="lx-scroll" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}><span className="lx-muted">Yükleniyor…</span></div>;
   if (!queue.length) return <div className="lx-scroll lx-pad" style={{ paddingTop: 40 }}><p>Bu konuda henüz içerik yok.</p><button className="lx-btn" onClick={back}>Geri</button></div>;
   const total = queue.filter((x) => !TEACHING.has(x.type)).length;
   if (idx >= queue.length) {
     if (!saved && answers.current.length && st.child) {
       setSaved("ok");
+      const fpct = answers.current.length ? answers.current.filter((a) => a.correct).length * 100 / answers.current.length : 0;
       src.save({ started: new Date(started.current).toISOString(), seconds: Math.round((Date.now() - started.current) / 1000),
-        method: all ? "learn" : `path${level}`, deckIds: [deckId], answers: answers.current, source: all ? "learn" : "path", subject: code })
+        method: all || fixLock ? "learn" : `path${level}`, deckIds: [deckId], answers: answers.current, source: all || fixLock ? "learn" : "path", subject: code })
         .then((ok) => { if (!ok) setSaved("err"); else reloadStars(); });
+      if (fixLock && fpct >= 80) src.lock?.done(deckId).then(() => reloadLocks());
     }
     const sum = results.reduce((a, b) => a + b, 0); const pct = results.length ? Math.round((sum / results.length) * 100) : 0;
     return (
       <div className="lx-scroll lx-pad" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, textAlign: "center", paddingBottom: 40 }}>
         <span style={{ width: 96, height: 96, borderRadius: 48, background: pct >= 80 ? "var(--good)" : "var(--warn)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={pct >= 80 ? IC.trophy : IC.check} size={44} color="#10131F" sw={2.4} /></span>
         <h1 className="lx-h1">{pct >= 80 ? "Harika!" : "Bitti!"}</h1>
-        <p className="lx-muted" style={{ margin: 0 }}>{results.length} sorudan %{pct} doğru{saved === "err" ? " · kaydedilemedi" : pct >= 80 && !all ? " · ⭐ yıldız kazandın" : !all ? " · yıldız için %80 gerekir" : ""}</p>
+        <p className="lx-muted" style={{ margin: 0 }}>{results.length} sorudan %{pct} doğru{saved === "err" ? " · kaydedilemedi" : fixLock ? (pct >= 80 ? " · 🎯 eksik konu tamam" : " · tamamlamak için %80 gerekir") : pct >= 80 && !all ? " · ⭐ yıldız kazandın" : !all ? " · yıldız için %80 gerekir" : ""}</p>
         <div className="lx-btns" style={{ width: "100%" }}>
           <button className="lx-btn ghost" onClick={() => { setIdx(0); setResults([]); answers.current = []; started.current = Date.now(); setSaved(""); }}>Tekrar</button>
           <button className="lx-btn" onClick={back}>Derse dön</button>

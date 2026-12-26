@@ -104,26 +104,41 @@ export function TestRunner({ api, color, onBack, setBack }: { api: TestApi; colo
 
   const sc = color(t?.subject ?? "fr");
   if (err) return <div className="lx-scroll nonav lx-pad" style={{ paddingTop: 40, display: "flex", flexDirection: "column", gap: 16 }}>
-    <h2 className="lx-h2">Test açılamadı</h2>
-    <span className="lx-muted">{err.includes("no_attempts") ? "Bu testin deneme hakkı bitti." : err.includes("closed") ? "Bu görev kapandı." : err.includes("locked") ? "Bu görev şu an kilitli." : "Bağlantıyı kontrol et."}</span>
-    <button className="lx-btn" onClick={onBack}>Görevlere dön</button>
+    {err.includes("study_lock") ? <>
+      <span style={{ fontSize: 56 }}>🎯</span>
+      <h2 className="lx-h2">Önce eksik konularını çalış</h2>
+      <span className="lx-muted">Bu derste testlerin %50'nin altında kaldı. Eksik konuları çalışıp tekrar testini geçince testler yeniden açılır.</span>
+      <button className="lx-btn" onClick={() => { location.hash = "#/learn"; }}>Eksiklerime git</button>
+    </> : err.includes("need_study") ? <>
+      <span style={{ fontSize: 56 }}>📚</span>
+      <h2 className="lx-h2">Yeni konu çalışma zamanı</h2>
+      <span className="lx-muted">Bu testteki soruların hepsini öğrendin. Yeni sorular için öğrenme yolunda yeni bir konu çalış.</span>
+      <button className="lx-btn" onClick={() => { location.hash = "#/learn"; }}>Konu çalış</button>
+    </> : <>
+      <h2 className="lx-h2">Test açılamadı</h2>
+      <span className="lx-muted">{err.includes("no_attempts") ? "Bu testin deneme hakkı bitti." : err.includes("closed") ? "Bu görev kapandı." : err.includes("locked") ? "Bu görev şu an kilitli." : "Bağlantıyı kontrol et."}</span>
+    </>}
+    <button className="lx-btn ghost" onClick={onBack}>Geri dön</button>
   </div>;
   if (!t) return <div className="lx-scroll nonav" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}><span className="lx-muted">Test hazırlanıyor…</span></div>;
 
   if (idx >= qs.length) {
     const o = result ?? {};
     const earned = Number(o.earned ?? 0); const pct = Number(o.pct ?? 0);
-    const good = school ? Number(o.grade) <= Number(o.pass_grade ?? 3) : !!o.passed;
+    const retest = !!t.retest;
+    const good = retest ? pct >= 50 : school ? Number(o.grade) <= Number(o.pass_grade ?? 3) : !!o.passed;
     return (
       <div className="lx-scroll nonav lx-pad" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, textAlign: "center" }}>
         {!result ? <span className="lx-muted">Sonuç hesaplanıyor…</span> : <>
           <span style={{ width: 96, height: 96, borderRadius: 48, background: good ? "var(--good)" : "var(--warn)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 44 }}>{good ? "🏆" : "💪"}</span>
-          <h1 className="lx-h1">{good ? "Harika!" : "Bitti!"}</h1>
+          <h1 className="lx-h1">{retest ? (good ? "Kilit açıldı!" : "Biraz daha çalışalım") : good ? "Harika!" : "Bitti!"}</h1>
           <span className="lx-muted">{school ? `${o.score}/${o.max_score} puan · not ${o.grade}` : `${o.correct}/${o.questions} doğru · %${pct}`}</span>
-          {earned > 0 && <span className="lx-chip" style={{ color: "var(--good)", fontSize: "1.1em" }}>+{earned} dk kazandın</span>}
+          {!retest && earned > 0 && <span className="lx-chip" style={{ color: "var(--good)", fontSize: "1.1em" }}>+{earned} dk kazandın</span>}
+          {retest && <span className="lx-muted">{good ? "Testlere yeniden devam edebilirsin." : "Eksik konuları bir kez daha çalış, sonra tekrar testini çöz."}</span>}
+          {!retest && !!o.study_lock && <span className="lx-card" style={{ textAlign: "left", lineHeight: 1.45 }}>🎯 Bu derste bugün 2 test %50'nin altında kaldı. Önce <b>Eksiklerim</b>'deki konuları çalış; tekrar testini geçince testler açılır.</span>}
           {!!o.needs_review && <span className="lx-small lx-muted">Yazma soruları ebeveyn onayını bekliyor.</span>}
           {o.outcome === "retry" && <span className="lx-small lx-muted">Kalan deneme: {String(o.attempts_left)}</span>}
-          <button className="lx-btn" style={{ width: "100%", marginTop: 8 }} onClick={onBack}>Görevlere dön</button>
+          <button className="lx-btn" style={{ width: "100%", marginTop: 8 }} onClick={() => { if (retest || o.study_lock) location.hash = "#/learn"; else onBack(); }}>{retest || o.study_lock ? "Derslere dön" : "Görevlere dön"}</button>
         </>}
       </div>
     );
@@ -153,7 +168,7 @@ export function TestRunner({ api, color, onBack, setBack }: { api: TestApi; colo
             <span style={{ display: "flex", gap: 6, flex: "none" }}>
               {!school && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: "var(--good)" }}>✓ {good}</span>}
               {!school && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: "var(--bad)" }}>✗ {answers.length - good}</span>}
-              {!school && maxMin > 0 && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: "#FFC857" }}>+{earnedNow} dk</span>}
+              {!school && !t.retest && maxMin > 0 && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: "#FFC857" }}>+{earnedNow} dk</span>}
               {limitMs > 0 && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: left < 60000 ? "var(--bad)" : "var(--text)" }}>{mm}:{String(ss).padStart(2, "0")}</span>}
             </span>
           </div>

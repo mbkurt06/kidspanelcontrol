@@ -6,7 +6,7 @@ import { deckOrder, loadCards, loadDecks, loadItems, type Card, type Deck, type 
 export type Run = { id: string; task_id: string; round: number | null; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null; daily_rounds: number | null } | null };
 export type SaveBody = { started: string; seconds: number; method: string; deckIds: string[]; answers: { card?: string; item?: string; correct: boolean; method: string }[]; source: "path" | "learn"; subject: string };
 export type TestStart = { test_run_id: string; title: string; name: string; subject: string; kind: string; items: unknown[]; answer_mode: string;
-  progress: unknown[]; time_limit_min: number; started_at: string; exits: number; max_exits: number; max_minutes?: number; reward_mode?: string; pass_pct?: number; questions?: number };
+  progress: unknown[]; time_limit_min: number; started_at: string; exits: number; max_exits: number; max_minutes?: number; retest?: boolean; reward_mode?: string; pass_pct?: number; questions?: number };
 export type TestApi = {
   start: (run: string) => Promise<TestStart>;
   vocab: (ids: string[]) => Promise<{ cards: { id: string; fr: string; de: string; example?: string | null }[]; sentences: { id: string; fr: string; de: string }[] }>;
@@ -14,8 +14,12 @@ export type TestApi = {
   finish: (testRun: string, seconds: number, answers: unknown[]) => Promise<Record<string, unknown> | null>;
   exit: (testRun: string) => Promise<{ ok: boolean }>;
 };
+export type LockTopic = { id: string; name: string; unit_no: number | null; book: string | null; done: boolean; wrong: string[] };
+export type Lock = { id: string; subject: string; status: "study" | "retest"; created_at: string; topics: LockTopic[] };
+export type LockApi = { get: () => Promise<Lock[]>; done: (deck: string) => Promise<Lock[]> };
 export type Src = {
   test: TestApi | null;
+  lock: LockApi | null;
   device: boolean;
   childId: string | null;
   childName: string;
@@ -46,8 +50,17 @@ export function parentSrc(familyId: string | null, childId: string | null, child
   return {
     device: false, childId, childName, ready: !!familyId,
     // Görev testleri Test profili adına (sunucu kuralları aynı)
+    lock: childId ? {
+      get: async () => { const { data } = await supabase.rpc("panel_test", { p_action: "lock_get", p_args: {} }); return (data as Lock[]) ?? []; },
+      done: async (id) => { const { data } = await supabase.rpc("panel_test", { p_action: "lock_done", p_args: { id } }); return (data as Lock[]) ?? []; },
+    } : null,
     test: childId ? {
-      start: async (run) => { const { data, error } = await supabase.rpc("panel_test", { p_action: "start", p_args: { run } }); if (error) throw error; return data as TestStart; },
+      start: async (run) => {
+        const { data, error } = run.startsWith("lock:")
+          ? await supabase.rpc("panel_test", { p_action: "lock_retest", p_args: { id: run.slice(5) } })
+          : await supabase.rpc("panel_test", { p_action: "start", p_args: { run } });
+        if (error) throw error; return data as TestStart;
+      },
       vocab: async (ids) => { const { data } = await supabase.rpc("panel_test", { p_action: "vocab", p_args: { ids } }); return (data as { cards: []; sentences: [] }) ?? { cards: [], sentences: [] }; },
       progress: (tr, answers) => { supabase.rpc("panel_test", { p_action: "progress", p_args: { tr, answers } }).then(() => undefined, () => undefined); },
       finish: async (tr, seconds, answers) => { const { data, error } = await supabase.rpc("panel_test", { p_action: "finish", p_args: { tr, seconds, answers } }); return error ? null : (data as Record<string, unknown>); },
@@ -116,8 +129,17 @@ export function deviceSrc(childId: string | null, childName: string): Src {
   const b = bridge();
   return {
     device: true, childId, childName, ready: true,
+    lock: {
+      get: async () => { const { data } = await dev().rpc("device_lock", { p_action: "get", p_id: null }); return (data as Lock[]) ?? []; },
+      done: async (id) => { const { data } = await dev().rpc("device_lock", { p_action: "done", p_id: id }); return (data as Lock[]) ?? []; },
+    },
     test: {
-      start: async (run) => { const { data, error } = await dev().rpc("device_test_start", { p_run: run }); if (error) throw error; return data as TestStart; },
+      start: async (run) => {
+        const { data, error } = run.startsWith("lock:")
+          ? await dev().rpc("device_lock", { p_action: "retest", p_id: run.slice(5) })
+          : await dev().rpc("device_test_start", { p_run: run });
+        if (error) throw error; return data as TestStart;
+      },
       vocab: async (ids) => (await call<{ cards: []; sentences: [] }>("vocab", ids).catch(() => ({ cards: [], sentences: [] }))),
       progress: (tr, answers) => { dev().rpc("device_test_progress", { p_test_run: tr, p_answers: answers }).then(() => undefined, () => undefined); },
       finish: async (tr, seconds, answers) => { const { data, error } = await dev().rpc("device_test_finish", { p_test_run: tr, p_seconds: seconds, p_answers: answers }); return error ? null : (data as Record<string, unknown>); },

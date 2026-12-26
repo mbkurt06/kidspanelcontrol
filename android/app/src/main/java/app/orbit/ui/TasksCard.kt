@@ -317,7 +317,7 @@ fun TasksCard(tasks: List<TaskItem>) {
         val needAfter = t.needsProof && t.afterCount < t.afterPhotoMin
         val rec = app.orbit.data.Recorder.current()?.takeIf { it.runId == t.runId }
         return when {
-            t.test != null && (t.test.left > 0 || t.test.pending) -> ({ LearnWeb.go("test/${t.runId}"); openLessons(ctx) })
+            t.test != null && (t.test.left > 0 || t.test.pending) -> ({ LearnWeb.go("test/${t.runId}?o=1"); openLessons(ctx) })
             t.pathLessons != null && !t.needsProof && !t.needsRecording -> ({ LearnWeb.go("s/" + (t.pathSubject ?: "bio")); openLessons(ctx) })
             t.vocabCards != null && !t.needsProof && !t.needsRecording -> ({ LearnWeb.go("s/fr"); openLessons(ctx) })
             t.test != null -> null
@@ -493,7 +493,7 @@ fun TasksCard(tasks: List<TaskItem>) {
                     }
                     if (t.open && (tt.left > 0 || tt.pending)) androidx.compose.material3.Button(
                         onClick = {
-                            LearnWeb.go("test/${t.runId}")
+                            LearnWeb.go("test/${t.runId}?o=1")
                             tctx.startActivity(android.content.Intent(tctx, MainActivity::class.java)
                                 .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.LESSONS.name)
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

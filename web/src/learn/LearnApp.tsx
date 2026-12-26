@@ -130,7 +130,7 @@ function LearnRoot({ src }: { src: Src }) {
               <Route path="run/:deck" element={<Runner />} />
               <Route path="settings" element={<SettingsScreen />} />
               <Route path="tasks" element={<TasksScreen />} />
-              <Route path="test/:run" element={src.test ? <TestRunner api={src.test} color={(c) => subjectOf(c).color} onBack={() => { const b = bridge(); if (embedded() && b?.openTasks) { nav("/learn"); b.openTasks(); } else nav("/learn/tasks"); }} setBack={(fn) => { backRef.current = fn; }} /> : <Home />} />
+              <Route path="test/:run" element={src.test ? <TestRunner api={src.test} color={(c) => subjectOf(c).color} onBack={() => { const b = bridge(); if (embedded() && b?.openTasks && new URLSearchParams(loc.search).get("o") === "1") { nav("/learn"); b.openTasks(); } else nav("/learn/tasks"); }} setBack={(fn) => { backRef.current = fn; }} /> : <Home />} />
             </Routes>
           </div>
         </div>
@@ -149,7 +149,6 @@ function Background({ on = true }: { on?: boolean }) {
 }
 
 function Nav({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
-  if (embedded()) return null;
   return <NavBar on={on} />;
 }
 function NavBar({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
@@ -260,7 +259,7 @@ function Home() {
       <div className="lx-scroll">
         <div className="lx-top">
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            {!embedded() && <button className="lx-round" aria-label="Çık" style={{ background: "var(--surface2)", color: "var(--text)" }} onClick={src.exit}><I d={IC.back} size={20} sw={2.4} /></button>}
+            {<button className="lx-round" aria-label="Çık" style={{ background: "var(--surface2)", color: "var(--text)" }} onClick={src.exit}><I d={IC.back} size={20} sw={2.4} /></button>}
             <h1 className="lx-h1" style={{ fontSize: "1.5em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Merhaba{child ? " " + (child.profile_nickname || child.name) : ""}</h1>
           </div>
           {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}

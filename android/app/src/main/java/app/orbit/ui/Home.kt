@@ -223,7 +223,8 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
         LearnWeb.onSettings = { screen = Screen.LOOK }
         LearnWeb.onTasks = { screen = Screen.TASKS }
         androidx.activity.compose.BackHandler(enabled = screen == Screen.LESSONS) { LearnWeb.back() }
-        val showNav = !(screen == Screen.VOCAB && StudyState.run.value != null) && screen != Screen.MESSAGES && (screen != Screen.LESSONS || LearnWeb.navVisible)
+        // Alt menü yalnız Dersler'in içinde (Dersler sayfası kendi menüsünü gösterir)
+        val showNav = false
         Box(Modifier.fillMaxSize().orbitBg()) {
         Column(Modifier.fillMaxSize().padding(bottom = if (showNav) 76.dp else 0.dp)) {
             if (screen == Screen.LESSONS) { LearnPage(Modifier.fillMaxSize()); return@Column }

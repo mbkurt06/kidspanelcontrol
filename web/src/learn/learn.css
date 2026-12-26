@@ -191,6 +191,4 @@ html:has(.lx), body:has(.lx) { height: var(--app-h, 100%); overflow: hidden; ove
 .lx { bottom: auto; height: var(--app-h, 100dvh); }
 
 /* Orbit uygulamasının içinde: alt menü Orbit'in, sayfa altta boşluk bırakmaz */
-.lx.embedded .lx-scroll { padding-bottom: 24px; }
-.lx.embedded .lx-scroll.nonav { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
 .lx.embedded { height: 100%; }

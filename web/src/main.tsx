@@ -3,6 +3,17 @@ import ReactDOM from "react-dom/client";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import App from "./App";
 import { DeviceLearnApp } from "./learn/LearnApp";
+
+// iPhone ana ekran uygulaması: 100dvh durum çubuğu kadar kısa ölçülüyor (altta boş şerit). Gerçek ekran yüksekliğini kullan.
+function setAppHeight() {
+  const nav = navigator as Navigator & { standalone?: boolean };
+  const land = window.matchMedia("(orientation: landscape)").matches;
+  const h = nav.standalone ? (land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height)) : window.innerHeight;
+  document.documentElement.style.setProperty("--app-h", h + "px");
+}
+setAppHeight();
+window.addEventListener("resize", setAppHeight);
+window.addEventListener("orientationchange", () => setTimeout(setAppHeight, 300));
 import "./styles.css";
 import { applyTheme } from "./lib/theme";
 

@@ -326,31 +326,31 @@ function ShellContent() {
       </main>
       </div>
       <nav className="tabbar">
-        <NavLink to="/" end>
+        <NavLink to="/" end aria-label="Ana sayfa" className={({ isActive }) => "tb-home" + (isActive ? " active" : "")}>
           <Icon name="home" />
           <span>Ana sayfa</span>
         </NavLink>
-        <NavLink to="/tasks">
+        <NavLink to="/tasks" aria-label="Görevler" className={({ isActive }) => "tb-tasks" + (isActive ? " active" : "")}>
           <Icon name="tasks" />
           <span>Görevler</span>
         </NavLink>
-        <NavLink to="/analysis">
+        <NavLink to="/analysis" aria-label="Analiz" className={({ isActive }) => "tb-chart" + (isActive ? " active" : "")}>
           <Icon name="chart" />
           <span>Analiz</span>
         </NavLink>
-        <NavLink to="/lessons" className={() => (/^\/(lessons|vocab|math|english|subject)/.test(loc.pathname) ? "active" : "")}>
+        <NavLink to="/lessons" aria-label="Ders" className={() => "tb-book" + (/^\/(lessons|vocab|math|english|subject)/.test(loc.pathname) ? " active" : "")}>
           <Icon name="book" />
           <span>Ders</span>
         </NavLink>
-        <NavLink to="/rules">
+        <NavLink to="/rules" aria-label="Kurallar" className={({ isActive }) => "tb-rules" + (isActive ? " active" : "")}>
           <Icon name="rules" />
           <span>Kurallar</span>
         </NavLink>
-        <NavLink to="/locations">
+        <NavLink to="/locations" aria-label="Konum" className={({ isActive }) => "tb-pin" + (isActive ? " active" : "")}>
           <Icon name="pin" />
           <span>Konum</span>
         </NavLink>
-        <NavLink to="/child-settings">
+        <NavLink to="/child-settings" aria-label="Ayarlar" className={({ isActive }) => "tb-gear" + (isActive ? " active" : "")}>
           <Icon name="gear" />
           <span>Ayarlar</span>
         </NavLink>

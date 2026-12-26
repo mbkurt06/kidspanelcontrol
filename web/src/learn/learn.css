@@ -173,7 +173,7 @@
 .lx-swipe-btn.yes { background: #4CC46C; }
 .lx-swipe-btn.flip { width: 56px; height: 56px; border-radius: 28px; background: var(--surface2); color: var(--text); }
 
-html:has(.lx), body:has(.lx) { height: 100%; overflow: hidden; overscroll-behavior: none; background: #10131F; }
+html:has(.lx), body:has(.lx) { height: var(--app-h, 100%); overflow: hidden; overscroll-behavior: none; background: #10131F; }
 
 /* Alt menü: yazısız, renkli simgeler */
 .lx-nav.icons { height: calc(72px + env(safe-area-inset-bottom)); background: rgba(22, 26, 43, 0.92); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid rgba(255,255,255,0.06); }
@@ -188,4 +188,4 @@ html:has(.lx), body:has(.lx) { height: 100%; overflow: hidden; overscroll-behavi
 .lx-nav.icons a:active .lx-navbtn, .lx-nav.icons button:active .lx-navbtn { transform: scale(0.93); }
 
 /* iPhone ana ekrana eklenmiş uygulama: görünür alan durum çubuğu kadar kısa ölçülüyor; alttaki boşluğu kapat */
-@media (display-mode: standalone) { .lx { bottom: auto; height: calc(100% + env(safe-area-inset-top)); } }
+.lx { bottom: auto; height: var(--app-h, 100dvh); }

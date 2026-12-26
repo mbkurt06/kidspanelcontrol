@@ -141,29 +141,42 @@ function TasksScreen() {
   useEffect(() => {
     src.runs().then(setRuns);
   }, [s.child]);
-  // Yalnız ders görevleri: Ders · test, Öğrenme yolu, kelime kartı
-  const lessonRuns = (runs ?? []).filter((r) => r.tasks && (r.tasks.test_id || r.tasks.path_lessons || r.tasks.vocab_cards));
+  // Yalnız ders görevleri: Ders · test, Öğrenme yolu, kelime kartı. Tekrarlı görevler tek satır (bugün yapılan / hedef)
   const isOpen = (r: Run) => ["open", "started", "rejected"].includes(r.status);
-  const open = lessonRuns.filter(isOpen);
-  const done = lessonRuns.filter((r) => !isOpen(r)).slice(0, 20);
-  const act = (r: Run) => {
-    const t = r.tasks; if (!t || !isOpen(r)) return null;
+  type G = { key: string; run: Run; open: Run | null; done: number; target: number | null };
+  const groups: G[] = [];
+  const byKey = new Map<string, G>();
+  for (const r of runs ?? []) {
+    const t = r.tasks; if (!t || !(t.test_id || t.path_lessons || t.vocab_cards)) continue;
+    const key = r.task_id + ":" + r.day;
+    let g = byKey.get(key);
+    if (!g) { g = { key, run: r, open: null, done: 0, target: (t.daily_rounds ?? 0) > 1 ? t.daily_rounds : null }; byKey.set(key, g); groups.push(g); }
+    if (isOpen(r) && !g.open) g.open = r;
+    if (r.status === "approved") g.done++;
+  }
+  const open = groups.filter((g) => g.open);
+  const done = groups.filter((g) => !g.open).slice(0, 20);
+  const [showDone, setShowDone] = useState(false);
+  const act = (g: G) => {
+    const r = g.open; const t = g.run.tasks; if (!r || !t) return null;
     if (t.test_id) return src.openTest ? () => src.openTest!(r.id) : null;
     if (t.path_lessons) return () => nav(`/learn/s/${t.path_subject || s.last || "fr"}`);
     if (t.vocab_cards) return () => nav("/learn/s/fr");
     return null;
   };
-  const Row = ({ r }: { r: Run }) => {
-    const t = r.tasks!; const ok = r.status === "approved"; const go = act(r);
+  const Row = ({ g }: { g: G }) => {
+    const t = g.run.tasks!; const ok = !g.open; const go = act(g);
     const color = ok ? "var(--good)" : t.path_lessons ? subjectOf(t.path_subject || "math").color : t.vocab_cards ? subjectOf("fr").color : "#A98BFF";
     const kind = t.test_id ? "Test" : t.path_lessons ? `${t.path_lessons} ders` : `${t.vocab_cards} kart`;
+    const st = (g.open ?? g.run).status;
     return (
       <button className="lx-row" style={{ width: "100%", textAlign: "left", color: "var(--text)", border: 0, opacity: ok ? 0.75 : 1 }} disabled={!go} onClick={() => go?.()}>
         <span className="lx-row-ic" style={{ background: color }}><I d={ok ? IC.check : t.test_id ? IC.tasks : IC.book} size={20} color="#10131F" /></span>
         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
           <span className="lx-row-t">{t.title}</span>
-          <span className="lx-small lx-muted">{kind}{t.reward_minutes ? ` · +${t.reward_minutes} dk` : ""}{r.status === "submitted" ? " · onay bekliyor" : r.status === "rejected" ? " · tekrar yap" : ok ? " · tamamlandı" : ""}</span>
+          <span className="lx-small lx-muted">{kind}{t.reward_minutes ? ` · +${t.reward_minutes} dk` : ""}{ok && g.run.day !== new Date().toISOString().slice(0, 10) ? ` · ${g.run.day.slice(8, 10)}.${g.run.day.slice(5, 7)}` : ""}{st === "submitted" ? " · onay bekliyor" : st === "rejected" ? " · tekrar yap" : ""}</span>
         </span>
+        {g.target && <span className="lx-chip" style={{ height: 30, padding: "0 10px", fontSize: "0.875em", color: g.done >= g.target ? "var(--good)" : "var(--text)" }}>{g.done}/{g.target}</span>}
         {go && <I d={IC.play} size={18} fill="var(--text)" />}
       </button>
     );
@@ -176,9 +189,15 @@ function TasksScreen() {
         <div className="lx-pad" style={{ display: "flex", flexDirection: "column", gap: 10, position: "relative" }}>
           {runs === null && <span className="lx-muted">Yükleniyor…</span>}
           {runs !== null && open.length === 0 && <div className="lx-card">Şu an açık ders görevin yok.</div>}
-          {open.map((r) => <Row key={r.id} r={r} />)}
-          {done.length > 0 && <span className="lx-over" style={{ marginTop: 12 }}>Tamamlananlar</span>}
-          {done.map((r) => <Row key={r.id} r={r} />)}
+          {open.map((g) => <Row key={g.key} g={g} />)}
+          {done.length > 0 && (
+            <button onClick={() => setShowDone(!showDone)} aria-expanded={showDone}
+              style={{ marginTop: 12, display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 44, padding: "0 4px", background: "transparent", border: 0, color: "var(--muted)" }}>
+              <span className="lx-over">Tamamlananlar ({done.length})</span>
+              <I d={showDone ? IC.up : IC.down} size={20} sw={2.4} />
+            </button>
+          )}
+          {showDone && done.map((g) => <Row key={g.key} g={g} />)}
         </div>
       </div>
       <Nav on="tasks" />

@@ -3,7 +3,7 @@ import { KEY, URL, supabase } from "../lib/supabase";
 import { deckOrder, loadCards, loadDecks, loadItems, type Card, type Deck, type Item } from "./data";
 
 /** Dersler modülünün veri kaynağı: panel (ebeveyn) ya da çocuğun telefonu (Orbit uygulaması içinden) */
-export type Run = { id: string; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null } | null };
+export type Run = { id: string; task_id: string; round: number | null; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null; daily_rounds: number | null } | null };
 export type SaveBody = { started: string; seconds: number; method: string; deckIds: string[]; answers: { card?: string; item?: string; correct: boolean; method: string }[]; source: "path" | "learn"; subject: string };
 export type Src = {
   device: boolean;
@@ -47,8 +47,8 @@ export function parentSrc(familyId: string | null, childId: string | null, child
     runs: async () => {
       if (!childId) return [];
       const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-      const { data } = await supabase.from("task_runs").select("id,day,status,tasks(title,path_subject,path_lessons,vocab_cards,test_id,reward_minutes)")
-        .eq("child_id", childId).gte("day", from).order("day", { ascending: false }).limit(60);
+      const { data } = await supabase.from("task_runs").select("id,task_id,round,day,status,tasks(title,path_subject,path_lessons,vocab_cards,test_id,reward_minutes,daily_rounds)")
+        .eq("child_id", childId).gte("day", from).order("day", { ascending: false }).order("round", { ascending: false }).limit(300);
       return (data ?? []) as unknown as Run[];
     },
     save: async (b) => {

@@ -45,7 +45,7 @@ const IC = {
   back: "M15 6l-6 6 6 6", close: "M6 6l12 12M18 6L6 18", play: "M8 5l11 7-11 7z", check: "M5 12l5 5 9-10",
   lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z", book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
-  exit: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10", house: "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10", tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2", bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z",
+  exit: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10", cog: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z", house: "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10", tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2", bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z",
   trophy: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3", camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", arrow: "M5 12h14M13 6l6 6-6 6",
 };
@@ -142,11 +142,11 @@ function Nav({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
   const src = useSrc();
   const study = s.last && decks.some((d) => d.subject === s.last) ? s.last : (SUBJECTS.find((x) => decks.some((d) => d.subject === x.code))?.code ?? "fr");
   return (
-    <nav className="lx-nav" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-      <Link to="/learn" className={on === "home" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.house} /></span>Ana sayfa</Link>
-      <button className={on === "study" ? "on" : ""} onClick={() => nav(`/learn/s/${study}`)}><span className="lx-nav-pill"><I d={IC.book} /></span>Çalış</button>
-      <Link to="/learn/tasks" className={on === "tasks" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</Link>
-      <Link to="/learn/settings" className={on === "settings" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.gear} /></span>Ayarlar</Link>
+    <nav className="lx-nav icons" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+      <Link to="/learn" aria-label="Ana sayfa" className={on === "home" ? "on" : ""}><span className="lx-navbtn home"><I d={IC.house} size={26} sw={2.4} /></span></Link>
+      <button aria-label="Çalış" className={on === "study" ? "on" : ""} onClick={() => nav(`/learn/s/${study}`)}><span className="lx-navbtn play"><I d={IC.play} size={26} fill="currentColor" /></span></button>
+      <Link to="/learn/tasks" aria-label="Görevler" className={on === "tasks" ? "on" : ""}><span className="lx-navbtn tasks"><I d={IC.tasks} size={26} sw={2.4} /></span></Link>
+      <Link to="/learn/settings" aria-label="Ayarlar" className={on === "settings" ? "on" : ""}><span className="lx-navbtn gear"><I d={IC.cog} size={26} sw={2.2} /></span></Link>
     </nav>
   );
 }

@@ -66,7 +66,7 @@ export function parentSrc(familyId: string | null, childId: string | null, child
 type Bridge = { token: () => string; close: () => void; openTasks?: () => void };
 export const bridge = (): Bridge | null => ((window as unknown as { OrbitDevice?: Bridge }).OrbitDevice ?? null);
 
-let devClient: ReturnType<typeof createClient> | null = null;
+let devClient: typeof supabase | null = null;
 function dev() {
   if (!devClient) devClient = createClient(URL, KEY, {
     db: { schema: "orbit" },
@@ -79,7 +79,7 @@ function dev() {
         return fetch(input, { ...init, headers: h });
       },
     },
-  });
+  }) as unknown as typeof supabase;
   return devClient;
 }
 async function call<T>(what: string, decks?: string[]): Promise<T> {

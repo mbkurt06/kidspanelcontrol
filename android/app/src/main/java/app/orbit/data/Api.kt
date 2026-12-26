@@ -56,9 +56,6 @@ object Api {
     // --- Oturum ---
 
     @Synchronized
-    /** Dersler sayfası (WebView) için geçerli cihaz oturumu */
-    fun accessToken(): String = token()
-
     private fun token(): String {
         val now = System.currentTimeMillis()
         Store.accessToken?.let { if (Store.tokenExpiry - 60_000 > now) return it }

@@ -417,6 +417,16 @@ function ChildCard({ child }: { child: Child }) {
     const e = fam.sections.filter((x) => x.profile_id === sec?.profile_id && timedPossible(x, fam.sectionRules) && mins(x.end_time) > mins(x.start_time)).map((x) => mins(x.end_time));
     return e.length ? hm(Math.max(...e)) : null;
   })();
+  // Gece yarısını geçen bölüm (ör. 07:10–01:00): bitiş bugünün 00:00'ından dakika (1440+ = yarın)
+  const nowM = nowBerlin().minute;
+  const endAbsOf = (x: { start_time: string; end_time: string }) => {
+    const s0 = mins(x.start_time), e0 = mins(x.end_time);
+    return e0 > s0 ? e0 : nowM >= s0 ? e0 + 1440 : e0;
+  };
+  const openEndTodayAbs = (() => {
+    const e = fam.sections.filter((x) => x.profile_id === sec?.profile_id && timedPossible(x, fam.sectionRules)).map(endAbsOf);
+    return e.length ? Math.max(...e) : null;
+  })();
   const extWin = extras.find((g) => g.note === EXT_NOTE);
   const shortenAt = manualLock?.from && new Date(manualLock.from).getTime() > Date.now() ? (() => {
     const [h, m] = new Date(manualLock.from!).toLocaleTimeString("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hour12: false }).split(":").map(Number);
@@ -427,17 +437,18 @@ function ChildCard({ child }: { child: Child }) {
   const runEnd = (() => {
     if (!sec || !(timedPossible(sec, fam.sectionRules) || sec.default_rule === "open")) return null;
     const same = fam.sections.filter((x) => x.profile_id === sec.profile_id);
-    let end = mins(sec.end_time);
-    if (end <= mins(sec.start_time)) return null;
+    let end = endAbsOf(sec);
     for (let guard = 0; guard < 24; guard++) {
-      const next = same.find((x) => mins(x.start_time) === end && mins(x.end_time) > end && (timedPossible(x, fam.sectionRules) || x.default_rule === "open"));
+      const next = same.find((x) => x !== sec && mins(x.start_time) === end % 1440 && (timedPossible(x, fam.sectionRules) || x.default_rule === "open"));
       if (!next) break;
-      end = mins(next.end_time);
+      const s0 = mins(next.start_time), e0 = mins(next.end_time);
+      end += e0 > s0 ? e0 - s0 : e0 + 1440 - s0;
+      if (end - nowM > 1440) break;
     }
     return end;
   })();
-  const dayOpenEnd = openEndToday ? (runEnd != null && runEnd < mins(openEndToday) ? runEnd : mins(openEndToday)) : null;
-  const baseEnd = extWin ? (extWin.window_end.startsWith("23:59") ? 1439 : mins(extWin.window_end)) : shortenAt != null ? shortenAt : dayOpenEnd != null ? dayOpenEnd : sec ? mins(sec.end_time) : nowBerlin().minute;
+  const dayOpenEnd = openEndTodayAbs != null ? (runEnd != null && runEnd < openEndTodayAbs ? runEnd : openEndTodayAbs) : null;
+  const baseEnd = extWin ? (extWin.window_end.startsWith("23:59") ? 1439 : mins(extWin.window_end)) : shortenAt != null ? shortenAt : dayOpenEnd != null ? dayOpenEnd : sec ? endAbsOf(sec) : nowBerlin().minute;
   /** ⏰ hedef bitiş: bugünün 00:00'ından dakika (1440+ = yarın) */
   function extendPlan(): { end: string | null; abs: number; text: string } {
     const now = nowBerlin().minute;
@@ -1284,7 +1295,7 @@ function ChildCard({ child }: { child: Child }) {
                 ? `🔒 Şu an kilitli · ${manualLock?.runs.length ? "görev bitene kadar" : untilText(manualLock?.until ?? null)}`
                 : xMode === "temp"
                   ? `🔓 Açık · ${tempEndText}'e kadar`
-                  : `Bugün: ${hm(Math.min(baseEnd, 1439))}'de kapanıyor${extended.length ? " (uzatılmış)" : ""}${st && st.remaining_minutes < 1440 ? ` · kalan süre ${minutesText(st.remaining_minutes)}` : ""}`}
+                  : `Bugün: ${hm(baseEnd % 1440)}'de kapanıyor${extended.length ? " (uzatılmış)" : ""}${st && st.remaining_minutes < 1440 ? ` · kalan süre ${minutesText(st.remaining_minutes)}` : ""}`}
             </p>
             {(() => {
               const chip = (k: string, l: string) => (

@@ -388,7 +388,7 @@ function SubjectScreen() {
       </div>
       <div style={{ flex: "none", position: "relative", padding: "12px 20px 4px" }}>
         <div className="lx-tabs" role="tablist" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", background: tab === "path" && s.bg !== "plain" ? "rgba(16,19,31,0.55)" : undefined }}>
-          {([["path", "Öğrenme yolu"], ["topics", "Konular"], ["tests", active.length ? "Tekrar 🎯" : "Tekrar"]] as const).map(([k, l]) =>
+          {([["path", "Öğrenme yolu"], ["tests", active.length ? "Tekrar 🎯" : "Tekrar"], ["topics", "Konular"]] as const).map(([k, l]) =>
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
         </div>
       </div>

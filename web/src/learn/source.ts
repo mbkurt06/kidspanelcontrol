@@ -44,7 +44,15 @@ export function starsFrom(rows: StarRow[]): Record<string, number> {
 /* ---------- panel ---------- */
 export function parentSrc(familyId: string | null, childId: string | null, childName: string, exit: () => void): Src {
   return {
-    device: false, childId, childName, ready: !!familyId, test: null,
+    device: false, childId, childName, ready: !!familyId,
+    // Görev testleri Test profili adına (sunucu kuralları aynı)
+    test: childId ? {
+      start: async (run) => { const { data, error } = await supabase.rpc("panel_test", { p_action: "start", p_args: { run } }); if (error) throw error; return data as TestStart; },
+      vocab: async (ids) => { const { data } = await supabase.rpc("panel_test", { p_action: "vocab", p_args: { ids } }); return (data as { cards: []; sentences: [] }) ?? { cards: [], sentences: [] }; },
+      progress: (tr, answers) => { supabase.rpc("panel_test", { p_action: "progress", p_args: { tr, answers } }).then(() => undefined, () => undefined); },
+      finish: async (tr, seconds, answers) => { const { data, error } = await supabase.rpc("panel_test", { p_action: "finish", p_args: { tr, seconds, answers } }); return error ? null : (data as Record<string, unknown>); },
+      exit: async (tr) => { const { data, error } = await supabase.rpc("panel_test", { p_action: "exit", p_args: { tr } }); return error ? { ok: true } : (data as { ok: boolean }); },
+    } : null,
     decks: () => (familyId ? loadDecks(familyId) : Promise.resolve([])),
     items: loadItems,
     cards: loadCards,

@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 import { MathPara, MathSolution } from "../components/MathText";
 import "./learn.css";
 import { SUBJECTS, buildLesson, loadCards, loadDecks, loadItems, loadStars, subjectOf, type Card, type Deck, type Item } from "./data";
-import { Question, SELF_FINISH, TEACHING, TYPE_LABEL, questionTitle, type QItem, type Result } from "./Questions";
+import { Question, SELF_FINISH, SWIPE, TEACHING, TYPE_LABEL, questionTitle, type QItem, type Result } from "./Questions";
 
 /* ================= ayarlar ================= */
 type Settings = { theme: "system" | "light" | "dark"; path: "list" | "yol"; scale: number; bg: "plain" | "space" | "ocean" | "forest" | "photo"; accent: string; sound: boolean; reduce: boolean; child: string | null };
@@ -420,7 +420,11 @@ function Runner() {
   useEffect(() => { setRes(null); setReady(false); checkRef.current = null; setOpen(true); setTeachOk(false); scroller.current?.scrollTo(0, 0); const t = setTimeout(() => setTeachOk(true), 1500); return () => clearTimeout(t); }, [idx, queue]);
   const api = useMemo(() => ({
     setCheck: (fn: (() => Result) | null) => { checkRef.current = fn; setReady(!!fn); },
-    finish: (r: Result) => { setRes(r); setResults((x) => [...x, r.f]); if (queue?.[idx]) record(queue[idx], r.f); },
+    finish: (r: Result) => {
+      const cur = queue?.[idx]; if (cur) record(cur, r.f);
+      setResults((x) => [...x, r.f]);
+      if (cur && SWIPE.has(cur.type)) setIdx(idx + 1); else setRes(r);
+    },
   }), [idx, queue]);
   const back = () => nav(deck ? `/learn/s/${code}` : "/learn");
   if (!queue) return <div className="lx-scroll" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}><span className="lx-muted">Yükleniyor…</span></div>;
@@ -480,7 +484,7 @@ function Runner() {
           )}
         </div>
       </div>
-      <div className={"lx-bottom" + (res ? (res.f >= 0.999 ? " ok" : " no") : "")}>
+      {!SWIPE.has(q!.type) && !(selfFinish && !res) && <div className={"lx-bottom" + (res ? (res.f >= 0.999 ? " ok" : " no") : "")}>
         {res && (
           <div className="lx-verdict" style={{ color: res.f >= 0.999 ? "var(--good-text)" : "var(--bad-text)" }}>
             <span style={{ width: 32, height: 32, borderRadius: 16, background: res.f >= 0.999 ? "var(--good)" : "var(--bad)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={res.f >= 0.999 ? IC.check : IC.close} size={18} sw={3} color="#10131F" /></span>
@@ -493,10 +497,9 @@ function Runner() {
         <div className="lx-btns">
           {res ? <button className={"lx-btn " + (res.f >= 0.999 ? "good" : "bad")} onClick={nextQ}>İleri <I d={IC.arrow} size={20} sw={2.6} /></button>
             : teach ? <button className="lx-btn" disabled={!teachOk} onClick={nextQ}>Anladım <I d={IC.arrow} size={20} sw={2.6} /></button>
-            : selfFinish ? <button className="lx-btn ghost" style={{ flex: 1 }} onClick={() => { setResults((x) => [...x, 0]); record(q!, 0); nextQ(); }}>Atla</button>
             : <button className="lx-btn" disabled={!ready} onClick={doCheck}>Kontrol et</button>}
         </div>
-      </div>
+      </div>}
     </>
   );
 }

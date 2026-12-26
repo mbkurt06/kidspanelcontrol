@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MathPara, MathText } from "../components/MathText";
 import type { D } from "./data";
 import { mathEqual, norm, shuffle, textEqual } from "./check";
@@ -18,7 +18,7 @@ const A = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const T = ({ t, math }: { t: string; math: boolean }) => (math ? <MathPara text={t} /> : <>{t}</>);
 
 /** Bu türler kontrol düğmesi kullanmaz */
-export const SELF_FINISH = new Set(["begriff", "card", "rf", "frei", "open", "writing"]);
+export const SELF_FINISH = new Set(["rf", "frei", "open", "writing"]);
 export const TEACHING = new Set(["lern", "adim"]);
 
 export const TYPE_LABEL: Record<string, string> = {
@@ -105,32 +105,70 @@ function Adim({ q, math }: P) {
   );
 }
 
-/* ---------- kart çevirme ---------- */
-function Flip({ q, done, api }: P) {
+/* ---------- kart çevirme: dokun = çevir, sağa = biliyorum, sola = bilmiyorum ---------- */
+export const SWIPE = new Set(["begriff", "card"]);
+function Flip({ q, api }: P) {
   const d = q.data;
   const card = q.type === "card";
   const front = card ? S(d.de) : S(d.def);
   const back = card ? S(d.fr) : S(d.term);
   const ex = card ? S(d.example) : S(d.ex);
-  const [open, setOpen] = useState(false);
+  const [flip, setFlip] = useState(false);
+  const [dx, setDx] = useState(0);
+  const [drag, setDrag] = useState(false);
+  const [out, setOut] = useState(0);
+  const st = useRef<{ x: number; moved: boolean } | null>(null);
+  const decide = (known: boolean) => {
+    if (out) return;
+    setOut(known ? 1 : -1);
+    setTimeout(() => api.finish({ f: known ? 1 : 0, right: back }), 260);
+  };
+  const x = out ? out * 640 : dx;
+  const yes = Math.max(0, Math.min(1, x / 110));
+  const no = Math.max(0, Math.min(1, -x / 110));
+  const size = (t: string) => (t.length > 60 ? "1.15em" : t.length > 28 ? "1.45em" : "2.1em");
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="lx-flip">
-        <span className="lx-over">{card ? "Almanca" : "Tanım"}</span>
-        <span style={{ fontSize: "1.25em", fontWeight: 800, lineHeight: 1.35 }}>{front}</span>
-        {open && <>
-          <span style={{ width: 48, height: 2, background: "var(--line)", margin: "6px 0" }} />
-          <span className="lx-over">{card ? "Fransızca" : "Kavram"}</span>
-          <span style={{ fontSize: "1.6em", fontWeight: 800, color: "var(--primary)" }}>{back}</span>
-          {ex && <span className="lx-muted" style={{ fontSize: "0.95em" }}>{ex}</span>}
-        </>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 22, paddingTop: 4 }}>
+      <div className="lx-deck">
+        <div className="lx-deck-under two" />
+        <div className="lx-deck-under" />
+        <div
+          className="lx-drag"
+          style={{ transform: `translateX(${x}px) rotate(${x / 18}deg)`, transition: drag ? "none" : "transform .28s ease" }}
+          onPointerDown={(e) => { if (out) return; e.currentTarget.setPointerCapture(e.pointerId); st.current = { x: e.clientX, moved: false }; setDrag(true); }}
+          onPointerMove={(e) => { const s0 = st.current; if (!s0) return; const v = e.clientX - s0.x; if (Math.abs(v) > 6) s0.moved = true; setDx(v); }}
+          onPointerUp={() => { const s0 = st.current; st.current = null; setDrag(false); if (!s0) return; if (!s0.moved) { setFlip((f) => !f); setDx(0); return; } if (Math.abs(dx) > 110) decide(dx > 0); else setDx(0); }}
+          onPointerCancel={() => { st.current = null; setDrag(false); setDx(0); }}
+        >
+          <div className="lx-fcard" style={{ transform: `rotateY(${flip ? 180 : 0}deg)` }}>
+            <div className="lx-face front">
+              <span className="lx-face-tag">{card ? "🇩🇪 Almanca" : "📘 Tanım"}</span>
+              <span style={{ fontSize: size(front), fontWeight: 900, lineHeight: 1.25 }}>{front}</span>
+              <span className="lx-face-hint">↻ Çevirmek için dokun</span>
+            </div>
+            <div className="lx-face back">
+              <span className="lx-face-tag">{card ? "🇫🇷 Fransızca" : "💡 Kavram"}</span>
+              <span style={{ fontSize: size(back), fontWeight: 900, lineHeight: 1.2 }}>{back}</span>
+              {ex && <span style={{ fontSize: "0.95em", fontWeight: 700, opacity: 0.92, lineHeight: 1.4 }}>{ex}</span>}
+              <span className="lx-face-hint">Biliyor muydun?</span>
+            </div>
+          </div>
+          <span className="lx-stamp yes" style={{ opacity: yes }}>BİLİYORUM</span>
+          <span className="lx-stamp no" style={{ opacity: no }}>BİLMİYORUM</span>
+        </div>
       </div>
-      {!done && (!open
-        ? <button className="lx-btn" onClick={() => setOpen(true)}>Cevabı göster</button>
-        : <div className="lx-btns">
-            <button className="lx-btn bad" onClick={() => api.finish({ f: 0, right: back })}>Bilmiyordum</button>
-            <button className="lx-btn good" onClick={() => api.finish({ f: 1 })}>Biliyordum</button>
-          </div>)}
+      <div className="lx-swipe-btns">
+        <button className="lx-swipe-btn no" aria-label="Bilmiyorum" onClick={() => decide(false)}>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <button className="lx-swipe-btn flip" aria-label="Kartı çevir" onClick={() => setFlip((f) => !f)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4" /></svg>
+        </button>
+        <button className="lx-swipe-btn yes" aria-label="Biliyorum" onClick={() => decide(true)}>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>
+        </button>
+      </div>
+      <span className="lx-small lx-muted" style={{ textAlign: "center" }}>← Bilmiyorum · Biliyorum →</span>
     </div>
   );
 }

@@ -195,6 +195,13 @@ object Ico {
     const val info = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01"
     const val bellOff = "M13.7 21a2 2 0 0 1-3.4 0M18 8a6 6 0 0 0-9.3-5M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14M3 3l18 18"
     const val volume = "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"
+    const val up = "M6 15l6-6 6 6"
+    const val down = "M6 9l6 6 6-6"
+    const val stack = "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"
+    const val video = "M3 7h12v10H3zM15 10.5l6-3.5v10l-6-3.5"
+    const val phone = "M7 2h10v20H7zM11 18h2"
+    const val pencil = "M4 20h4L19 9l-4-4L4 16zM14 6l4 4"
+    const val lock = "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z"
     const val camera = "M4 8h3l2-3h6l2 3h3v11H4zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"
 }
 

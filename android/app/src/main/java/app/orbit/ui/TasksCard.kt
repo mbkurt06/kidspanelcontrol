@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package app.orbit.ui
 
 import android.app.Activity
@@ -6,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -121,7 +123,7 @@ private fun GroupHeader(t: TaskItem, members: List<TaskItem>, open: Boolean, onT
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconBadge("📁", C.warn)
+            SvgBadge(Ico.stack, Color(0xFFFFC857))
             Column(Modifier.weight(1f)) {
                 Text(t.groupName ?: "Görev grubu", color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1)
                 if (!open && next != null) Text("Sıradaki: ${next.title}", color = C.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -129,7 +131,7 @@ private fun GroupHeader(t: TaskItem, members: List<TaskItem>, open: Boolean, onT
             androidx.compose.foundation.layout.Box(Modifier.clip(RoundedCornerShape(12.dp)).background(if (total > 0 && approved == total) C.good.copy(alpha = 0.2f) else C.surface2).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Text("$approved/$total", color = if (total > 0 && approved == total) C.good else C.text, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
             }
-            Text(if (open) "▴" else "▾", color = C.muted, fontSize = 14.sp)
+            SvgIcon(if (open) Ico.up else Ico.down, C.text, 22.dp, 2.6f)
         }
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(C.surface)) {
             val frac = if (total > 0) (approved.toFloat() / total).coerceIn(0f, 1f) else 0f
@@ -153,16 +155,16 @@ private fun openLessons(ctx: android.content.Context) {
 }
 
 private fun taskIcon(t: TaskItem): String = when {
-    t.status == "approved" -> "✓"
-    t.test != null -> "📝"
-    t.pathLessons != null -> "🚀"
-    t.vocabCards != null -> "📚"
-    t.screenRecMinutes != null -> "🎬"
-    t.needsRecording || t.recordMinutes != null -> "📹"
-    t.screenshotMin != null -> "📱"
-    t.proof != "none" -> "📷"
-    t.allowedPackages.isNotEmpty() -> "▶"
-    else -> "⭐"
+    t.status == "approved" -> Ico.check
+    t.test != null -> Ico.pencil
+    t.pathLessons != null -> Ico.play
+    t.vocabCards != null -> Ico.book
+    t.screenRecMinutes != null -> Ico.film
+    t.needsRecording || t.recordMinutes != null -> Ico.video
+    t.screenshotMin != null -> Ico.phone
+    t.proof != "none" -> Ico.camera
+    t.allowedPackages.isNotEmpty() -> Ico.play
+    else -> Ico.star
 }
 private fun taskColor(t: TaskItem): Color = when {
     t.status == "approved" -> C.good
@@ -307,6 +309,40 @@ fun TasksCard(tasks: List<TaskItem>) {
         )
     }
 
+    var confirmDone by remember { mutableStateOf<TaskItem?>(null) }
+    /** Satıra dokununca yapılacak ilk iş (ayrıntılar uzun basınca açılır) */
+    fun primary(t: TaskItem): (() -> Unit)? {
+        if (!t.open || t.locked || t.status == "submitted" || busyRun == t.runId) return null
+        val needBefore = t.needsProof && t.beforeCount < t.beforePhotoMin
+        val needAfter = t.needsProof && t.afterCount < t.afterPhotoMin
+        val rec = app.orbit.data.Recorder.current()?.takeIf { it.runId == t.runId }
+        return when {
+            t.test != null && (t.test.left > 0 || t.test.pending) -> ({ LearnWeb.go("test/${t.runId}"); openLessons(ctx) })
+            t.pathLessons != null && !t.needsProof && !t.needsRecording -> ({ LearnWeb.go("s/" + (t.pathSubject ?: "bio")); openLessons(ctx) })
+            t.vocabCards != null && !t.needsProof && !t.needsRecording -> ({ LearnWeb.go("s/fr"); openLessons(ctx) })
+            t.test != null -> null
+            needBefore -> ({ capture(t, "before", t.beforePhotoMin, t.beforePhotoMax) })
+            t.needsRecording && (rec?.active == true || !t.recordingDone) -> ({ ctx.startActivity(Intent(ctx, RecordActivity::class.java).putExtra("runId", t.runId)) })
+            t.allowedPackages.isNotEmpty() && t.screenRecMinutes == null && session?.runId != t.runId && session == null -> ({
+                app.orbit.data.TaskSession.start(t.runId, t.title, t.allowedPackages, screen = false)
+                ctx.packageManager.getLaunchIntentForPackage(t.allowedPackages.first())?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } ?: run { msg = "Uygulama telefonda yüklü değil" }
+            })
+            t.screenRecMinutes != null && (t.needsScreenRec || t.screenRecStatus != "done") -> if (app.orbit.service.ScreenCaptureService.running) null else ({ ScreenCaptureActivity.start(ctx, t, "record") })
+            t.needsScreenshot -> ({ ScreenCaptureActivity.start(ctx, t, "shot") })
+            needAfter -> ({ capture(t, if (t.beforeAfter) "after" else "single", t.afterPhotoMin, t.afterPhotoMax) })
+            else -> ({ confirmDone = t })
+        }
+    }
+    confirmDone?.let { t ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDone = null },
+            title = { Text(t.title, fontWeight = FontWeight.ExtraBold) },
+            text = { Text("Görevi tamamladın mı? Onay için gönderilecek.") },
+            confirmButton = { Button(onClick = { confirmDone = null; submit(t) }) { Text("Tamamladım") } },
+            dismissButton = { TextButton(onClick = { confirmDone = null }) { Text("Vazgeç") } },
+        )
+    }
+
     // Biten görevler (onaylanan, süresi dolan, kardeşin yaptığı) ayrı "Geçmiş" bölümünde; grup tamamen bitince grup da oraya geçer
     val finalSet = setOf("approved", "expired", "claimed")
     // Grup bütünlüğü gün gün: dünkü bitmiş görevler bugünkü grup bitmedi diye listede kalmasın
@@ -373,7 +409,7 @@ fun TasksCard(tasks: List<TaskItem>) {
             if (gid != null && t.status == "approved") {
                 Row(Modifier.groupLine(true).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.surface).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconBadge("✓", C.good, 32.dp)
+                    SvgBadge(Ico.check, C.good, 32.dp)
                     Text(t.title, color = C.muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text("+${t.minutes} dk" + if (t.held) " ⏳" else "", color = C.good, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                 }
@@ -387,7 +423,7 @@ fun TasksCard(tasks: List<TaskItem>) {
                     Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconBadge("🔒", C.muted, 36.dp)
+                    SvgBadge(Ico.lock, C.muted, 36.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, color = C.muted, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
@@ -398,7 +434,7 @@ fun TasksCard(tasks: List<TaskItem>) {
                 continue
             }
             val focused = focus != null && focus == t.taskId
-            val exp = expanded[t.runId] ?: (focused || t.status == "rejected")
+            val exp = expanded[t.runId] ?: false
             Column(
                 Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (focused) C.accent.copy(alpha = 0.18f) else C.surface).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -406,16 +442,10 @@ fun TasksCard(tasks: List<TaskItem>) {
                 val rm = Regex(" · ♾️ (\\d+)/(\\d+)\\. tur$").find(t.title)
                 val shown = rm?.let { t.title.removeRange(it.range) } ?: t.title
                 val roundTxt = rm?.let { "🔁 ${(it.groupValues[1].toIntOrNull() ?: 1) - 1}/${it.groupValues[2]}" }
-                // Ders görevleri tek dokunuşla açılır (test, öğrenme yolu, kelime); başka kanıt istenmiyorsa
-                val extra = t.needsProof || t.needsRecording || t.screenshotMin != null || t.screenRecMinutes != null
-                val direct: (() -> Unit)? = if (!t.open || t.locked || extra) null else when {
-                    t.test != null && (t.test.left > 0 || t.test.pending) -> ({ LearnWeb.go("test/${t.runId}"); openLessons(ctx) })
-                    t.pathLessons != null -> ({ LearnWeb.go("s/" + (t.pathSubject ?: "bio")); openLessons(ctx) })
-                    t.vocabCards != null -> ({ LearnWeb.go("s/fr"); openLessons(ctx) })
-                    else -> null
-                }
-                Row(Modifier.fillMaxWidth().clickable { if (direct != null) direct() else expanded[t.runId] = !exp }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconBadge(taskIcon(t), taskColor(t))
+                // Dokununca doğrudan iş başlar; ayrıntılar (açıklama, ceza, kanıt durumu) uzun basınca
+                val direct = primary(t)
+                Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { expanded[t.runId] = !exp }) { if (direct != null && !exp) direct() else expanded[t.runId] = !exp }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SvgBadge(taskIcon(t), taskColor(t))
                     Column(Modifier.weight(1f)) {
                         Text(shown, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         val sub = listOfNotNull(
@@ -433,10 +463,10 @@ fun TasksCard(tasks: List<TaskItem>) {
                             Text("+$it dk", color = C.good, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
-                    if (direct != null) SvgIcon(Ico.play, C.text, 18.dp, fill = true)
-                    else Text(if (exp) "▴" else "▾", color = C.muted, fontSize = 14.sp)
+                    if (direct != null && !exp) SvgIcon(Ico.play, C.text, 20.dp, fill = true)
+                    else SvgIcon(if (exp) Ico.up else Ico.down, C.text, 22.dp, 2.6f)
                 }
-                if (exp && direct == null) {
+                if (exp) {
                 if (t.agendaItemId != null) Muted("📋 Ajandandan", 12)
                 t.description?.let { Muted(it, 13) }
                 rewardText(t)?.let { Text("Ödül: $it", color = C.good, fontSize = 13.sp) }
@@ -632,7 +662,7 @@ fun TasksCard(tasks: List<TaskItem>) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("🕘 Geçmiş (${done.size})", color = C.muted, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                Text(if (showDone) "▴" else "▾", color = C.muted, fontSize = 16.sp)
+                SvgIcon(if (showDone) Ico.up else Ico.down, C.muted, 22.dp, 2.6f)
             }
             if (showDone) for (t in done) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

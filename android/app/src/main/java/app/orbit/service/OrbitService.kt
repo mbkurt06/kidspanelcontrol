@@ -109,6 +109,9 @@ class OrbitService : Service() {
     private var lastPull = 0L
     private var lastVersionCheck = 0L
     @Volatile private var lastPush = 0L
+    // Kurallar her değiştiğinde artar; durum, yeni kurallarla hesaplanmış haliyle hemen gönderilir
+    @Volatile private var rulesGen = 0
+    @Volatile private var pushedGen = -1
     private var firstRun = true
     private var lastParentMode = false
     private var lastRemind = 0L
@@ -284,6 +287,7 @@ class OrbitService : Service() {
 
     private fun tick() {
         val nowMs = System.currentTimeMillis()
+        val tickGen = rulesGen
         val online = nowMs - Store.lastSync < 120_000
         if (Store.creds == null) { stopSelf(); return }
 
@@ -316,7 +320,7 @@ class OrbitService : Service() {
                         val before = Store.rulesJson
                         Sync.pullRules()
                         // Kurallar değiştiyse (ör. ebeveyn süre verdi) durumu hemen gönder: panel halkası güncellensin
-                        if (Store.rulesJson != before) lastPush = 0L
+                        if (Store.rulesJson != before) { rulesGen++; lastPush = 0L }
                     }
                     // Şifre kasası: sahip kaydı ve yeni ebeveyn cihazlarına anahtar paylaşımı (10 dk'da bir)
                     if (System.currentTimeMillis() - lastVault > 10 * 60_000L) {
@@ -625,8 +629,9 @@ class OrbitService : Service() {
         runCatching { app.orbit.data.Locator.tick(this, battery()) }
 
         // 7) Durum gönder
-        if ((firstRun || nowMs - lastPush > 60_000) && pushBusy.compareAndSet(false, true)) {
+        if ((firstRun || tickGen != pushedGen || nowMs - lastPush > 60_000) && pushBusy.compareAndSet(false, true)) {
             lastPush = nowMs
+            pushedGen = tickGen
             val bat = battery()
             val reason = lockReason
             scope.launch(Dispatchers.IO) {

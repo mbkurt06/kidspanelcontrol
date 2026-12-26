@@ -179,11 +179,11 @@ function Home() {
         {next && (
           <div className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
             <button className="lx-today" style={{ width: "100%", border: 0, textAlign: "left", color: "var(--text)" }} onClick={() => nav(`/learn/run/${next.d.id}`)}>
-              <span className="lx-today-ic" style={{ background: next.sub.color }}><I d={IC.play} fill="#10131F" size={26} /></span>
-              <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
-                <span className="lx-over" style={{ color: "var(--on-primary-c)" }}>Bugün senin için</span>
-                <span style={{ fontSize: "1.06em", fontWeight: 800 }}>{next.sub.name} · {shortName(next.d)}</span>
+              <span className="lx-today-ic" style={{ background: next.sub.color }}><I d={IC.play} fill="#10131F" size={16} /></span>
+              <span style={{ minWidth: 0, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 800 }}>
+                <span style={{ color: "var(--on-primary-c)", fontSize: "0.8125em" }}>Bugün: </span>{next.sub.name} · {shortName(next.d)}
               </span>
+              <I d={IC.arrow} size={18} sw={2.4} color="var(--on-primary-c)" />
             </button>
           </div>
         )}

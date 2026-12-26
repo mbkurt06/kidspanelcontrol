@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
-const URL = import.meta.env.VITE_SUPABASE_URL as string;
-const KEY = import.meta.env.VITE_SUPABASE_KEY as string;
+export const URL = import.meta.env.VITE_SUPABASE_URL as string;
+export const KEY = import.meta.env.VITE_SUPABASE_KEY as string;
 
 // Bu tarayıcının cihaz kimliği ve sırrı — her ebeveyn hesabı için ayrı.
 // (Aynı tarayıcıda iki ebeveyn sırayla giriş yapabilir; her biri kendi cihaz kaydını kullanır.)

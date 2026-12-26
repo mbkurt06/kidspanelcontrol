@@ -272,7 +272,10 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                     Screen.MUSIC -> MusicScreen()
                     Screen.VIDEOS -> VideosScreen()
                     Screen.VOCAB -> VocabScreen()
-                    Screen.LESSONS -> LessonsScreen { screen = it }
+                    Screen.LESSONS -> {
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        LaunchedEffect(Unit) { ctx.startActivity(android.content.Intent(ctx, LearnActivity::class.java)); screen = Screen.TODAY }
+                    }
                     Screen.AGENDA -> Unit
                     Screen.ALARMS -> Unit
                 }

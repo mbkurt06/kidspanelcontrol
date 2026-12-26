@@ -1,10 +1,10 @@
 import { type CSSProperties, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useFamily } from "../lib/family";
-import { supabase } from "../lib/supabase";
+import { bridge, deviceProfile, deviceSrc, parentSrc, type Run, type Src } from "./source";
 import { MathPara, MathSolution } from "../components/MathText";
 import "./learn.css";
-import { SUBJECTS, buildLesson, loadCards, loadDecks, loadItems, loadStars, subjectOf, type Card, type Deck, type Item } from "./data";
+import { SUBJECTS, buildLesson, subjectOf, type Card, type Deck, type Item } from "./data";
 import { Question, SELF_FINISH, SWIPE, TEACHING, TYPE_LABEL, questionTitle, type QItem, type Result } from "./Questions";
 
 /* ================= ayarlar ================= */
@@ -50,8 +50,28 @@ const IC = {
 };
 
 /* ================= kök ================= */
+const SrcCtx = createContext<Src>(null!);
+const useSrc = () => useContext(SrcCtx);
+
+/** Panelden: ebeveyn, test profiliyle çalışır (çocukların istatistikleri etkilenmez) */
 export default function LearnApp() {
   const fam = useFamily();
+  const nav = useNavigate();
+  const test = fam.children.find((c) => c.is_test);
+  const src = useMemo(() => parentSrc(fam.familyId, test?.id ?? null, test ? (test.profile_nickname || test.name) : "", () => nav("/")), [fam.familyId, test?.id]);
+  return <LearnRoot src={src} />;
+}
+
+/** Çocuğun telefonundaki Orbit uygulamasından (WebView) */
+export function DeviceLearnApp() {
+  const [src, setSrc] = useState<Src | null>(null);
+  useEffect(() => { deviceProfile().then((p) => setSrc(deviceSrc(p?.child_id ?? null, p?.name ?? ""))); }, []);
+  if (!src) return <div className="lx"><div className="lx-app" style={{ alignItems: "center", justifyContent: "center" }}><span className="lx-muted">Yükleniyor…</span></div></div>;
+  return <LearnRoot src={src} />;
+}
+export const isDevice = () => !!bridge();
+
+function LearnRoot({ src }: { src: Src }) {
   const [s, setS] = useState<Settings>(loadSettings);
   const [photo, setPhotoState] = useState<string | null>(() => { try { return localStorage.getItem(PHOTO); } catch { return null; } });
   const set = (p: Partial<Settings>) => setS((o) => { const n = { ...o, ...p }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* yoksay */ } return n; });
@@ -59,18 +79,17 @@ export default function LearnApp() {
   const sysDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const dark = s.theme === "dark" || (s.theme === "system" && !!sysDark);
 
-  // Panel kullanıcısı kendi profiliyle (test profili) çalışır; çocukların istatistikleri etkilenmez
-  const childId = fam.children.find((c) => c.is_test)?.id ?? null;
+  const childId = src.childId;
   const [decks, setDecks] = useState<Deck[]>([]);
   const [stars, setStars] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
-  const familyId = fam.familyId;
-  useEffect(() => { if (!familyId) return; loadDecks(familyId).then((d) => { setDecks(d); setLoading(false); }); }, [familyId]);
-  const reloadStars = () => { loadStars(childId, decks.map((d) => d.id)).then(setStars); };
+  useEffect(() => { if (!src.ready) return; src.decks().then((d) => { setDecks(d); setLoading(false); }); }, [src]);
+  const reloadStars = () => { src.stars(decks.map((d) => d.id)).then(setStars); };
   useEffect(reloadStars, [childId, decks.length]);
 
   const style = { "--scale": String(SCALES[s.scale] ?? 1), "--primary": s.accent } as CSSProperties;
   return (
+    <SrcCtx.Provider value={src}>
     <Ctx.Provider value={{ s: { ...s, child: childId }, set, photo, setPhoto, dark }}>
       <DataCtx.Provider value={{ decks, stars, loading, reloadStars }}>
         <div className={"lx" + (dark ? "" : " light") + (s.reduce ? " nomotion" : "")} style={style}>
@@ -86,6 +105,7 @@ export default function LearnApp() {
         </div>
       </DataCtx.Provider>
     </Ctx.Provider>
+    </SrcCtx.Provider>
   );
 }
 
@@ -101,28 +121,27 @@ function Nav({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
   const nav = useNavigate();
   const { s } = useS();
   const { decks } = useData();
+  const src = useSrc();
   const study = s.last && decks.some((d) => d.subject === s.last) ? s.last : (SUBJECTS.find((x) => decks.some((d) => d.subject === x.code))?.code ?? "fr");
   return (
     <nav className="lx-nav" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
       <Link to="/learn" className={on === "home" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.house} /></span>Ana sayfa</Link>
       <button className={on === "study" ? "on" : ""} onClick={() => nav(`/learn/s/${study}`)}><span className="lx-nav-pill"><I d={IC.book} /></span>Dersler</button>
-      <Link to="/learn/tasks" className={on === "tasks" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</Link>
+      {src.openTasks
+        ? <button onClick={src.openTasks}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</button>
+        : <Link to="/learn/tasks" className={on === "tasks" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</Link>}
       <Link to="/learn/settings" className={on === "settings" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.gear} /></span>Ayarlar</Link>
     </nav>
   );
 }
 
-type Run = { id: string; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null } | null };
 function TasksScreen() {
   const { s } = useS();
+  const src = useSrc();
   const nav = useNavigate();
   const [runs, setRuns] = useState<Run[] | null>(null);
   useEffect(() => {
-    if (!s.child) { setRuns([]); return; }
-    const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-    supabase.from("task_runs").select("id,day,status,tasks(title,path_subject,path_lessons,vocab_cards,test_id,reward_minutes)")
-      .eq("child_id", s.child).gte("day", from).order("day", { ascending: false }).limit(60)
-      .then(({ data }) => setRuns((data ?? []) as unknown as Run[]));
+    src.runs().then(setRuns);
   }, [s.child]);
   const open = (runs ?? []).filter((r) => ["open", "started", "rejected"].includes(r.status));
   const done = (runs ?? []).filter((r) => !["open", "started", "rejected"].includes(r.status));
@@ -159,10 +178,10 @@ function TasksScreen() {
 /* ================= Dersler ================= */
 function Home() {
   const { s } = useS();
-  const fam = useFamily();
+  const src = useSrc();
   const { decks, stars, loading } = useData();
   const nav = useNavigate();
-  const child = fam.children.find((c) => c.id === s.child);
+  const child = src.childName ? { name: src.childName, profile_nickname: "" } : null;
   const bySub = (code: string) => decks.filter((d) => d.subject === code);
   const next = useMemo(() => {
     for (const sub of SUBJECTS) { const d = bySub(sub.code).find((x) => (stars[x.id] ?? 0) === 0); if (d) return { sub, d }; }
@@ -174,7 +193,7 @@ function Home() {
       <div className="lx-scroll">
         <div className="lx-top">
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            <button className="lx-round" aria-label="Panele dön" style={{ background: "var(--surface2)", color: "var(--text)" }} onClick={() => nav("/")}><I d={IC.back} size={20} sw={2.4} /></button>
+            <button className="lx-round" aria-label="Çık" style={{ background: "var(--surface2)", color: "var(--text)" }} onClick={src.exit}><I d={IC.back} size={20} sw={2.4} /></button>
             <h1 className="lx-h1" style={{ fontSize: "1.5em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Merhaba{child ? " " + (child.profile_nickname || child.name) : ""}</h1>
           </div>
           {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}
@@ -390,6 +409,7 @@ function Runner() {
   const [sp] = useSearchParams();
   const all = sp.get("mode") === "all";
   const { decks, stars, reloadStars } = useData();
+  const src = useSrc();
   const { s: st } = useS();
   const nav = useNavigate();
   const deck = decks.find((d) => d.id === deckId);
@@ -406,7 +426,7 @@ function Runner() {
   const math = code === "math";
   const [queue, setQueue] = useState<QItem[] | null>(null);
   useEffect(() => {
-    Promise.all([loadItems([deckId]), code === "fr" || code === "en" ? loadCards([deckId]) : Promise.resolve([] as Card[])]).then(([items, cards]) => {
+    Promise.all([src.items([deckId]), code === "fr" || code === "en" ? src.cards([deckId]) : Promise.resolve([] as Card[])]).then(([items, cards]) => {
       const lesson = all ? items : buildLesson(items as Item[]);
       const cardQ: QItem[] = cards.slice(0, all ? 9999 : 12).map((c) => ({ id: c.id, type: "card", data: { fr: c.fr, de: c.de, example: c.example } }));
       setQueue([...cardQ, ...lesson.map((i) => ({ id: i.id, type: i.type, data: i.data }))]);
@@ -436,10 +456,10 @@ function Runner() {
   const total = queue.filter((x) => !TEACHING.has(x.type)).length;
   if (idx >= queue.length) {
     if (!saved && answers.current.length && st.child) {
-      const body = { p_child: st.child, p_started: new Date(started.current).toISOString(), p_seconds: Math.round((Date.now() - started.current) / 1000),
-        p_method: all ? "learn" : `path${level}`, p_deck_ids: [deckId], p_answers: answers.current, p_source: all ? "learn" : "path", p_subject: code };
       setSaved("ok");
-      supabase.rpc("panel_learn_session", body).then(({ error }) => { if (error) setSaved("err"); else reloadStars(); });
+      src.save({ started: new Date(started.current).toISOString(), seconds: Math.round((Date.now() - started.current) / 1000),
+        method: all ? "learn" : `path${level}`, deckIds: [deckId], answers: answers.current, source: all ? "learn" : "path", subject: code })
+        .then((ok) => { if (!ok) setSaved("err"); else reloadStars(); });
     }
     const sum = results.reduce((a, b) => a + b, 0); const pct = results.length ? Math.round((sum / results.length) * 100) : 0;
     return (

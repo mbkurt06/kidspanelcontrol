@@ -1,0 +1,112 @@
+import { createClient } from "@supabase/supabase-js";
+import { KEY, URL, supabase } from "../lib/supabase";
+import { deckOrder, loadCards, loadDecks, loadItems, type Card, type Deck, type Item } from "./data";
+
+/** Dersler modülünün veri kaynağı: panel (ebeveyn) ya da çocuğun telefonu (Orbit uygulaması içinden) */
+export type Run = { id: string; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null } | null };
+export type SaveBody = { started: string; seconds: number; method: string; deckIds: string[]; answers: { card?: string; item?: string; correct: boolean; method: string }[]; source: "path" | "learn"; subject: string };
+export type Src = {
+  device: boolean;
+  childId: string | null;
+  childName: string;
+  ready: boolean;
+  decks: () => Promise<Deck[]>;
+  items: (ids: string[]) => Promise<Item[]>;
+  cards: (ids: string[]) => Promise<Card[]>;
+  stars: (ids: string[]) => Promise<Record<string, number>>;
+  runs: () => Promise<Run[]>;
+  save: (b: SaveBody) => Promise<boolean>;
+  exit: () => void;
+  openTasks: (() => void) | null;
+};
+
+type StarRow = { deck_ids: string[] | null; method: string; cards: number; known: number };
+export function starsFrom(rows: StarRow[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of rows) {
+    if (!s.deck_ids || s.deck_ids.length !== 1 || !(s.cards > 0) || s.known * 10 < s.cards * 8) continue;
+    const n = Number(s.method.slice(4)); const id = s.deck_ids[0];
+    if (n > (out[id] ?? 0)) out[id] = n;
+  }
+  return out;
+}
+
+/* ---------- panel ---------- */
+export function parentSrc(familyId: string | null, childId: string | null, childName: string, exit: () => void): Src {
+  return {
+    device: false, childId, childName, ready: !!familyId,
+    decks: () => (familyId ? loadDecks(familyId) : Promise.resolve([])),
+    items: loadItems,
+    cards: loadCards,
+    stars: async () => {
+      if (!childId) return {};
+      const { data } = await supabase.from("vocab_sessions").select("deck_ids,method,cards,known")
+        .eq("child_id", childId).eq("source", "path").in("method", ["path1", "path2", "path3"]).range(0, 9999);
+      return starsFrom((data ?? []) as StarRow[]);
+    },
+    runs: async () => {
+      if (!childId) return [];
+      const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+      const { data } = await supabase.from("task_runs").select("id,day,status,tasks(title,path_subject,path_lessons,vocab_cards,test_id,reward_minutes)")
+        .eq("child_id", childId).gte("day", from).order("day", { ascending: false }).limit(60);
+      return (data ?? []) as unknown as Run[];
+    },
+    save: async (b) => {
+      if (!childId) return false;
+      const { error } = await supabase.rpc("panel_learn_session", { p_child: childId, p_started: b.started, p_seconds: b.seconds, p_method: b.method,
+        p_deck_ids: b.deckIds, p_answers: b.answers, p_source: b.source, p_subject: b.subject });
+      return !error;
+    },
+    exit,
+    openTasks: null,
+  };
+}
+
+/* ---------- çocuğun telefonu ---------- */
+type Bridge = { token: () => string; close: () => void; openTasks?: () => void };
+export const bridge = (): Bridge | null => ((window as unknown as { OrbitDevice?: Bridge }).OrbitDevice ?? null);
+
+let devClient: ReturnType<typeof createClient> | null = null;
+function dev() {
+  if (!devClient) devClient = createClient(URL, KEY, {
+    db: { schema: "orbit" },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "orbit.learn.device" },
+    global: {
+      fetch: (input, init) => {
+        const h = new Headers(init?.headers);
+        const t = bridge()?.token();
+        if (t) h.set("Authorization", "Bearer " + t);
+        return fetch(input, { ...init, headers: h });
+      },
+    },
+  });
+  return devClient;
+}
+async function call<T>(what: string, decks?: string[]): Promise<T> {
+  const { data, error } = await dev().rpc("device_learn", { p_what: what, p_decks: decks ?? null });
+  if (error) throw error;
+  return data as T;
+}
+
+export async function deviceProfile(): Promise<{ child_id: string; name: string } | null> {
+  try { return await call("profile"); } catch { return null; }
+}
+
+export function deviceSrc(childId: string | null, childName: string): Src {
+  const b = bridge();
+  return {
+    device: true, childId, childName, ready: true,
+    decks: async () => ((await call<Deck[]>("decks").catch(() => [])) ?? []).map((d) => ({ ...d, subject: d.subject ?? "fr" })).sort(deckOrder),
+    items: async (ids) => (ids.length ? (await call<Item[]>("items", ids).catch(() => [])) ?? [] : []),
+    cards: async (ids) => (ids.length ? (await call<Card[]>("cards", ids).catch(() => [])) ?? [] : []),
+    stars: async () => starsFrom((await call<StarRow[]>("stars").catch(() => [])) ?? []),
+    runs: async () => (await call<Run[]>("runs").catch(() => [])) ?? [],
+    save: async (s) => {
+      const { error } = await dev().rpc("device_study_session", { p_started: s.started, p_seconds: s.seconds, p_method: s.method, p_direction: null,
+        p_deck_ids: s.deckIds, p_answers: s.answers, p_source: s.source, p_subject: s.subject });
+      return !error;
+    },
+    exit: () => b?.close(),
+    openTasks: b?.openTasks ? () => b.openTasks!() : null,
+  };
+}

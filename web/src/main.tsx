@@ -1,7 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { HashRouter } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import App from "./App";
+import { DeviceLearnApp } from "./learn/LearnApp";
 import "./styles.css";
 import { applyTheme } from "./lib/theme";
 
@@ -10,7 +11,10 @@ applyTheme();
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <HashRouter>
-      <App />
+      {(window as unknown as { OrbitDevice?: unknown }).OrbitDevice
+        // Çocuğun telefonundaki Orbit uygulaması: yalnız Dersler modülü (ebeveyn girişi yok)
+        ? <Routes><Route path="/learn/*" element={<DeviceLearnApp />} /><Route path="*" element={<Navigate to="/learn" replace />} /></Routes>
+        : <App />}
     </HashRouter>
   </React.StrictMode>
 );

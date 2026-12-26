@@ -121,6 +121,14 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:theme="@style/Theme.Orbit" />
 
+        <!-- Dersler (panel Dersler modülü, tam ekran) -->
+        <activity
+            android:name=".ui.LearnActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Orbit" />
+
         <!-- Orbit içi web sayfası (adres çubuğu yok) -->
         <activity
             android:name=".ui.WebActivity"

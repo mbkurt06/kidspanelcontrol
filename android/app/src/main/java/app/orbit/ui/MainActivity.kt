@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         paired = Store.creds != null
+        // Dersler sayfasını arkada hazırla: geçiş beklemesiz olsun
+        if (paired) window.decorView.postDelayed({ LearnActivity.prewarm(this) }, 2500)
         readRequest(intent)
         // Tam kilit: Orbit ekrana kilitlenir (cihaz sahibi izniyle, sabitleme sorusu çıkmadan)
         lifecycleScope.launch {

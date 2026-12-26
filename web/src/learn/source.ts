@@ -17,7 +17,7 @@ export type Src = {
   runs: () => Promise<Run[]>;
   save: (b: SaveBody) => Promise<boolean>;
   exit: () => void;
-  openTasks: (() => void) | null;
+  openTest: ((runId: string) => void) | null;
 };
 
 type StarRow = { deck_ids: string[] | null; method: string; cards: number; known: number };
@@ -58,12 +58,12 @@ export function parentSrc(familyId: string | null, childId: string | null, child
       return !error;
     },
     exit,
-    openTasks: null,
+    openTest: null,
   };
 }
 
 /* ---------- çocuğun telefonu ---------- */
-type Bridge = { token: () => string; close: () => void; openTasks?: () => void };
+type Bridge = { token: () => string; close: () => void; openTest?: (runId: string) => void };
 export const bridge = (): Bridge | null => ((window as unknown as { OrbitDevice?: Bridge }).OrbitDevice ?? null);
 
 let devClient: typeof supabase | null = null;
@@ -107,6 +107,6 @@ export function deviceSrc(childId: string | null, childName: string): Src {
       return !error;
     },
     exit: () => b?.close(),
-    openTasks: b?.openTasks ? () => b.openTasks!() : null,
+    openTest: b?.openTest ? (id: string) => b.openTest!(id) : null,
   };
 }

@@ -126,10 +126,8 @@ function Nav({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
   return (
     <nav className="lx-nav" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
       <Link to="/learn" className={on === "home" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.house} /></span>Ana sayfa</Link>
-      <button className={on === "study" ? "on" : ""} onClick={() => nav(`/learn/s/${study}`)}><span className="lx-nav-pill"><I d={IC.book} /></span>Dersler</button>
-      {src.openTasks
-        ? <button onClick={src.openTasks}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</button>
-        : <Link to="/learn/tasks" className={on === "tasks" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</Link>}
+      <button className={on === "study" ? "on" : ""} onClick={() => nav(`/learn/s/${study}`)}><span className="lx-nav-pill"><I d={IC.book} /></span>Çalış</button>
+      <Link to="/learn/tasks" className={on === "tasks" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</Link>
       <Link to="/learn/settings" className={on === "settings" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.gear} /></span>Ayarlar</Link>
     </nav>
   );
@@ -143,17 +141,30 @@ function TasksScreen() {
   useEffect(() => {
     src.runs().then(setRuns);
   }, [s.child]);
-  const open = (runs ?? []).filter((r) => ["open", "started", "rejected"].includes(r.status));
-  const done = (runs ?? []).filter((r) => !["open", "started", "rejected"].includes(r.status));
+  // Yalnız ders görevleri: Ders · test, Öğrenme yolu, kelime kartı
+  const lessonRuns = (runs ?? []).filter((r) => r.tasks && (r.tasks.test_id || r.tasks.path_lessons || r.tasks.vocab_cards));
+  const isOpen = (r: Run) => ["open", "started", "rejected"].includes(r.status);
+  const open = lessonRuns.filter(isOpen);
+  const done = lessonRuns.filter((r) => !isOpen(r)).slice(0, 20);
+  const act = (r: Run) => {
+    const t = r.tasks; if (!t || !isOpen(r)) return null;
+    if (t.test_id) return src.openTest ? () => src.openTest!(r.id) : null;
+    if (t.path_lessons) return () => nav(`/learn/s/${t.path_subject || s.last || "fr"}`);
+    if (t.vocab_cards) return () => nav("/learn/s/fr");
+    return null;
+  };
   const Row = ({ r }: { r: Run }) => {
-    const t = r.tasks; const lesson = t?.path_lessons ? t.path_subject ?? "fr" : null; const ok = r.status === "approved";
+    const t = r.tasks!; const ok = r.status === "approved"; const go = act(r);
+    const color = ok ? "var(--good)" : t.path_lessons ? subjectOf(t.path_subject || "math").color : t.vocab_cards ? subjectOf("fr").color : "#A98BFF";
+    const kind = t.test_id ? "Test" : t.path_lessons ? `${t.path_lessons} ders` : `${t.vocab_cards} kart`;
     return (
-      <button className="lx-row" style={{ width: "100%", textAlign: "left", color: "var(--text)", border: 0 }} disabled={!lesson} onClick={() => lesson && nav(`/learn/s/${lesson}`)}>
-        <span className="lx-row-ic" style={{ background: ok ? "var(--good)" : lesson ? subjectOf(lesson).color : "var(--surface2)" }}><I d={ok ? IC.check : lesson ? IC.book : IC.tasks} size={20} color={ok || lesson ? "#10131F" : "currentColor"} /></span>
+      <button className="lx-row" style={{ width: "100%", textAlign: "left", color: "var(--text)", border: 0, opacity: ok ? 0.75 : 1 }} disabled={!go} onClick={() => go?.()}>
+        <span className="lx-row-ic" style={{ background: color }}><I d={ok ? IC.check : t.test_id ? IC.tasks : IC.book} size={20} color="#10131F" /></span>
         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-          <span className="lx-row-t">{t?.title ?? "Görev"}</span>
-          <span className="lx-small lx-muted">{r.day.slice(8, 10)}.{r.day.slice(5, 7)}{t?.path_lessons ? ` · ${t.path_lessons} ders` : t?.vocab_cards ? ` · ${t.vocab_cards} kart` : ""}{t?.reward_minutes ? ` · +${t.reward_minutes} dk` : ""}{r.status === "submitted" ? " · onay bekliyor" : r.status === "rejected" ? " · tekrar yap" : ""}</span>
+          <span className="lx-row-t">{t.title}</span>
+          <span className="lx-small lx-muted">{kind}{t.reward_minutes ? ` · +${t.reward_minutes} dk` : ""}{r.status === "submitted" ? " · onay bekliyor" : r.status === "rejected" ? " · tekrar yap" : ok ? " · tamamlandı" : ""}</span>
         </span>
+        {go && <I d={IC.play} size={18} fill="var(--text)" />}
       </button>
     );
   };
@@ -164,7 +175,7 @@ function TasksScreen() {
         <div className="lx-top"><h1 className="lx-h1">Görevler</h1></div>
         <div className="lx-pad" style={{ display: "flex", flexDirection: "column", gap: 10, position: "relative" }}>
           {runs === null && <span className="lx-muted">Yükleniyor…</span>}
-          {runs !== null && open.length === 0 && <div className="lx-card">Açık görev yok.</div>}
+          {runs !== null && open.length === 0 && <div className="lx-card">Şu an açık ders görevin yok.</div>}
           {open.map((r) => <Row key={r.id} r={r} />)}
           {done.length > 0 && <span className="lx-over" style={{ marginTop: 12 }}>Tamamlananlar</span>}
           {done.map((r) => <Row key={r.id} r={r} />)}

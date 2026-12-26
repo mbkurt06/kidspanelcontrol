@@ -598,13 +598,15 @@ fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit, onPath: () -> Unit =
     var mode by remember { mutableStateOf(MathPrefs.mathMode()) }
     LaunchedEffect(Unit) { MathItems.cached(); note = withContext(Dispatchers.IO) { MathItems.load() } }
     val ds = decks?.map { d -> d.copy(items = d.items.filter { it.type !in LEARN_METHODS }) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (open != null) TextButton(onClick = { open = null }) { Text("‹ Geri") }
-        Title(open?.name ?: "➗ Matematik")
+    if (open == null) {
+        LxHero("math", "Matematik", ds?.firstOrNull { !it.book.isNullOrBlank() }?.book, ds?.let { "⭐ ${it.sumOf { d -> d.stars }} / ${it.size * 3}" }) { LxNav.toLessons() }
+        LxTabs(listOf("Öğrenme yolu", "Konular"), 1) { if (it == 0) onPath() }
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { open = null }) { Text("‹ Geri") }
+        Title(open?.name ?: "Matematik")
     }
     if (ds == null) { Muted(note ?: "Yükleniyor…"); return }
     if (ds.isEmpty()) { Card { Column(Modifier.padding(16.dp)) { Muted("Henüz matematik konusu yok.") } }; return }
-    if (open == null) PathTile(ds.sumOf { it.stars }, ds.size * 3, onPath)
     Card {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Cevap şekli", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))

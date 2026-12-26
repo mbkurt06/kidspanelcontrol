@@ -201,6 +201,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
             }
         },
     ) {
+        LxNav.toLessons = { StudyState.run.value = null; screen = Screen.LESSONS }
         Column(Modifier.fillMaxSize().orbitBg()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -215,7 +216,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                     Spacer(Modifier.width(8.dp))
                     Text(Store.childName.ifBlank { "Orbit" }, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 } else {
-                    Text(if (screen == Screen.VOCAB) studyTitle(StudyState.page.value) else screen.title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(if (screen == Screen.VOCAB) "" else screen.title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 }
                 if (screen != Screen.MESSAGES && unreadMsgs > 0 && visible(Screen.MESSAGES)) {
                     Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { screen = Screen.MESSAGES }.padding(8.dp)) {

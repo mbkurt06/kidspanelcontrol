@@ -224,9 +224,12 @@ fun SubjectScreen(code: String, onStart: (VRun) -> Unit, onPath: () -> Unit = {}
     var size by remember { mutableStateOf(SubjPrefs.size()) }
     LaunchedEffect(code) { SubjectItems.cached(code); note = withContext(Dispatchers.IO) { SubjectItems.load(code) } }
     val ds = all[code]?.map { d -> d.copy(items = d.items.filter { it.type !in LEARN_METHODS }) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (open != null) TextButton(onClick = { open = null }) { Text("‹ Geri") }
-        Title(open?.name ?: "${subj.icon} ${subj.de}")
+    if (open == null) {
+        LxHero(code, subj.name, ds?.firstOrNull { !it.book.isNullOrBlank() }?.book ?: subj.de, null) { LxNav.toLessons() }
+        LxTabs(listOf("Öğrenme yolu", "Konular"), 1) { if (it == 0) onPath() }
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { open = null }) { Text("‹ Geri") }
+        Title(open?.name ?: subj.de)
     }
     if (ds == null) { Muted(note ?: "Yükleniyor…"); return }
     if (ds.isEmpty()) {

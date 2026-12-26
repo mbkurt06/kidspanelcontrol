@@ -265,10 +265,9 @@ fun PathScreen(code: String, title: String, onBack: () -> Unit, onStart: (VRun) 
     val ds = (if (code == "math") mathAll else subjAll[code])?.filter { d -> d.items.any { it.type !in LEARN_METHODS } }
     var pick by remember(code) { mutableStateOf<MDeck?>(null) }
     var jump by remember(code) { mutableStateOf<MDeck?>(null) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("‹ Geri") }
-        Text("🚀 $title · Öğrenme yolu", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-    }
+    val heroName = if (code == "math") "Matematik" else SUBJECTS.firstOrNull { it.code == code }?.name ?: title
+    LxHero(code, heroName, ds?.firstOrNull { !it.book.isNullOrBlank() }?.book, ds?.let { "⭐ ${it.sumOf { d -> d.stars }} / ${it.size * 3}" }) { LxNav.toLessons() }
+    LxTabs(listOf("Öğrenme yolu", "Konular"), 0) { if (it == 1) onBack() }
     if (ds == null) { Muted(note ?: "Yükleniyor…"); return }
     if (ds.isEmpty()) { Card { Muted("Bu derste henüz konu yok.") }; return }
     fun start(qs: List<VQ>, name: String, level: Int, deckIds: List<String>, regen: () -> List<VQ>) {
@@ -278,64 +277,32 @@ fun PathScreen(code: String, title: String, onBack: () -> Unit, onStart: (VRun) 
     }
     fun lesson(d: MDeck, level: Int) = start(PathLesson.build(code, d, level), "${d.name} · ${stars(level).replace("☆", "")} ${levelName(level)}", level, listOf(d.id)) { PathLesson.build(code, d, level) }
 
-    // özet
-    val total = ds.sumOf { it.stars }; val max = ds.size * 3
-    Card {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(C.surface2).padding(10.dp), contentAlignment = Alignment.Center) {
-                Text("⭐ $total / $max", color = C.warn, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(C.surface2).padding(10.dp), contentAlignment = Alignment.Center) {
-                Text("✓ ${ds.count { it.stars >= 1 }} / ${ds.size} konu", color = C.good, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        val wrong = ds.flatMap { it.items }.count { it.last == false && it.type !in LEARN_METHODS }
-        if (wrong > 0) BigButton("🔁 Günlük tekrar · yanlışlarım ($wrong)", C.warn) {
-            start(PathLesson.review(code, ds, onlyWrong = true), "🔁 Tekrar", 0, ds.map { it.id }) { PathLesson.review(code, ds, onlyWrong = true) }
-        }
+    val wrong = ds.flatMap { it.items }.count { it.last == false && it.type !in LEARN_METHODS }
+    if (wrong > 0) BigButton("🔁 Günlük tekrar · yanlışlarım ($wrong)", C.warn) {
+        start(PathLesson.review(code, ds, onlyWrong = true), "🔁 Tekrar", 0, ds.map { it.id }) { PathLesson.review(code, ds, onlyWrong = true) }
     }
     // açık duraklar: sırayla, bir önceki 1 yıldız olunca
     val firstOpen = ds.indexOfFirst { it.stars == 0 }.let { if (it < 0) ds.size else it }
     fun unlocked(i: Int) = PathNav.unlockAll || i <= firstOpen || ds[i].stars > 0
+    val stops = ArrayList<PathStop>()
     var idx = 0
     for ((unit, list) in ds.groupBy { it.unit }) {
-        Text((if (unit > 0) (if (code == "math") "Kapitel $unit" else "Kapitel $unit") + " · " else "") + (list.first().book ?: ""),
-            color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        for ((j, d) in list.withIndex()) {
+        stops += PathStop.Header(if (unit > 0) "Kapitel $unit" else (list.first().book ?: "Konular"))
+        for (d in list) {
             val i = idx++
             val open = unlocked(i)
-            val current = i == firstOpen
-            val offset = listOf(0, 50, 80, 50, 0, -50, -80, -50)[j % 8]
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
-                Column(Modifier.padding(start = if (offset > 0) (offset * 2).dp else 0.dp, end = if (offset < 0) (-offset * 2).dp else 0.dp)
-                    .width(150.dp).clickable { if (open) pick = d else jump = d }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    val bg = when { d.stars >= 3 -> Color(0xFFF2B84B); d.stars > 0 -> C.good; current -> C.accent; open -> C.surface2; else -> C.surface2 }
-                    Box(Modifier.size(if (current) 72.dp else 62.dp).clip(CircleShape).background(bg)
-                        .border(if (current) 4.dp else 2.dp, if (current) C.accent.copy(alpha = 0.45f) else C.line, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(when { !open -> "🔒"; d.stars >= 3 -> "👑"; d.stars > 0 -> "✓"; else -> "▶" }, fontSize = 24.sp, color = Color.White)
-                    }
-                    Text(stars(d.stars), color = if (d.stars > 0) C.warn else C.muted, fontSize = 13.sp)
-                    Text(d.name, color = if (open) C.text else C.muted, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
-                }
-            }
+            stops += PathStop.Node(d.id, shortDeckName(d.name, d.book), d.stars, if (i == firstOpen) 2 else if (open) 1 else 0) { if (open) pick = d else jump = d }
         }
-        // ünite tekrarı
         val all1 = list.all { it.stars >= 1 } || PathNav.unlockAll
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
-            Column(Modifier.width(170.dp).clip(RoundedCornerShape(14.dp)).background(if (all1) C.surface2 else C.surface).border(1.dp, C.line, RoundedCornerShape(14.dp))
-                .clickable(enabled = all1) { start(PathLesson.review(code, list), "🏆 Kapitel $unit tekrarı", 0, list.map { it.id }) { PathLesson.review(code, list) } }
-                .padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (all1) "🏆" else "🔒", fontSize = 24.sp)
-                Text("Ünite tekrarı", color = if (all1) C.text else C.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                if (!all1) Muted("Bütün konular ⭐ olunca açılır", 11)
-            }
+        stops += PathStop.Node("u$unit", "Ünite tekrarı", 0, if (all1) 1 else 0, goal = true) {
+            if (all1) start(PathLesson.review(code, list), "🏆 Kapitel $unit tekrarı", 0, list.map { it.id }) { PathLesson.review(code, list) }
         }
     }
+    Box(Modifier.fillMaxWidth().lxSky()) { LxPathYol(stops, Lx.color(code)) }
     note?.let { Muted(it, 12) }
-    Muted("Her ders 5–8 dakika. %${PathLesson.PASS} ve üstü bitirirsen yıldız kazanırsın. Yanlışların dersin sonunda tekrar gelir.", 12)
 
     pick?.let { d ->
-        AlertDialog(onDismissRequest = { pick = null },
+        AlertDialog(onDismissRequest = { pick = null }, containerColor = C.surface2, shape = RoundedCornerShape(28.dp),
             title = { Text(d.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

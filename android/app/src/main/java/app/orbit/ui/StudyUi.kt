@@ -1,5 +1,11 @@
 package app.orbit.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import app.orbit.data.Lang
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -292,7 +298,8 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
         Text(if (Speak.on) "🔊" else "🔇", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { Speak.on = !Speak.on }.padding(6.dp))
         Muted("${real.size} / $total · ✓ ${real.count { it.correct }}", 13)
     }
-    LinearProgressIndicator(progress = { answers.keys.count { k -> run.items.any { it.i == k && it.method !in NO_SCORE } }.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = C.accent)
+    LxProgress(answers.keys.count { k -> run.items.any { it.i == k && it.method !in NO_SCORE } }.toFloat() / total.coerceAtLeast(1),
+        Lx.color(run.subject ?: run.test?.subject ?: if (q.method in MATH_METHODS) "math" else Lang.code.value), Modifier.fillMaxWidth().padding(top = 4.dp))
     Spacer(Modifier.height(8.dp))
     Box(Modifier.weight(1f).fillMaxWidth()) {
     androidx.compose.runtime.CompositionLocalProvider(LocalCommitMode provides commitMode) {
@@ -389,8 +396,9 @@ internal fun DevamButton(modifier: Modifier = Modifier.fillMaxWidth(), onClick: 
 
 @Composable
 internal fun BigButton(text: String, color: Color = C.accent, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
-    Button(enabled = enabled, onClick = onClick, modifier = modifier.height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = color)) {
-        Text(text, fontSize = 16.sp, textAlign = TextAlign.Center)
+    Button(enabled = enabled, onClick = onClick, modifier = modifier.height(54.dp), shape = RoundedCornerShape(27.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = if (color == C.warn || color == C.good) Lx.ink else Color.White)) {
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -450,40 +458,80 @@ private fun FlipQ(q: VQ, onResult: (VAns) -> Unit) {
     val c = q.card ?: return
     val tts = rememberTts()
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val fr = askFr(q)
     val front = if (fr) c.fr else c.de
     val back = if (fr) c.de else c.fr
     var flipped by remember { mutableStateOf(false) }
     val rot = remember { Animatable(0f) }
-    LaunchedEffect(flipped) { rot.animateTo(if (flipped) 180f else 0f, tween(280)) }
+    val offset = remember { Animatable(0f) }
+    val limit = with(density) { 110.dp.toPx() }
+    var done by remember { mutableStateOf(false) }
+    LaunchedEffect(flipped) { rot.animateTo(if (flipped) 180f else 0f, tween(420)) }
+    fun decide(known: Boolean) {
+        if (done) return; done = true
+        scope.launch { offset.animateTo(if (known) limit * 5 else -limit * 5, tween(220)); onResult(VAns(q, known)) }
+    }
+    fun size(t: String) = if (t.length > 60) 18.sp else if (t.length > 28) 23.sp else 32.sp
     QLayout(body = {
-    Box(
-        Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(22.dp)).background(C.surface2)
-            .border(2.dp, if (flipped) C.accent else C.line, RoundedCornerShape(22.dp))
-            .clickable { flipped = !flipped }
-            .graphicsLayer { rotationY = rot.value; cameraDistance = 12 * density.density },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(Modifier.padding(20.dp).graphicsLayer { rotationY = if (rot.value > 90f) 180f else 0f },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (rot.value <= 90f) {
-                Muted(flag(fr), 13)
-                Text(front, color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Muted("Çevirmek için dokun", 12)
-            } else {
-                Muted(flag(!fr), 13)
-                Text(back, color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text(front, color = C.muted, fontSize = 16.sp, textAlign = TextAlign.Center)
-                c.ex?.let { Text(it, color = C.muted, fontSize = 14.sp, textAlign = TextAlign.Center) }
+    Box(Modifier.fillMaxWidth().height(380.dp).padding(top = 8.dp)) {
+        // arkadaki deste
+        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp).offset(y = 24.dp).clip(RoundedCornerShape(30.dp)).background(Color(0x4D5B4BD8)))
+        Box(Modifier.fillMaxSize().padding(horizontal = 12.dp).offset(y = 12.dp).clip(RoundedCornerShape(30.dp)).background(Color(0x805B4BD8)))
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { translationX = offset.value; rotationZ = offset.value / 18f }
+                .pointerInput(c.id) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val v = offset.value
+                            if (kotlin.math.abs(v) > limit) decide(v > 0) else scope.launch { offset.animateTo(0f, tween(180)) }
+                        },
+                        onHorizontalDrag = { ch, d -> ch.consume(); scope.launch { offset.snapTo(offset.value + d) } },
+                    )
+                }
+                .clickable { flipped = !flipped },
+        ) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { rotationY = rot.value; cameraDistance = 14 * density.density }
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Brush.linearGradient(if (rot.value <= 90f) listOf(Color(0xFF7B5CFF), Color(0xFF4F7BFF)) else listOf(Color(0xFFFF9A5A), Color(0xFFF2557A))))
+                    .drawBehind {
+                        drawCircle(Color.White.copy(alpha = 0.14f), radius = 110.dp.toPx(), center = Offset(size.width + 20.dp.toPx(), -20.dp.toPx()))
+                        drawCircle(Color.White.copy(alpha = 0.10f), radius = 70.dp.toPx(), center = Offset(-10.dp.toPx(), size.height + 10.dp.toPx()))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                val showBack = rot.value > 90f
+                Column(Modifier.fillMaxSize().padding(22.dp).graphicsLayer { rotationY = if (showBack) 180f else 0f },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)).padding(horizontal = 12.dp, vertical = 5.dp)) {
+                        Text(flag(if (showBack) !fr else fr), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    val t = if (showBack) back else front
+                    Text(t, color = Color.White, fontSize = size(t), fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = size(t) * 1.2f)
+                    if (showBack) c.ex?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+                    Spacer(Modifier.weight(1f))
+                    Text(if (showBack) "Biliyor muydun?" else "↻ Çevirmek için dokun", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
             }
+            val yes = (offset.value / limit).coerceIn(0f, 1f); val no = (-offset.value / limit).coerceIn(0f, 1f)
+            if (yes > 0f) Text("BİLİYORUM", color = Color(0xFF1F9A48), fontSize = 20.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 64.dp).graphicsLayer { alpha = yes; rotationZ = -14f }
+                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.92f)).border(4.dp, Color(0xFF1F9A48), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
+            if (no > 0f) Text("BİLMİYORUM", color = Color(0xFFD93A3A), fontSize = 20.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 64.dp).graphicsLayer { alpha = no; rotationZ = 14f }
+                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.92f)).border(4.dp, Color(0xFFD93A3A), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
         }
     }
     }, actions = {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        BigButton("✗ Bilmiyorum", C.bad, modifier = Modifier.weight(1f)) { onResult(VAns(q, false)) }
-        TextButton(onClick = { if (rot.value <= 90f) tts.say(front, loc(fr)) else tts.say(back, loc(!fr)) }) { Text("🔊", fontSize = 22.sp) }
-        BigButton("✓ Biliyorum", C.good, modifier = Modifier.weight(1f)) { onResult(VAns(q, true)) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(70.dp).clip(CircleShape).background(C.bad).clickable { decide(false) }, contentAlignment = Alignment.Center) { Text("✕", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black) }
+        Box(Modifier.size(54.dp).clip(CircleShape).background(C.surface2).clickable { flipped = !flipped; tts.say(if (!flipped) back else front, loc(if (!flipped) !fr else fr)) }, contentAlignment = Alignment.Center) { Text("↻", color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        Box(Modifier.size(70.dp).clip(CircleShape).background(Color(0xFF4CC46C)).clickable { decide(true) }, contentAlignment = Alignment.Center) { Text("✓", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black) }
     }
+    Text("← Bilmiyorum · Biliyorum →", color = C.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     })
 }
 

@@ -1,5 +1,9 @@
 package app.orbit.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import app.orbit.data.MathItems
+import app.orbit.data.SubjectItems
 import app.orbit.data.Lang
 import android.speech.tts.TextToSpeech
 import androidx.compose.animation.core.Animatable
@@ -187,10 +191,10 @@ private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (Strin
     var settings by remember { mutableStateOf(false) }
     val live by Live.state.collectAsState()
     val tests = remember(live.lastSync) { Tasks.current().filter { it.test != null && it.open } }
+    LxHero(Lang.code.value, Lang.name, s.decks.firstOrNull { !it.book.isNullOrBlank() }?.book, null) { LxNav.toLessons() }
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Title("${Lang.flag} ${Lang.name}")
                 Spacer(Modifier.weight(1f))
                 var speakPref by remember { mutableStateOf(Speak.pref()) }
                 TextButton(onClick = { speakPref = !speakPref; Speak.setPref(speakPref) }) { Text(if (speakPref) "🔊 Sesli okuma açık" else "🔇 Sesli okuma kapalı", fontSize = 12.sp) }
@@ -704,22 +708,44 @@ fun rememberTts(): Tts {
 /** 📖 Dersler: ders listesi */
 @Composable
 fun LessonsScreen(open: (Screen) -> Unit) {
-    Title("📖 Dersler")
-    data class L(val icon: String, val name: String, val page: String, val lang: String?, val note: String)
+    data class L(val code: String, val icon: String, val name: String, val page: String, val lang: String?)
     val lessons = listOf(
-        L("➗", "Matematik", "math", null, "Konular, kitaptaki sorular, karışık test"),
-        L("🇫🇷", "Fransızca", "home", "fr", "Öğren, kendi testin, üniteler"),
-        L("🇬🇧", "İngilizce", "home", "en", "Kelimeler, fiiller, cümleler"),
-    ) + SUBJECTS.map { L(it.icon, it.name, "subj:${it.code}", null, it.note) }
-    for (l in lessons) Card(Modifier.clickable { l.lang?.let { Vocab.switchLang(it) }; StudyState.page.value = l.page; StudyState.run.value = null; open(Screen.VOCAB) }) {
-        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(l.icon, fontSize = 30.sp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(l.name, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Muted(l.note, 12)
+        L("fr", "🇫🇷", "Fransızca", "home", "fr"),
+        L("math", "➗", "Matematik", "path:math", null),
+        L("en", "🇬🇧", "İngilizce", "home", "en"),
+    ) + SUBJECTS.map { L(it.code, it.icon, it.name, "path:${it.code}", null) }
+    val subjAll by SubjectItems.state.collectAsState()
+    val mathAll by MathItems.state.collectAsState()
+    LaunchedEffect(Unit) {
+        MathItems.cached(); SUBJECTS.forEach { SubjectItems.cached(it.code) }
+        withContext(Dispatchers.IO) { runCatching { MathItems.load() }; SUBJECTS.forEach { runCatching { SubjectItems.load(it.code) } } }
+    }
+    fun decks(code: String): List<app.orbit.data.MDeck>? = (if (code == "math") mathAll else subjAll[code])?.filter { d -> d.items.any { it.type !in LEARN_METHODS } }
+    fun go(l: L) { l.lang?.let { Vocab.switchLang(it) }; StudyState.page.value = l.page; StudyState.run.value = null; open(Screen.VOCAB) }
+    // devam: yıldızı olmayan ilk konu
+    val next = lessons.firstNotNullOfOrNull { l -> decks(l.code)?.firstOrNull { it.stars == 0 }?.let { l to it } }
+    if (next != null) {
+        val (l, d) = next
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF2B3566)).clickable { go(l) }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Lx.color(l.code)), contentAlignment = Alignment.Center) { Text("▶", color = Lx.ink, fontSize = 16.sp) }
+            Text("${l.name} · ${shortDeckName(d.name, d.book)}", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("→", color = Color(0xFFC9D8FF), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Text("Tüm dersler", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
+    for (row in lessons.chunked(2)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (l in row) {
+                val ds = decks(l.code)
+                val has = l.lang != null || ds == null || ds.isNotEmpty()
+                val prog = ds?.takeIf { it.isNotEmpty() }?.let { list -> list.count { it.stars > 0 }.toFloat() / list.size }
+                LxTile(l.icon, l.name, Lx.color(l.code), prog, has, Modifier.weight(1f)) { go(l) }
             }
-            Text("›", color = C.muted, fontSize = 22.sp)
+            if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }

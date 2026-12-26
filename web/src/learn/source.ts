@@ -15,7 +15,7 @@ export type TestApi = {
   exit: (testRun: string) => Promise<{ ok: boolean }>;
 };
 export type LockTopic = { id: string; name: string; unit_no: number | null; book: string | null; done: boolean; wrong: string[] };
-export type Lock = { id: string; subject: string; status: "study" | "retest"; created_at: string; topics: LockTopic[] };
+export type Lock = { id: string; subject: string; status: "study" | "retest" | "cleared"; created_at: string; cleared_at?: string | null; topics: LockTopic[] };
 export type LockApi = { get: () => Promise<Lock[]>; done: (deck: string) => Promise<Lock[]> };
 export type Src = {
   test: TestApi | null;

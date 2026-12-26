@@ -70,7 +70,7 @@ class AlarmActivity : ComponentActivity() {
                 ) {
                     Text("⏰", fontSize = 72.sp)
                     Text(LocalTime.now().toString().take(5), color = C.text, fontSize = 56.sp, fontWeight = FontWeight.Bold)
-                    Text(title, color = C.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(title, color = C.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
                     if (snoozes > 0) Muted("$snoozes kez ertelendi", 14)
                     Button(
                         onClick = {

@@ -64,7 +64,7 @@ fun WifiQrDialog(ssid: String, password: String, qr: String, onClose: () -> Unit
         title = { Text("📶 $ssid") },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White).padding(8.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(8.dp)) {
                     Image(bmp.asImageBitmap(), null, filterQuality = FilterQuality.None, modifier = Modifier.size(240.dp))
                 }
                 Text("Kamerayla okutunca bağlanır", color = C.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -89,7 +89,7 @@ fun AppPickerDialog(onPick: (pkg: String, label: String) -> Unit, onClose: () ->
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     for (a in apps.filter { q.isBlank() || it.label.contains(q, true) }) {
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(a.pkg, a.label) }.padding(vertical = 8.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onPick(a.pkg, a.label) }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AppIcon(a.pkg, 32.dp)

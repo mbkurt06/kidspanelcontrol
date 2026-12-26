@@ -98,8 +98,8 @@ fun ScreenshotPicker(max: Int, onDismiss: () -> Unit, onPick: (List<Uri>) -> Uni
                         items(list, key = { it.first.toString() }) { (uri, bmp) ->
                             val n = picked.indexOf(uri)
                             Box(
-                                Modifier.aspectRatio(0.56f).clip(RoundedCornerShape(10.dp)).background(C.surface2)
-                                    .border(if (n >= 0) 3.dp else 0.dp, C.accent, RoundedCornerShape(10.dp))
+                                Modifier.aspectRatio(0.56f).clip(RoundedCornerShape(14.dp)).background(C.surface2)
+                                    .border(if (n >= 0) 3.dp else 0.dp, C.accent, RoundedCornerShape(14.dp))
                                     .clickable {
                                         picked = if (n >= 0) picked - uri else if (picked.size < max) picked + uri else picked
                                     },

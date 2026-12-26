@@ -310,12 +310,12 @@ fun PathScreen(code: String, title: String, onBack: () -> Unit, onStart: (VRun) 
                     for (l in 1..3) {
                         val can = l <= d.stars + 1
                         val got = d.stars >= l
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (can) C.surface2 else C.surface)
-                            .border(if (l == d.stars + 1) 2.dp else 1.dp, if (l == d.stars + 1) C.accent else C.line, RoundedCornerShape(12.dp))
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (can) C.surface2 else C.surface)
+                            .border(if (l == d.stars + 1) 2.dp else 1.dp, if (l == d.stars + 1) C.accent else C.line, RoundedCornerShape(16.dp))
                             .clickable(enabled = can) { pick = null; lesson(d, l) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("★".repeat(l), color = if (got) C.warn else C.muted, fontSize = 16.sp, modifier = Modifier.width(52.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(levelName(l), color = if (can) C.text else C.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(levelName(l), color = if (can) C.text else C.muted, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                                 Muted(when (l) { 1 -> "Öğren: bilgi kartları, kart çevir, seç"; 2 -> "Boşluk, sırala, grupla, resimde işaretle"; else -> "Kendin yaz" + if (code == "math") " (yazarak çöz)" else "" }, 11)
                             }
                             Text(if (got) "✓" else if (can) "▶" else "🔒", color = if (got) C.good else C.accent, fontSize = 16.sp)
@@ -354,10 +354,10 @@ fun LearnCardQ(q: VQ, onResult: (VAns) -> Unit) {
             val terms = d.optJSONArray("terms").list()
             if (terms.isNotEmpty()) {
                 Muted("Önemli kavramlar", 11)
-                for (t in terms) Text("🔑 $t", color = C.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                for (t in terms) Text("🔑 $t", color = C.accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
             d.optString("tip").takeIf { it.isNotBlank() }?.let {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.warn.copy(alpha = 0.18f)).padding(10.dp)) { Text("💡 $it", color = C.text, fontSize = 14.sp) }
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.warn.copy(alpha = 0.18f)).padding(10.dp)) { Text("💡 $it", color = C.text, fontSize = 14.sp) }
             }
         }
     }, actions = {
@@ -377,7 +377,7 @@ private fun StepsQ(q: VQ, onResult: (VAns) -> Unit) {
     QLayout(body = {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface2).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Muted("🪜 Örnek · adım adım", 12)
-            Text(d.optString("q"), color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(d.optString("q"), color = C.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Figure(d)
             for (k in 0 until minOf(shown, steps.length())) {
                 val s = steps.opt(k)
@@ -392,8 +392,8 @@ private fun StepsQ(q: VQ, onResult: (VAns) -> Unit) {
                 }
             }
             if (shown >= steps.length()) d.optString("answer").takeIf { it.isNotBlank() }?.let {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.good.copy(alpha = 0.18f)).padding(10.dp)) {
-                    if (it.any { c -> c.isDigit() } && it.length < 40) MathText("= $it", 19.sp, bold = true) else Text("✓ $it", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.good.copy(alpha = 0.18f)).padding(10.dp)) {
+                    if (it.any { c -> c.isDigit() } && it.length < 40) MathText("= $it", 19.sp, bold = true) else Text("✓ $it", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -429,12 +429,12 @@ private fun ExampleQ(q: VQ, onResult: (VAns) -> Unit) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface2).border(2.dp, C.good.copy(alpha = 0.45f), RoundedCornerShape(20.dp)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Muted("🪜 Örnek · nasıl çözülür?", 12)
-            Text(d.optString("q"), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(d.optString("q"), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             d.optString("expr").takeIf { it.isNotBlank() }?.let { MathText(it, 22.sp, bold = true, center = true) }
             Figure(d)
             if (shown > 0) MathSolution(lines.take(shown).joinToString("\n"))
             if (shown >= lines.size) d.optString("answer").takeIf { it.isNotBlank() }?.let {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.good.copy(alpha = 0.18f)).padding(10.dp)) { MathText("Ergebnis: $it", 18.sp, bold = true) }
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.good.copy(alpha = 0.18f)).padding(10.dp)) { MathText("Ergebnis: $it", 18.sp, bold = true) }
             }
         }
     }, actions = {

@@ -461,7 +461,7 @@ private fun AlarmForm(
         }
         run {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.surface2).clickable { picking = true }.padding(12.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).clickable { picking = true }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("🔔 Ses", color = C.text, modifier = Modifier.weight(1f))
@@ -488,10 +488,10 @@ private fun AlarmForm(
 @Composable
 private fun Stepper(value: String, minus: () -> Unit, plus: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = plus).padding(horizontal = 18.dp, vertical = 4.dp)) { Text("▲", color = C.muted, fontSize = 20.sp) }
-        Box(Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, C.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = plus).padding(horizontal = 18.dp, vertical = 4.dp)) { Text("▲", color = C.muted, fontSize = 20.sp) }
+        Box(Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, C.line, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
             Text(value, color = C.text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
         }
-        Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = minus).padding(horizontal = 18.dp, vertical = 4.dp)) { Text("▼", color = C.muted, fontSize = 20.sp) }
+        Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = minus).padding(horizontal = 18.dp, vertical = 4.dp)) { Text("▼", color = C.muted, fontSize = 20.sp) }
     }
 }

@@ -89,12 +89,12 @@ fun PlanScreen() {
 
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { day = day.minusDays(1) }.padding(10.dp)) { Text("‹", color = C.text, fontSize = 24.sp) }
+            Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { day = day.minusDays(1) }.padding(10.dp)) { Text("‹", color = C.text, fontSize = 24.sp) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(dayTitle(day, today), color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(dayTitle(day, today), color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 if (list.isNotEmpty()) Muted("$done / ${list.size} tamam", 13)
             }
-            Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { day = day.plusDays(1) }.padding(10.dp)) { Text("›", color = C.text, fontSize = 24.sp) }
+            Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { day = day.plusDays(1) }.padding(10.dp)) { Text("›", color = C.text, fontSize = 24.sp) }
         }
         if (day != today) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text("Bugüne dön", color = C.accent, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { day = today }.padding(6.dp))
@@ -107,7 +107,7 @@ fun PlanScreen() {
         for (i in list) {
             val ok = st.isDone(i, day)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .combinedClickable(onClick = { edit = i }, onLongClick = { menu = i })
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -266,10 +266,10 @@ private fun PChip(text: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun PStep(value: String, minus: () -> Unit, plus: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = plus).padding(horizontal = 14.dp, vertical = 2.dp)) { Text("▲", color = C.muted, fontSize = 16.sp) }
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, C.line, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = plus).padding(horizontal = 14.dp, vertical = 2.dp)) { Text("▲", color = C.muted, fontSize = 16.sp) }
+        Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, C.line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 4.dp)) {
             Text(value, color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = minus).padding(horizontal = 14.dp, vertical = 2.dp)) { Text("▼", color = C.muted, fontSize = 16.sp) }
+        Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = minus).padding(horizontal = 14.dp, vertical = 2.dp)) { Text("▼", color = C.muted, fontSize = 16.sp) }
     }
 }

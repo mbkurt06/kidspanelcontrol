@@ -57,7 +57,7 @@ fun AlarmSoundDialog(current: AlarmSound, reminder: Boolean = false, onDone: (Al
     fun Item(uri: String?, title: String) {
         val on = sel.uri == uri
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) C.surface2 else C.surface).clickable { pick(uri, if (uri == null) null else title) }.padding(10.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) C.surface2 else C.surface).clickable { pick(uri, if (uri == null) null else title) }.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(if (on) "●" else "○", color = if (on) C.accent else C.muted)

@@ -88,6 +88,14 @@ enum class Screen(val icon: String, val title: String) {
     ABOUT("ℹ️", "Hakkında"),
 }
 
+private fun screenColor(s: Screen): Color = when (s) {
+    Screen.TODAY -> Color(0xFF6E9BFF); Screen.TASKS -> Color(0xFFFFC857); Screen.PLAN -> Color(0xFF46C2B4); Screen.AGENDA -> Color(0xFF4FB3E8)
+    Screen.GRADES -> Color(0xFFA98BFF); Screen.LESSONS, Screen.VOCAB -> Color(0xFF5FCB7A); Screen.MESSAGES -> Color(0xFF6E9BFF); Screen.TIMER -> Color(0xFFF2706B)
+    Screen.ALARMS -> Color(0xFFFF9A5A); Screen.MUSIC -> Color(0xFFFF8FB1); Screen.VIDEOS -> Color(0xFFF2706B); Screen.WALLET -> Color(0xFFFFC857)
+    Screen.ASK -> Color(0xFF46C2B4); Screen.PROFILE -> Color(0xFFB79BFF); Screen.LOOK -> Color(0xFFB79BFF); Screen.VAULT -> Color(0xFFFFC857)
+    Screen.WIFI -> Color(0xFF4FB3E8); Screen.ABOUT -> Color(0xFFA3AAC2)
+}
+
 private fun hm(t: java.time.LocalTime) = t.toString().take(5)
 
 @Composable
@@ -139,10 +147,10 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = C.surface) {
+            ModalDrawerSheet(drawerContainerColor = Color(0xFF1A1F33), drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)) {
                 Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
                             screen = Screen.PROFILE
                             scope.launch { drawer.close() }
                         }.padding(vertical = 6.dp),
@@ -159,17 +167,17 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                         if (s == Screen.MESSAGES && focusNow?.messagesAllowed == false) continue
                         val on = s == screen || (s == Screen.LESSONS && screen == Screen.VOCAB)
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (on) C.surface2 else Color.Transparent)
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                .background(if (on) C.accent.copy(alpha = 0.22f) else Color.Transparent)
                                 .clickable {
                                     screen = s
                                     scope.launch { drawer.close() }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(s.icon, fontSize = 20.sp)
-                            Spacer(Modifier.width(14.dp))
+                            IconBadge(s.icon, screenColor(s), 36.dp)
+                            Spacer(Modifier.width(12.dp))
                             Text(s.title, color = C.text, fontSize = 16.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
                             if (s == Screen.TASKS && openTasks > 0) Badge(openTasks)
                             if (s == Screen.MESSAGES && unreadMsgs > 0) Badge(unreadMsgs)
@@ -181,7 +189,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                         Text(
                             "Kilitle",
                             color = C.accent,
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
                                 app.orbit.data.Kiosk.lockAgain()
                                 Live.syncRequested = true
                                 scope.launch { drawer.close() }
@@ -192,7 +200,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                         Text(
                             "🔐 Ebeveyn girişi",
                             color = C.muted,
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
                                 pinOpen = true
                                 scope.launch { drawer.close() }
                             }.padding(12.dp),
@@ -222,12 +230,12 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                     Text(if (screen == Screen.VOCAB) "" else screen.title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 1)
                 }
                 if (screen != Screen.MESSAGES && unreadMsgs > 0 && visible(Screen.MESSAGES)) {
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { screen = Screen.MESSAGES }.padding(8.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { screen = Screen.MESSAGES }.padding(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Text("💬", fontSize = 16.sp); Spacer(Modifier.width(4.dp)); Badge(unreadMsgs) }
                     }
                 }
                 if (screen != Screen.TASKS && openTasks > 0 && visible(Screen.TASKS)) {
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { screen = Screen.TASKS }.padding(8.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { screen = Screen.TASKS }.padding(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Text("✅", fontSize = 16.sp); Spacer(Modifier.width(4.dp)); Badge(openTasks) }
                     }
                 }
@@ -321,7 +329,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
 
     if (!Policy.hasUsageAccess(ctx)) {
         Card {
-            Text("Kullanım erişimi gerekli", color = C.warn, fontWeight = FontWeight.SemiBold)
+            Text("Kullanım erişimi gerekli", color = C.warn, fontWeight = FontWeight.ExtraBold)
             Muted("Orbit'in süreyi sayabilmesi için bu izni bir ebeveyn açmalı.")
             OutlinedButton(onClick = {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -334,7 +342,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
     val roleLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { roleTick++ }
     if (missingRoles.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 29) {
         Card {
-            Text("Arama izni gerekli", color = C.warn, fontWeight = FontWeight.SemiBold)
+            Text("Arama izni gerekli", color = C.warn, fontWeight = FontWeight.ExtraBold)
             Muted("Ebeveynin seçtiği kişilerle aramalar için Orbit'e izin verilmeli. Bir ebeveyn “İzin ver” deyip açılan pencerede Orbit'i seçmeli.")
             OutlinedButton(onClick = {
                 runCatching {
@@ -351,7 +359,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
     }
     if (!powerOk) {
         Card {
-            Text("Pil izni gerekli", color = C.warn, fontWeight = FontWeight.SemiBold)
+            Text("Pil izni gerekli", color = C.warn, fontWeight = FontWeight.ExtraBold)
             Muted("Orbit ekran kapalıyken de çalışsın diye pil kısıtlamasından muaf olmalı. Açılan ekranda “İzin ver” de. Pencere çıkmazsa ayarlarda Orbit → Pil → “Kısıtlama yok” seç (ayar açılmazsa önce panelden ebeveyn modunu aç).")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
@@ -376,7 +384,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
 
     if (s.parentMode) {
         Card {
-            Text("Ebeveyn modu açık", color = C.warn, fontWeight = FontWeight.SemiBold)
+            Text("Ebeveyn modu açık", color = C.warn, fontWeight = FontWeight.ExtraBold)
             Muted(
                 "Bütün sınırlamalar geçici olarak kalktı" +
                     (s.parentModeUntil?.let { " · " + hm(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime()) + "'e kadar" } ?: "")
@@ -390,12 +398,12 @@ private fun TodayScreen(go: (Screen) -> Unit) {
     val running = remember(live.lastSync) { app.orbit.data.Timers.active() }
     if (running != null) RunningTimerCard(running, compact = true) { go(Screen.TIMER) }
     else Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).clickable { go(Screen.TIMER) }.padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).clickable { go(Screen.TIMER) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("⏱", fontSize = 22.sp)
+        IconBadge("⏱", C.blue)
         Spacer(Modifier.width(12.dp))
-        Text("Çalışma sayacı başlat", color = C.text, modifier = Modifier.weight(1f))
+        Text("Çalışma sayacı başlat", color = C.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Muted("›", 16)
     }
 
@@ -403,7 +411,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
     val blocking = remember(live.lastSync, s.now.minute) { Tasks.current().filter { it.blocking } }
     if (blocking.isNotEmpty()) {
         Card {
-            Text("Önce görevini yap", color = C.warn, fontWeight = FontWeight.SemiBold)
+            Text("Önce görevini yap", color = C.warn, fontWeight = FontWeight.ExtraBold)
             Muted(blocking.joinToString(" · ") { it.title } + " — bitince süreli uygulamalar açılır.")
             Button(onClick = { go(Screen.TASKS) }, colors = ButtonDefaults.buttonColors(containerColor = C.accent)) { Text("Görevlerime git") }
         }
@@ -417,14 +425,14 @@ private fun TodayScreen(go: (Screen) -> Unit) {
     }
     if (next != null) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).padding(14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(next.icon ?: "⏭", fontSize = 22.sp)
+            IconBadge(next.icon ?: "⏭", C.teal)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Muted("Sıradaki · ${hm(next.start)}", 12)
-                Text(next.name, color = C.text, fontWeight = FontWeight.SemiBold)
+                Text(next.name, color = C.text, fontWeight = FontWeight.ExtraBold)
             }
             Muted(next.budgetMinutes?.let { minutesText(it.toLong()) } ?: "", 13)
         }
@@ -432,10 +440,10 @@ private fun TodayScreen(go: (Screen) -> Unit) {
 
     if (s.walletGrants.isNotEmpty()) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).clickable { go(Screen.WALLET) }.padding(14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).clickable { go(Screen.WALLET) }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("⏳", fontSize = 22.sp)
+            IconBadge("⏳", C.warn)
             Spacer(Modifier.width(12.dp))
             Text("Cüzdanında ${minutesText(s.walletGrants.sumOf { it.minutes }.toLong())} var", color = C.text, modifier = Modifier.weight(1f))
             Muted("Kullan ›", 13)
@@ -541,7 +549,7 @@ private fun DayScreen() {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(sec.name, color = if (past) C.muted else C.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(sec.name, color = if (past) C.muted else C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                     if (now) {
                         Spacer(Modifier.width(8.dp))
                         Text("ŞU AN", color = C.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -559,7 +567,7 @@ private fun DayScreen() {
             Text("🎁", fontSize = 26.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(g.note ?: "Ekstra süre", color = C.text, fontWeight = FontWeight.SemiBold)
+                Text(g.note ?: "Ekstra süre", color = C.text, fontWeight = FontWeight.ExtraBold)
                 Muted("${hm(g.window!!.start)}–${hm(g.window.end)} · ${minutesText(g.minutes.toLong())}", 13)
             }
         }

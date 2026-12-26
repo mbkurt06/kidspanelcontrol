@@ -56,7 +56,7 @@ fun KioskToday(k: KioskNow, open: (Screen) -> Unit) {
             today.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy · EEEE", java.util.Locale("tr", "TR"))),
             color = C.muted, fontSize = 16.sp,
         )
-        Text("🔒 ${if (k.source == "manual") "Kilitli" else k.name}", color = C.accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text("🔒 ${if (k.source == "manual") "Kilitli" else k.name}", color = C.accent, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         k.message?.let { Text(it, color = C.text, fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp)) }
         androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 12.dp)) { MobileDataButton() }
         Muted(
@@ -86,7 +86,7 @@ fun KioskToday(k: KioskNow, open: (Screen) -> Unit) {
             "🔐 Ebeveyn",
             color = C.muted,
             fontSize = 14.sp,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { pin = true }.padding(12.dp),
+            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { pin = true }.padding(12.dp),
         )
     }
     if (pin) PinDialog { pin = false }

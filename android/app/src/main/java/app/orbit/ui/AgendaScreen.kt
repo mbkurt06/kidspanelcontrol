@@ -105,13 +105,13 @@ fun AgendaScreen(onOpenTask: (String) -> Unit = {}) {
                     continue
                 }
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).padding(8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { toggle(item) }) { Text("☐", color = C.muted, fontSize = 27.sp) }
                     Column(Modifier.weight(1f).clickable { detail = item }.padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Muted(enteredText(item.enteredAt), 12)
-                        Text(item.title, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(item.title, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                         Muted("${dateText(item.dueDate)}${item.dueTime?.take(5)?.let { " · $it" } ?: ""}", 12)
                     }
                 }
@@ -124,13 +124,13 @@ fun AgendaScreen(onOpenTask: (String) -> Unit = {}) {
                         continue
                     }
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).padding(8.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = { toggle(item) }) { Text("☑", color = C.good, fontSize = 27.sp) }
                         Column(Modifier.weight(1f).clickable { detail = item }.padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Muted(enteredText(item.enteredAt), 12)
-                            Text(item.title, color = C.muted, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text(item.title, color = C.muted, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                             Muted("${dateText(item.dueDate)}${item.dueTime?.take(5)?.let { " · $it" } ?: ""}", 12)
                         }
                     }
@@ -264,7 +264,7 @@ private fun TaskAgendaRow(item: AgendaItem, task: app.orbit.data.TaskItem?, onOp
     val waiting = task?.status == "submitted"
     val reward = task?.rewardMinutes?.takeIf { it > 0 }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (waiting) C.warn.copy(alpha = 0.10f) else C.surface).clickable { onOpen() }.padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (waiting) C.warn.copy(alpha = 0.10f) else C.surface).clickable { onOpen() }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -274,7 +274,7 @@ private fun TaskAgendaRow(item: AgendaItem, task: app.orbit.data.TaskItem?, onOp
             contentAlignment = Alignment.Center,
         ) { Text(if (done) "✓" else if (waiting) "⏳" else "📋", fontSize = 15.sp, color = if (done) C.bg else C.text) }
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(item.title, color = if (done) C.muted else C.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+            Text(item.title, color = if (done) C.muted else C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp,
                 textDecoration = if (done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
             Muted(
                 when {

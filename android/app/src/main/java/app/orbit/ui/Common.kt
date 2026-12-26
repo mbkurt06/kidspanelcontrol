@@ -80,7 +80,7 @@ fun OrbitTheme(content: @Composable () -> Unit) {
         headlineLarge = base.headlineLarge.copy(fontFamily = f), headlineMedium = base.headlineMedium.copy(fontFamily = f), headlineSmall = base.headlineSmall.copy(fontFamily = f),
         titleLarge = base.titleLarge.copy(fontFamily = f), titleMedium = base.titleMedium.copy(fontFamily = f), titleSmall = base.titleSmall.copy(fontFamily = f),
         bodyLarge = base.bodyLarge.copy(fontFamily = f), bodyMedium = base.bodyMedium.copy(fontFamily = f), bodySmall = base.bodySmall.copy(fontFamily = f),
-        labelLarge = base.labelLarge.copy(fontFamily = f), labelMedium = base.labelMedium.copy(fontFamily = f), labelSmall = base.labelSmall.copy(fontFamily = f),
+        labelLarge = base.labelLarge.copy(fontFamily = f, fontWeight = FontWeight.ExtraBold), labelMedium = base.labelMedium.copy(fontFamily = f), labelSmall = base.labelSmall.copy(fontFamily = f),
     )
     val d = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale * Look.textScale)) {
@@ -88,8 +88,14 @@ fun OrbitTheme(content: @Composable () -> Unit) {
             colorScheme = darkColorScheme(
                 primary = C.accent, onPrimary = Color.White, background = C.bg, surface = C.surface, onSurface = C.text, onBackground = C.text,
                 surfaceVariant = C.surface2, onSurfaceVariant = C.muted, outline = C.line,
+                secondary = C.accent, tertiary = C.teal, secondaryContainer = C.accent.copy(alpha = 0.25f), onSecondaryContainer = C.text,
+                surfaceContainer = Color(0xFF1E2338), surfaceContainerHigh = Color(0xFF242A42), surfaceContainerHighest = Color(0xFF2B3150), surfaceContainerLow = Color(0xFF1A1F33),
             ),
             typography = typo,
+            shapes = androidx.compose.material3.Shapes(
+                extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(16.dp), medium = RoundedCornerShape(20.dp),
+                large = RoundedCornerShape(26.dp), extraLarge = RoundedCornerShape(30.dp),
+            ),
             content = content,
         )
     }
@@ -132,7 +138,7 @@ fun AppIcon(pkg: String, size: Dp) {
     val ctx = LocalContext.current
     if (pkg.startsWith(app.orbit.data.WebApps.PREFIX) || pkg.startsWith(app.orbit.data.Videos.PREFIX)) {
         val video = pkg.startsWith(app.orbit.data.Videos.PREFIX) || app.orbit.data.WebApps.byPkg(pkg)?.isVideos == true
-        Box(Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(if (video) Color(0xFFE53935) else C.blue), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(if (video) Color(0xFFE53935) else C.blue), contentAlignment = Alignment.Center) {
             Text(if (video) "▶" else "🌐", color = Color.White, fontSize = (size.value * 0.45f).sp)
         }
         return
@@ -140,14 +146,14 @@ fun AppIcon(pkg: String, size: Dp) {
     val bmp = remember(pkg) {
         runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()
     }
-    if (bmp != null) Image(bmp, null, Modifier.size(size).clip(RoundedCornerShape(12.dp)))
-    else Box(Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(C.surface2))
+    if (bmp != null) Image(bmp, null, Modifier.size(size).clip(RoundedCornerShape(16.dp)))
+    else Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(C.surface2))
 }
 
 @Composable
 fun AppTile(pkg: String, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(6.dp),
+        Modifier.width(76.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AppIcon(pkg, 48.dp)
@@ -157,7 +163,15 @@ fun AppTile(pkg: String, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Title(text: String) = Text(text, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+fun Title(text: String) = Text(text, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+
+/** Renkli yuvarlak kare içinde simge (emoji) */
+@Composable
+fun IconBadge(icon: String, color: Color, size: Dp = 40.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(color.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+        Text(icon, fontSize = (size.value * 0.5f).sp)
+    }
+}
 
 @Composable
 fun Muted(text: String, size: Int = 14) = Text(text, color = C.muted, fontSize = size.sp)

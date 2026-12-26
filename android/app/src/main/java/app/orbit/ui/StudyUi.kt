@@ -286,11 +286,11 @@ fun RunSession(s: VState, run: VRun, onExit: () -> Unit, onRun: (VRun) -> Unit) 
                 q.method in MATH_METHODS -> mathMethodName(q.method)
                 q.method in SUBJ_METHODS -> subjMethodName(q.method, run.subject ?: run.test?.subject)
                 else -> methodName(q.method)
-            }, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         left?.let { ms ->
             val sec = (ms / 1000).coerceAtLeast(0)
-            Text("⏱ %d:%02d".format(sec / 60, sec % 60), color = if (sec < 120) C.bad else C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
+            Text("⏱ %d:%02d".format(sec / 60, sec % 60), color = if (sec < 120) C.bad else C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 4.dp))
         }
         val introIds = run.items.filter { it.method in NO_SCORE }.map { it.i }.toSet()
         val real = answers.values.filter { it.q.i !in introIds }
@@ -379,7 +379,7 @@ private fun ResultLine(r: Vocab.Check, given: String, practice: Boolean, practic
         r.grade == Vocab.Grade.NEAR -> "≈ ${r.note}" to C.warn
         else -> "✓ Doğru!" to C.good
     }
-    Text(txt, color = col, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Text(txt, color = col, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
     if (practice && given.isNotBlank()) Muted("Senin cevabın: $given", 12)
 }
 
@@ -519,10 +519,10 @@ private fun FlipQ(q: VQ, onResult: (VAns) -> Unit) {
             val yes = (offset.value / limit).coerceIn(0f, 1f); val no = (-offset.value / limit).coerceIn(0f, 1f)
             if (yes > 0f) Text("BİLİYORUM", color = Color(0xFF1F9A48), fontSize = 20.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 64.dp).graphicsLayer { alpha = yes; rotationZ = -14f }
-                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.92f)).border(4.dp, Color(0xFF1F9A48), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
+                    .clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.92f)).border(4.dp, Color(0xFF1F9A48), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
             if (no > 0f) Text("BİLMİYORUM", color = Color(0xFFD93A3A), fontSize = 20.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 64.dp).graphicsLayer { alpha = no; rotationZ = 14f }
-                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.92f)).border(4.dp, Color(0xFFD93A3A), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
+                    .clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.92f)).border(4.dp, Color(0xFFD93A3A), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
         }
     }
     }, actions = {
@@ -624,8 +624,8 @@ private fun QuizQ(s: VState, q: VQ, onResult: (VAns) -> Unit) {
             else -> C.surface2
         }
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(bg)
-                .border(2.dp, if (!confirmed && chosen == o.id) C.accent else if (confirmed && isRight) C.good else C.line, RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(bg)
+                .border(2.dp, if (!confirmed && chosen == o.id) C.accent else if (confirmed && isRight) C.good else C.line, RoundedCornerShape(20.dp))
                 .clickable(enabled = !confirmed) { chosen = o.id }
                 .padding(vertical = 12.dp, horizontal = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -699,8 +699,8 @@ private fun MatchQ(items: List<VQ>, onResult: (List<VAns>) -> Unit) {
 @Composable
 private fun MatchCell(text: String, bg: Color, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).background(bg)
-            .border(1.dp, C.line, RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick).padding(8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(bg)
+            .border(1.dp, C.line, RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick).padding(8.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = C.text, fontSize = 15.sp, textAlign = TextAlign.Center) }
 }
@@ -720,8 +720,8 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
     val built = placed.joinToString(" ") { tokens[it] }
     QLayout(body = {
     QuestionBox(flag(false), sn.de, "${Lang.name} cümleyi kur", false, tts)
-    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2)
-        .border(2.dp, when (checked) { true -> C.good; false -> C.bad; null -> C.line }, RoundedCornerShape(14.dp)).padding(8.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).background(C.surface2)
+        .border(2.dp, when (checked) { true -> C.good; false -> C.bad; null -> C.line }, RoundedCornerShape(20.dp)).padding(8.dp)) {
         if (placed.isEmpty()) Muted("Aşağıdaki kelimelere sırayla dokun", 13)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (k in placed.toList()) QChip(tokens[k], C.accent.copy(alpha = 0.3f), checked == null) { placed.remove(k); pool.add(k) }
@@ -748,7 +748,7 @@ private fun BuildQ(q: VQ, onResult: (VAns) -> Unit) {
 
 @Composable
 internal fun QChip(text: String, bg: Color, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(bg).border(1.dp, C.line, RoundedCornerShape(10.dp))
+    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(bg).border(1.dp, C.line, RoundedCornerShape(14.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(text, color = C.text, fontSize = 17.sp)
     }
@@ -936,7 +936,7 @@ private fun SchoolOutcome(t: VTest, answers: List<VAns>, o: JSONObject?) {
         val mx = sx?.optDouble("max")?.takeIf { !it.isNaN() } ?: its.sumOf { it.points }
         Row(Modifier.fillMaxWidth()) {
             Text("${('A' + k)} · ${sc.title}", color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Text("${n(got)} / ${n(mx)}", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("${n(got)} / ${n(mx)}", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
     if (o == null) return

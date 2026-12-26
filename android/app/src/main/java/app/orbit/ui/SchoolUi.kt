@@ -87,7 +87,7 @@ private fun scoreText(f: Double, pts: Double): String {
 @Composable
 private fun Verdict(f: Double, pts: Double, right: String?) {
     val head = when { f >= 0.999 -> "✓ Doğru!"; f > 0 -> "≈ Kısmen doğru"; else -> "✗ Yanlış" }
-    Text("$head  ${scoreText(f, pts)}", color = scoreColor(f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    Text("$head  ${scoreText(f, pts)}", color = scoreColor(f), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     right?.let { if (f < 0.999) Text("Doğrusu: $it", color = C.text, fontSize = 15.sp) }
 }
 
@@ -101,7 +101,7 @@ private fun Actions(checked: Boolean, canCheck: Boolean, onCheck: () -> Unit, on
 private fun Gap(sentence: String, fill: String?, color: Color = C.accent) {
     val parts = sentence.split("___")
     val shown = if (parts.size > 1) parts[0] + "［" + (fill?.ifBlank { null } ?: " … ") + "］" + parts.drop(1).joinToString("___") else sentence
-    Text(shown, color = C.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    Text(shown, color = C.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 }
 
 /** 🔤 Fiil çekimi: "Les filles, vous ___ Flacky ? (voir)" */
@@ -151,7 +151,7 @@ private fun AdjTableQ(q: VQ, onResult: (VAns) -> Unit) {
         for (k in 0..3) {
             if (k == 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(labels[0], color = C.muted, fontSize = 13.sp, modifier = Modifier.width(130.dp))
-                Text(forms[0], color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(forms[0], color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(labels[k], color = C.muted, fontSize = 13.sp, modifier = Modifier.width(130.dp))
                 val r = res?.get(k)
@@ -192,7 +192,7 @@ private fun AdjAgreeQ(q: VQ, onResult: (VAns) -> Unit) {
             Muted(if (pos != null) "Sıfatı doğru yere ve doğru hâliyle yaz · (${d.optString("base")})" else "Sıfatı doğru hâliyle yaz · (${d.optString("base")})", 12)
             val fill = if (f != null) answer else input.text.ifBlank { "…" }
             Text(if (pos == null) sentence("［$fill］", null) else sentence("［$fill］", if (f != null) pos else chosen ?: "before"),
-                color = C.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                color = C.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             d.optString("de").takeIf { it.isNotBlank() && !imeOpen() }?.let { Muted("🇩🇪 $it", 13) }
         }
         if (pos != null) {
@@ -201,7 +201,7 @@ private fun AdjAgreeQ(q: VQ, onResult: (VAns) -> Unit) {
                 for ((p, label) in listOf("before" to "▢ $noun", "after" to "$noun ▢")) {
                     val on = chosen == p
                     val col = when { f == null -> if (on) C.accent.copy(alpha = 0.35f) else C.surface2; p == pos -> C.good.copy(alpha = 0.35f); on -> C.bad.copy(alpha = 0.35f); else -> C.surface2 }
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(col).border(1.dp, if (on) C.accent else C.line, RoundedCornerShape(12.dp))
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(col).border(1.dp, if (on) C.accent else C.line, RoundedCornerShape(16.dp))
                         .clickable(enabled = f == null) { chosen = p }.padding(12.dp), contentAlignment = Alignment.Center) {
                         Text(label, color = C.text, fontSize = 17.sp)
                     }
@@ -235,8 +235,8 @@ private fun OrderQ(q: VQ, onResult: (VAns) -> Unit) {
     val built = placed.joinToString(" ") { chunks[it] }
     QLayout(body = {
         QuestionBox(flag(false), d.optString("de"), "${Lang.name} cümleyi kur (fazla parçalar var)", false, tts)
-        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2)
-            .border(2.dp, f?.let { scoreColor(it) } ?: C.line, RoundedCornerShape(14.dp)).padding(8.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).background(C.surface2)
+            .border(2.dp, f?.let { scoreColor(it) } ?: C.line, RoundedCornerShape(20.dp)).padding(8.dp)) {
             if (placed.isEmpty()) Muted("Aşağıdaki parçalara sırayla dokun", 13)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (k in placed.toList()) QChip(chunks[k], C.accent.copy(alpha = 0.3f), f == null) { placed.remove(k); pool.add(k) }
@@ -298,10 +298,10 @@ private fun ReadingQ(q: VQ, onResult: (VAns) -> Unit) {
         f?.let { Verdict(it, q.points, null) }
         qs.forEachIndexed { k, x ->
             val r = res?.get(k)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, r?.let { scoreColor(it) } ?: C.line, RoundedCornerShape(12.dp)).padding(10.dp),
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, r?.let { scoreColor(it) } ?: C.line, RoundedCornerShape(16.dp)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val type = x.optString("type")
-                Text("${k + 1}. " + (if (type == "who") "Qui? " else "") + x.optString("q"), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("${k + 1}. " + (if (type == "who") "Qui? " else "") + x.optString("q"), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 when (type) {
                     "short" -> OutlinedTextField(texts[k].orEmpty(), { if (res == null) texts[k] = it }, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), label = { Text("Réponse") })
@@ -345,7 +345,7 @@ private fun WritingQ(q: VQ, onResult: (VAns) -> Unit) {
     QLayout(body = {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Muted("✍️ Yazma görevi · ebeveynin puanlar", 12)
-            Text(d.optString("prompt"), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(d.optString("prompt"), color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             if (!imeOpen()) d.optJSONArray("hints").list().takeIf { it.isNotEmpty() }?.let { Muted("İpuçları: " + it.joinToString(" · "), 13) }
         }
         OutlinedTextField(input, { if (!sent) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp),

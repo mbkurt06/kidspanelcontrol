@@ -180,18 +180,18 @@ private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean,
                 MNodes(n.n, size * 0.8f, color, bold, false, inFr = true)
                 Box(Modifier.fillMaxWidth().widthIn(min = 12.dp).height(1.5.dp).background(color))
                 MNodes(n.d, size * 0.8f, color, bold, true, inFr = true)
-                n.tag?.let { Text("($it)", fontSize = size * 0.55f, color = C.accent, fontWeight = FontWeight.SemiBold) }
+                n.tag?.let { Text("($it)", fontSize = size * 0.55f, color = C.accent, fontWeight = FontWeight.ExtraBold) }
                 if (upN && !downD) Text(" ", fontSize = small)
             }
             is MN.Sup -> Box(Modifier.padding(bottom = (size.value * 0.6f).dp)) { MNodes(n.e, size * 0.65f, color, bold) }
             is MN.Acc -> Row(verticalAlignment = Alignment.CenterVertically) {
-                for (e in n.e) if (e is MN.T) Text(prettyOp(e.s), fontSize = size, color = C.accent, fontWeight = FontWeight.SemiBold)
+                for (e in n.e) if (e is MN.T) Text(prettyOp(e.s), fontSize = size, color = C.accent, fontWeight = FontWeight.ExtraBold)
                 else MNodes(listOf(e), size, C.accent, true, inDen)
             }
             is MN.Strike -> {
                 val small = size * 0.6f
                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(horizontal = 1.dp)) {
-                    if (!inDen) Text(n.new.ifEmpty { " " }, fontSize = small, color = StrikeRed, fontWeight = FontWeight.SemiBold)
+                    if (!inDen) Text(n.new.ifEmpty { " " }, fontSize = small, color = StrikeRed, fontWeight = FontWeight.ExtraBold)
                     Box(contentAlignment = Alignment.Center) {
                         Text(pretty(n.old), fontSize = size, color = color, fontWeight = if (bold) FontWeight.SemiBold else null,
                             modifier = Modifier.drawWithContent {
@@ -200,7 +200,7 @@ private fun MNodes(nodes: List<MN>, size: TextUnit, color: Color, bold: Boolean,
                                     androidx.compose.ui.geometry.Offset(this.size.width, this.size.height * 0.15f), strokeWidth = 2.dp.toPx())
                             })
                     }
-                    if (inDen) Text(n.new.ifEmpty { " " }, fontSize = small, color = StrikeRed, fontWeight = FontWeight.SemiBold)
+                    if (inDen) Text(n.new.ifEmpty { " " }, fontSize = small, color = StrikeRed, fontWeight = FontWeight.ExtraBold)
                     // Kesir dışında (tek sayı): altta aynı yükseklikte boşluk, böylece sayı satırın ortasında kalır
                     else if (!inFr) Text(" ", fontSize = small)
                 }
@@ -236,9 +236,9 @@ fun MathSolution(sol: String) {
             }
             if (box != null) {
                 val col = if (box.first == "Merke") C.good else C.accent
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.12f))
-                    .border(1.dp, col.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    Text(if (box.first == "Merke") "📘 Merke" else "📗 Definition", color = col, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(col.copy(alpha = 0.12f))
+                    .border(1.dp, col.copy(alpha = 0.35f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(if (box.first == "Merke") "📘 Merke" else "📗 Definition", color = col, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     MathText(box.second, 13.sp)
                 }
             } else {
@@ -259,7 +259,7 @@ internal fun Figure(data: JSONObject) {
     val src = data.optString("img").takeIf { NetImage.isImage(it) } ?: return
     val bmp = rememberImage(src) ?: return
     var zoom by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { zoom = true }.padding(6.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { zoom = true }.padding(6.dp), contentAlignment = Alignment.Center) {
         Image(bmp, null, contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High, modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp))
         Text("🔍", fontSize = 14.sp, modifier = Modifier.align(Alignment.BottomEnd))
     }
@@ -303,13 +303,13 @@ fun mathRefLabel(d: org.json.JSONObject): String {
 private fun RefChip(d: org.json.JSONObject) {
     val label = mathRefLabel(d)
     if (label.isBlank()) return
-    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp),
+    Row(Modifier.clip(RoundedCornerShape(14.dp)).background(C.accent.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.clip(RoundedCornerShape(50)).background(C.accent).padding(horizontal = 6.dp)) {
             Text("i", color = C.bg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(6.dp))
-        Text(label, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -373,11 +373,11 @@ private fun CopyChip(d: JSONObject) {
     if (!LocalMathCopy.current) return
     val ctx = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.surface).clickable { copyMathQuestion(ctx, d) }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(C.surface).clickable { copyMathQuestion(ctx, d) }.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Text("📋 Kopyala", color = C.text, fontSize = 12.sp)
         }
         Spacer(Modifier.width(4.dp))
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.surface).clickable { copyMathQuestion(ctx, d, share = true) }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(C.surface).clickable { copyMathQuestion(ctx, d, share = true) }.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Text("↗", color = C.text, fontSize = 12.sp)
         }
     }
@@ -404,9 +404,9 @@ private fun scoreCol(f: Double) = when { f >= 0.999 -> C.good; f > 0 -> C.warn; 
 
 @Composable
 private fun MathVerdict(f: Double, right: String?, sol: String?) {
-    Text(when { f >= 0.999 -> "✓ Doğru!"; f > 0 -> "≈ Kısmen doğru"; else -> "✗ Yanlış" }, color = scoreCol(f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Text(when { f >= 0.999 -> "✓ Doğru!"; f > 0 -> "≈ Kısmen doğru"; else -> "✗ Yanlış" }, color = scoreCol(f), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
     if (f < 0.999 && right != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Doğrusu: ", color = C.text, fontSize = 15.sp); MathText(right, 18.sp, bold = true) }
-    sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) {
+    sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface2).padding(10.dp)) {
         Muted("Çözüm", 11)
         Spacer(Modifier.height(4.dp))
         MathSolution(it)
@@ -417,7 +417,7 @@ private fun MathVerdict(f: Double, right: String?, sol: String?) {
 private fun OptionBox(text: String, state: Int, enabled: Boolean, onClick: () -> Unit) {
     // state: 0 normal, 1 seçili, 2 doğru, 3 yanlış seçilmiş
     val bg = when (state) { 1 -> C.accent.copy(alpha = 0.3f); 2 -> C.good.copy(alpha = 0.3f); 3 -> C.bad.copy(alpha = 0.3f); else -> C.surface2 }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, if (state == 1) C.accent else C.line, RoundedCornerShape(12.dp))
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg).border(1.dp, if (state == 1) C.accent else C.line, RoundedCornerShape(16.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp)) {
         MathText(text, 18.sp)
     }
@@ -565,7 +565,7 @@ private fun OpenQ(q: VQ, onResult: (VAns) -> Unit) {
         OutlinedTextField(input, { if (!sent) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
             label = { Text("Çözüm yolun / gerekçen") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         if (!sent) KeyRow(input, { input = it }, true)
-        if (sent) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) {
+        if (sent) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface2).padding(10.dp)) {
             Muted("Örnek çözüm", 11); MathText(d.optString("answer"), 15.sp)
             Muted("Testte bu soruyu ebeveynin puanlar.", 11)
         }
@@ -611,7 +611,7 @@ fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit, onPath: () -> Unit =
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Cevap şekli", color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
             for ((k, l) in listOf("mc" to "✅ Seçmeli", "write" to "✏️ Yazarak")) {
-                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(14.dp)).background(if (mode == k) C.accent else C.surface2)
+                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(20.dp)).background(if (mode == k) C.accent else C.surface2)
                     .clickable { mode = k; MathPrefs.setMathMode(k) }.padding(horizontal = 12.dp, vertical = 7.dp)) { Text(l, color = if (mode == k) Color.White else C.text, fontSize = 13.sp) }
             }
         }
@@ -653,12 +653,12 @@ fun MathScreen(onBack: () -> Unit, onStart: (VRun) -> Unit, onPath: () -> Unit =
         for (d in list) Card(Modifier.clickable { open = d }) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(d.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(d.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     val pct = if (d.done == 0) null else d.right * 100 / d.done
                     Muted("${d.items.size} soru · ${d.done} çözüldü" + (pct?.let { " · %$it doğru" } ?: ""), 12)
                 }
                 val on = d.id in picked
-                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) C.accent else C.surface2).clickable { if (on) picked.remove(d.id) else picked.add(d.id) }
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.accent else C.surface2).clickable { if (on) picked.remove(d.id) else picked.add(d.id) }
                     .padding(horizontal = 10.dp, vertical = 6.dp)) { Text(if (on) "✓" else "+", color = if (on) Color.White else C.text, fontSize = 15.sp) }
             }
         }
@@ -695,7 +695,7 @@ private fun CountPicker(max: Int, onStart: (Int) -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (v in listOf(10, 15, 20, 30).filter { it < max }) {
-                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (n == v) C.accent else C.surface2).clickable { set(v) }
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (n == v) C.accent else C.surface2).clickable { set(v) }
                     .padding(horizontal = 12.dp, vertical = 6.dp)) { Text("$v", color = if (n == v) Color.White else C.text, fontSize = 14.sp) }
             }
         }

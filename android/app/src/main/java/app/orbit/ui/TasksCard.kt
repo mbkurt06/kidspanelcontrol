@@ -128,7 +128,7 @@ private fun GroupHeader(t: TaskItem, members: List<TaskItem>, open: Boolean, onT
         }
         val parts = listOfNotNull(earned.takeIf { it > 0 }?.let { "✅ $it dk" }, held.takeIf { it > 0 }?.let { "⏳ $it dk bekliyor" })
         if (parts.isNotEmpty()) Text(parts.joinToString(" · "), color = C.muted, fontSize = 13.sp)
-        if (next != null) Text("👉 Sıradaki: ${next.title}", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        if (next != null) Text("👉 Sıradaki: ${next.title}", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
         else if (members.any { it.status == "submitted" }) Text("Onay bekleniyor", color = C.muted, fontSize = 13.sp)
     }
 }
@@ -154,14 +154,14 @@ private fun BundleHeader(t: TaskItem) {
     val what = if (t.bundleSize > 1) "hepsi bitince ${t.bundleMinutes} dk açılır" else "${t.bundleMinutes} dk"
     val color = when (label) { "TAMAM" -> C.good; "SIRADA" -> C.accent; else -> C.muted }
     Column(
-        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp))
             .background(if (label == "SIRADA") C.accent.copy(alpha = 0.16f) else C.surface).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$mark $label", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text("  ·  $what", color = C.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            if (t.bundleHeld > 0) Text("🔒 ${t.bundleHeld} dk bekliyor", color = C.warn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (t.bundleHeld > 0) Text("🔒 ${t.bundleHeld} dk bekliyor", color = C.warn, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
         when {
             t.bundleDone && !t.bundleReady -> Muted("Bu bağ bitti. Puanın önceki bağlar bitince açılır.", 12)
@@ -308,7 +308,7 @@ fun TasksCard(tasks: List<TaskItem>) {
             onClick = { showSummary = true },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = C.accent),
-        ) { Text("📋 Neyi yaparsam ne olur?", fontWeight = FontWeight.SemiBold) }
+        ) { Text("📋 Neyi yaparsam ne olur?", fontWeight = FontWeight.ExtraBold) }
         if (active.isEmpty()) Muted(if (done.isEmpty()) "Bugün görev yok." else "Şu an yapılacak görev yok 🎉")
         val focus = TaskFocus.taskId
         var lastGroup: String? = null
@@ -334,7 +334,7 @@ fun TasksCard(tasks: List<TaskItem>) {
             if (gid != null && t.status == "approved") {
                 Text(
                     "✅ ${t.title} · +${t.minutes} dk" + if (t.held) " · ⏳ bekliyor" else "",
-                    color = C.good, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = C.good, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.groupLine(true).fillMaxWidth().padding(vertical = 4.dp),
                 )
                 continue
@@ -344,12 +344,12 @@ fun TasksCard(tasks: List<TaskItem>) {
             lastBundle = t.bundlePos
             if (t.locked && t.open) {
                 Row(
-                    Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).padding(12.dp),
+                    Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("🔒", fontSize = 18.sp, modifier = Modifier.padding(end = 10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(t.title, color = C.muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(t.title, color = C.muted, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                         Muted(lockText(t, tasks), 12)
                     }
                     t.rewardMinutes?.takeIf { it > 0 }?.let { Text("+$it dk", color = C.muted, fontSize = 12.sp) }
@@ -358,12 +358,12 @@ fun TasksCard(tasks: List<TaskItem>) {
             }
             val focused = focus != null && focus == t.taskId
             Column(
-                Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (focused) C.accent.copy(alpha = 0.18f) else C.surface2).padding(12.dp),
+                Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (focused) C.accent.copy(alpha = 0.18f) else C.surface2).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.title, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (t.groupId != null) Text(if (t.mandatory) "❗ Zorunlu" else "☆ Seçmeli", color = if (t.mandatory) C.bad else C.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t.title, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    if (t.groupId != null) Text(if (t.mandatory) "❗ Zorunlu" else "☆ Seçmeli", color = if (t.mandatory) C.bad else C.muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 if (t.agendaItemId != null) Muted("📋 Ajandandan", 12)
                 t.description?.let { Muted(it, 13) }
@@ -555,10 +555,10 @@ fun TasksCard(tasks: List<TaskItem>) {
         }
         if (done.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showDone = !showDone }.padding(vertical = 10.dp, horizontal = 4.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { showDone = !showDone }.padding(vertical = 10.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("🕘 Geçmiş (${done.size})", color = C.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("🕘 Geçmiş (${done.size})", color = C.muted, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 Text(if (showDone) "▴" else "▾", color = C.muted, fontSize = 16.sp)
             }
             if (showDone) for (t in done) {
@@ -598,8 +598,8 @@ private fun PenaltyBox(t: TaskItem, minutes: Int) {
     val leftText = left?.let { d -> " · " + (if (d.toHours() > 0) "${d.toHours()} sa ${d.toMinutes() % 60} dk" else "${d.toMinutes()} dk") + " kaldı" } ?: ""
     Text(
         "⚠️ Yapmazsan${t.dueTime?.let { " $it'de" } ?: ""} −$minutes dk ${failWhere(t.failTarget)}$leftText",
-        color = Color(0xFFF8B4B4), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF3D1C22)).padding(horizontal = 10.dp, vertical = 8.dp),
+        color = Color(0xFFF8B4B4), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF3D1C22)).padding(horizontal = 10.dp, vertical = 8.dp),
     )
 }
 
@@ -608,8 +608,8 @@ private fun PenaltyBox(t: TaskItem, minutes: Int) {
 private fun HeldBox(t: TaskItem) {
     Text(
         "⏳ ${t.minutes} dk bekliyor" + (t.earnText?.let { " · $it bitince açılır" } ?: "") + " · bugün açılmazsa kasaya gider",
-        color = Color(0xFFF3D48A), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF3A2F12)).padding(horizontal = 10.dp, vertical = 8.dp),
+        color = Color(0xFFF3D48A), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF3A2F12)).padding(horizontal = 10.dp, vertical = 8.dp),
     )
 }
 
@@ -695,7 +695,7 @@ private fun SummaryDialog(tasks: List<TaskItem>, onClose: () -> Unit) {
             // Durum kutusu: her onayda ve her dakika güncellenir
             val locked = programLock || locks.isNotEmpty()
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (locked) Color(0xFF3D1C22) else Color(0xFF17331F)).padding(14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (locked) Color(0xFF3D1C22) else Color(0xFF17331F)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 when {
@@ -758,17 +758,17 @@ private fun SummaryDialog(tasks: List<TaskItem>, onClose: () -> Unit) {
                     }
                 }
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface)
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface)
                         .then(if (isUnlocker) Modifier.background(C.accent.copy(alpha = 0.12f)) else Modifier).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.title, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        Text(badge, color = if (isUnlocker) C.accent else C.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(t.title, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Text(badge, color = if (isUnlocker) C.accent else C.muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((label, color) in chips(t, list)) Text(
-                            label, color = color ?: C.text.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            label, color = color ?: C.text.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(C.surface2).padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -784,7 +784,7 @@ private fun SummaryDialog(tasks: List<TaskItem>, onClose: () -> Unit) {
                 Text(
                     "🌙 ${due?.let { "$it'e kadar " } ?: ""}yapılmazsa: " + end.joinToString(" · "),
                     color = C.text.copy(alpha = 0.85f), fontSize = 14.sp,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.surface).padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface).padding(12.dp),
                 )
             }
         }
@@ -801,7 +801,7 @@ private fun md(s: String) = androidx.compose.ui.text.buildAnnotatedString {
 
 @Composable
 private fun Tile(label: String, minutes: Int, bg: Color, modifier: Modifier, sub: String? = null) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(12.dp)) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(bg).padding(12.dp)) {
         Text(label, color = C.text.copy(alpha = 0.85f), fontSize = 13.sp)
         Text("$minutes dk", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         sub?.let { Text(it, color = C.text.copy(alpha = 0.7f), fontSize = 12.sp) }

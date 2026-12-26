@@ -169,8 +169,8 @@ fun VocabScreen() {
 @Composable
 private fun Pick(label: String, on: Boolean, modifier: Modifier = Modifier, sub: String? = null, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(if (on) C.accent.copy(alpha = 0.25f) else C.surface2)
-            .border(2.dp, if (on) C.accent else C.line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).background(if (on) C.accent.copy(alpha = 0.25f) else C.surface2)
+            .border(2.dp, if (on) C.accent else C.line, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label, color = C.text, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center)
@@ -215,7 +215,7 @@ private fun VocabHome(s: VState, note: String?, testErr: String?, onTest: (Strin
         Card(Modifier.clickable { onTest(t.runId) }) {
             Column(Modifier.fillMaxWidth().background(C.accent.copy(alpha = 0.15f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("📝 YENİ TEST", color = C.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(tt.name.ifBlank { t.title }, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(tt.name.ifBlank { t.title }, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                 Muted("${tt.questions} soru · en fazla ${tt.maxMinutes} dk · " + (if (tt.mode == "bar") "baraj %${tt.passPct}" else "her doğru süre kazandırır") + " · hak ${tt.left}/${tt.attempts}", 13)
                 tt.last?.let { Muted("Son deneme: ${it.correct}/${it.questions}" + if (it.passed) "" else " (geçemedin)", 12) }
                 Button(onClick = { onTest(t.runId) }, colors = ButtonDefaults.buttonColors(containerColor = C.accent)) { Text(if (tt.pending) "▶ Teste devam et" else "▶ Teste başla") }
@@ -312,10 +312,10 @@ private fun LearnScreen(s: VState, onBack: () -> Unit, onStart: (VRun) -> Unit) 
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(u, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(u, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                         if (title.isNotBlank()) Muted(title, 12)
                     }
-                    Text(if (learned == total) "🏆" else "▶ Ders ${(done + 1).coerceAtMost(lessons)}/$lessons", color = C.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (learned == total) "🏆" else "▶ Ders ${(done + 1).coerceAtMost(lessons)}/$lessons", color = C.accent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(C.surface2)) {
                     if (learned > 0) Box(Modifier.weight(learned.toFloat()).fillMaxHeight().background(C.good))
@@ -370,7 +370,7 @@ private fun CustomTestScreen(s: VState, onBack: () -> Unit, onStart: (VRun) -> U
         for (o in mine) Card(Modifier.clickable { runFrom(o)?.let(onStart) }) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(o.optString("name"), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(o.optString("name"), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     Muted("${o.optJSONArray("decks")?.length() ?: 0} ünite · " + (if (o.optBoolean("mixed", true)) "karışık · ${o.optInt("total")} soru" else "seçili şekiller") + " · her seferinde yeni sorular", 12)
                 }
                 Text("▶", color = C.accent, fontSize = 18.sp)
@@ -399,7 +399,7 @@ private fun CustomTestScreen(s: VState, onBack: () -> Unit, onStart: (VRun) -> U
                 for ((m, l, _) in STUDY_METHODS) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(l, color = C.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     TextButton(onClick = { counts[m] = ((counts[m] ?: 0) - 5).coerceAtLeast(0) }) { Text("−", fontSize = 20.sp) }
-                    Text("${counts[m] ?: 0}", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${counts[m] ?: 0}", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     TextButton(onClick = { counts[m] = ((counts[m] ?: 0) + 5).coerceAtMost(50) }) { Text("+", fontSize = 20.sp) }
                 }
             }
@@ -450,9 +450,9 @@ private fun FlowChips(decks: List<VDeck>, on: (VDeck) -> Boolean, label: (VDeck)
 
 @Composable
 private fun StatBox(icon: String, text: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color = C.text) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(C.surface2).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(icon, fontSize = 14.sp)
-        Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -465,11 +465,11 @@ private fun UnitRow(d: VDeck, onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(u, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(u, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     if (title.isNotBlank()) Muted(title, 13)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("$k / ${d.cards.size}", color = C.good, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$k / ${d.cards.size}", color = C.good, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                     if (hard > 0) Text("✗ $hard zor", color = C.bad, fontSize = 12.sp)
                 }
             }
@@ -572,7 +572,7 @@ private fun DeckRow(d: VDeck, onClick: () -> Unit) {
     Card(Modifier.clickable(onClick = onClick)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.name, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(d.name, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 Muted("${d.cards.size} kart", 13)
             }
             Muted((if (d.mine) "Sen ekledin" else "${d.by} ekledi") + " · yeni $n · öğreniliyor $l · öğrenildi $k", 12)
@@ -637,7 +637,7 @@ private fun DeckDetail(s: VState, d: VDeck, onBack: () -> Unit, onStudy: () -> U
         Card {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(c.fr, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(c.fr, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     Text(c.de, color = C.muted, fontSize = 14.sp)
                     c.ex?.let { Text(it, color = C.muted, fontSize = 12.sp) }
                 }
@@ -730,7 +730,7 @@ fun LessonsScreen(open: (Screen) -> Unit) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF2B3566)).clickable { go(l) }.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Lx.color(l.code)), contentAlignment = Alignment.Center) { Text("▶", color = Lx.ink, fontSize = 16.sp) }
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(16.dp)).background(Lx.color(l.code)), contentAlignment = Alignment.Center) { Text("▶", color = Lx.ink, fontSize = 16.sp) }
             Text("${l.name} · ${shortDeckName(d.name, d.book)}", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text("→", color = Color(0xFFC9D8FF), fontSize = 18.sp, fontWeight = FontWeight.Bold)

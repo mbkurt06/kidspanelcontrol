@@ -154,7 +154,7 @@ fun MusicScreen() {
     // Şimdi çalan
     Card {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title ?: "Bir şarkı seç", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(title ?: "Bir şarkı seç", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             SleepChip()
         }
         artist?.let { Muted(it, 13) }
@@ -308,7 +308,7 @@ fun MusicScreen() {
 @Composable
 private fun TrackRow(t: Track, current: Boolean, onRename: () -> Unit, onAdd: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (current) C.surface2 else Color.Transparent)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (current) C.surface2 else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -411,7 +411,7 @@ private fun AddToPlaylistDialog(track: Track, playlists: List<app.orbit.data.Pla
                     lists.forEach { p ->
                         val on = p.id in cur
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { toggle(p.id, !on) }.padding(vertical = 8.dp, horizontal = 4.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { toggle(p.id, !on) }.padding(vertical = 8.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { toggle(p.id, it) })
@@ -439,7 +439,7 @@ private fun AddToPlaylistDialog(track: Track, playlists: List<app.orbit.data.Pla
                         Button(onClick = { creating = false; newName = "" }) { Text("Vazgeç") }
                     }
                 } else {
-                    Text("＋ Yeni çalma listesi", color = C.accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    Text("＋ Yeni çalma listesi", color = C.accent, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 10.dp, horizontal = 4.dp))
                 }
             }
@@ -466,7 +466,7 @@ private fun SleepChip() {
         if (at != null) "⏱ ${mmss((at - now).coerceAtLeast(0))}" else "⏱",
         color = if (at != null) C.text else C.muted,
         fontSize = if (at != null) 14.sp else 20.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.ExtraBold,
         modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
             .background(if (at != null) C.accent.copy(alpha = 0.35f) else Color.Transparent)
             .clickable { open = true }
@@ -484,9 +484,9 @@ private fun SleepSheet(at: Long?, now: Long, onClose: () -> Unit) {
     fun step(d: Int) { minutes = (minutes + d).coerceIn(0, 180) }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = C.surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text("⏱ Uyku zamanlayıcısı", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("⏱ Uyku zamanlayıcısı", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             if (at != null) {
-                Text("${mmss((at - now).coerceAtLeast(0))} kaldı", color = C.text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                Text("${mmss((at - now).coerceAtLeast(0))} kaldı", color = C.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Muted("Süre dolunca müzik sesi kısarak durur.", 12)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -497,7 +497,7 @@ private fun SleepSheet(at: Long?, now: Long, onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     HoldButton("−") { step(-1) }
                     Text(
-                        "$minutes dk", color = C.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
+                        "$minutes dk", color = C.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.width(120.dp).clickable { typed = if (minutes > 0) minutes.toString() else ""; typing = true },
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
@@ -506,7 +506,7 @@ private fun SleepSheet(at: Long?, now: Long, onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(15, 30, 45, 60).forEach { m ->
                         Text(
-                            "$m", color = if (minutes == m) C.text else C.muted, fontWeight = FontWeight.SemiBold,
+                            "$m", color = if (minutes == m) C.text else C.muted, fontWeight = FontWeight.ExtraBold,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.weight(1f).clip(RoundedCornerShape(50))
                                 .background(if (minutes == m) C.accent.copy(alpha = 0.35f) else C.surface2)
@@ -541,7 +541,7 @@ private fun SleepSheet(at: Long?, now: Long, onClose: () -> Unit) {
 private fun HoldButton(label: String, onStep: () -> Unit) {
     val scope = rememberCoroutineScope()
     Text(
-        label, color = C.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
+        label, color = C.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.size(56.dp).clip(CircleShape).background(C.surface2).padding(top = 8.dp)
             .pointerInput(Unit) {

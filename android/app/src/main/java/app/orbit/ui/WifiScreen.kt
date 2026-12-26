@@ -133,13 +133,13 @@ fun WifiScreen() {
 
     // --- kayıtlı ağlar ---
     if (saved.isNotEmpty()) {
-        Text("KAYITLI AĞLAR", color = C.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("KAYITLI AĞLAR", color = C.muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         Card {
             for (s in saved) {
                 val here = nearby.firstOrNull { it.ssid == s.ssid }
                 val on = st.connected && st.ssid == s.ssid
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                         .combinedClickable(onClick = { if (!on) run(s.ssid) { Wifi.connectSaved(s) } }, onLongClick = { forget = s })
                         .padding(vertical = 10.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -160,7 +160,7 @@ fun WifiScreen() {
 
     // --- yakındaki ağlar ---
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text("YAKINDAKİ AĞLAR", color = C.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text("YAKINDAKİ AĞLAR", color = C.muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
         TextButton(onClick = { scope.launch { Wifi.scan() } }, enabled = !scanning) { Text(if (scanning) "Taranıyor…" else "⟳ Tara") }
     }
     val others = nearby.filter { n -> saved.none { it.ssid == n.ssid } }
@@ -168,7 +168,7 @@ fun WifiScreen() {
         if (others.isEmpty()) Muted(if (scanning) "Taranıyor…" else "Yakında başka ağ bulunamadı.")
         for (n in others) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
                     when {
                         n.security == "eap" -> msg = "Kurumsal ağlar desteklenmiyor" to false
                         !settings.childAdd -> msg = "Yeni ağ eklemek kapalı (ebeveyn ayarı)" to false
@@ -205,7 +205,7 @@ fun WifiScreen() {
                         for (o in listOf("wpa", "wpa3", "open")) {
                             val on = sec == o
                             Box(
-                                Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) C.accent else C.surface2).clickable { sec = o }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.accent else C.surface2).clickable { sec = o }.padding(horizontal = 10.dp, vertical = 6.dp),
                             ) { Text(secLabel(o), color = C.text, fontSize = 13.sp) }
                         }
                     }
@@ -317,7 +317,7 @@ fun QrScanner(onCancel: () -> Unit, onCode: (String) -> Boolean) {
                     }, ContextCompat.getMainExecutor(c))
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(12.dp)),
+            modifier = Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(16.dp)),
         )
         OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Vazgeç") }
     }
@@ -335,9 +335,9 @@ fun WifiBanner(open: () -> Unit) {
         else -> return
     }
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.warn.copy(alpha = 0.18f))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.warn.copy(alpha = 0.18f))
             .clickable { if (st.connected && st.captive) Wifi.openPortal() else open() }.padding(12.dp),
-    ) { Text(text, color = C.warn, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(text, color = C.warn, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
 }
 
 /**

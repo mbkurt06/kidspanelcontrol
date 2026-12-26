@@ -106,8 +106,8 @@ class VideoPlayerActivity : ComponentActivity() {
                 val vl = remember(st2.lists) { list() } ?: l
                 Column(Modifier.fillMaxSize().background(C.bg).let { if (full) it else it.statusBarsPadding() }) {
                     if (!full) Row(Modifier.fillMaxWidth().background(C.surface).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable { finish() }.padding(horizontal = 14.dp, vertical = 10.dp)) { Text("✕", color = C.text, fontSize = 20.sp) }
-                        Text("${vl.emoji} ${vl.name}", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable { finish() }.padding(horizontal = 14.dp, vertical = 10.dp)) { Text("✕", color = C.text, fontSize = 20.sp) }
+                        Text("${vl.emoji} ${vl.name}", color = C.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp))
                     }
                     Box(Modifier.fillMaxWidth().let { if (full) it.weight(1f) else it.aspectRatio(16f / 9f) }.background(androidx.compose.ui.graphics.Color.Black)) {
@@ -128,10 +128,10 @@ class VideoPlayerActivity : ComponentActivity() {
                     if (!full) {
                         val now = vl.videos.firstOrNull { it.id == current }
                         if (now != null) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(now.title, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            Text(now.title, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("⟲ Baştan al", color = C.accent, fontSize = 14.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { restart() }.padding(horizontal = 10.dp, vertical = 8.dp))
+                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { restart() }.padding(horizontal = 10.dp, vertical = 8.dp))
                         }
                         LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp)) {
                             items(vl.videos, key = { it.id }) { vid ->

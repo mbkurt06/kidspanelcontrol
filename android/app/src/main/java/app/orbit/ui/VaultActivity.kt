@@ -177,7 +177,7 @@ class VaultActivity : ComponentActivity() {
     @Composable
     private fun EntryCard(x: Vault.Entry) {
         Card {
-            Text(x.app, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(x.app, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
             if (x.username.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(x.username, color = C.text, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 OutlinedButton(onClick = { copy("Kullanıcı adı", x.username) }) { Text("Kopyala") }

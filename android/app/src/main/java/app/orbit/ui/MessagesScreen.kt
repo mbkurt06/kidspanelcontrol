@@ -96,7 +96,7 @@ private fun ChatList(chats: List<Messages.Chat>, all: List<Messages.Msg>, onOpen
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (c.readonly == "frozen") Text("  ⏸", color = C.warn, fontSize = 14.sp)
                     }
                     Text(
@@ -111,7 +111,7 @@ private fun ChatList(chats: List<Messages.Chat>, all: List<Messages.Msg>, onOpen
                     )
                 }
                 if (unread > 0) {
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(C.accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(C.accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
                         Text("$unread", color = C.text, fontSize = 13.sp)
                     }
                 }
@@ -151,7 +151,7 @@ private fun ChatView(chat: Messages.Chat, list: List<Messages.Msg>, all: List<Me
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) TextButton(onClick = onBack) { Text("‹ Sohbetler") }
-            Text(chat.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(chat.title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         when (chat.readonly) {
             "frozen" -> Banner("⏸ Bu sohbet durduruldu · mesaj yazamazsın" + (chat.frozenUntil?.takeIf { it < 4_000_000_000_000L }?.let { " (" + SimpleDateFormat("HH:mm", Locale("tr")).format(Date(it)) + "'e kadar)" } ?: ""), C.bad)
@@ -191,7 +191,7 @@ private fun ChatView(chat: Messages.Chat, list: List<Messages.Msg>, all: List<Me
         if (err.isNotEmpty()) Text(err, color = C.bad, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
         reply?.let { r ->
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -222,7 +222,7 @@ private fun ChatView(chat: Messages.Chat, list: List<Messages.Msg>, all: List<Me
 @Composable
 private fun Banner(text: String, color: androidx.compose.ui.graphics.Color) {
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.18f)).padding(10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.18f)).padding(10.dp),
     ) { Text(text, color = C.text, fontSize = 14.sp) }
 }
 

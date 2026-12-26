@@ -178,7 +178,7 @@ class WebActivity : ComponentActivity() {
             BarBtn("✕") { finish() }
             BarBtn("←") { if (web.canGoBack()) web.goBack() }
             Text(
-                "🌐 " + title.ifBlank { app.title }, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                "🌐 " + title.ifBlank { app.title }, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             )
             BarBtn("⟳") { if (url.isBlank() || (!pm && !app.allows(url))) web.loadUrl(app.startUrl()) else web.reload() }
@@ -192,7 +192,7 @@ class WebActivity : ComponentActivity() {
 
     @Composable
     private fun BarBtn(t: String, onClick: () -> Unit) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(t, color = C.text, fontSize = 20.sp)
         }
     }

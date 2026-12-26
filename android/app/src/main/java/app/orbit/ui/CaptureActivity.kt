@@ -115,7 +115,7 @@ class CaptureActivity : ComponentActivity() {
         setContent {
             OrbitTheme {
                 Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-                    Text(title, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
+                    Text(title, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(16.dp))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         AndroidView(factory = { ctx ->
                             PreviewView(ctx).also { previewView = it; bind() }
@@ -141,7 +141,7 @@ class CaptureActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             photos.toList().forEach { p ->
                                 val th = remember(p) { runCatching { BitmapFactory.decodeFile(p, BitmapFactory.Options().apply { inSampleSize = 8 }) }.getOrNull() }
-                                Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).background(C.surface2)) {
+                                Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2)) {
                                     th?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                                     Box(
                                         Modifier.align(Alignment.TopEnd).padding(2.dp).size(22.dp).clip(CircleShape).background(Color(0xCC000000))

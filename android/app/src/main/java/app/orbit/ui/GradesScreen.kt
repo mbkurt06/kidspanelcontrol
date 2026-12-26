@@ -90,7 +90,7 @@ fun GradesScreen() {
             onClick = { msg = null; adding = true },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = C.accent),
-        ) { Text("+ Not ekle", fontWeight = FontWeight.SemiBold) }
+        ) { Text("+ Not ekle", fontWeight = FontWeight.ExtraBold) }
         else if (lvl != null && st.loaded) Muted("Ebeveynin henüz ders eklemedi.")
     }
     val rejected = st.grades.filter { it.status == "rejected" }
@@ -100,10 +100,10 @@ fun GradesScreen() {
             val s = st.subjects.firstOrNull { it.id == g.subjectId }
             Row(Modifier.fillMaxWidth().clickable { formId = g.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${s?.name ?: "Ders"} · ${Grades.KIND_TEXT[g.kind]} · ${Grades.show(g.grade)}", color = C.text, fontWeight = FontWeight.SemiBold)
+                    Text("${s?.name ?: "Ders"} · ${Grades.KIND_TEXT[g.kind]} · ${Grades.show(g.grade)}", color = C.text, fontWeight = FontWeight.ExtraBold)
                     g.rejectNote?.let { Text("Ebeveynin: $it", color = C.warn, fontSize = 13.sp) }
                 }
-                Text("Düzelt", color = C.accent, fontWeight = FontWeight.SemiBold)
+                Text("Düzelt", color = C.accent, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -127,7 +127,7 @@ private fun GradeTable(st: Grades.State, lvl: Int, onTap: (Grades.Grade) -> Unit
                 subs.forEach { s ->
                     Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(parseColor(s.color)))
-                        Text(" ${s.name}", color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                        Text(" ${s.name}", color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1)
                     }
                 }
             }
@@ -283,7 +283,7 @@ private fun GradeForm(st: Grades.State, edit: Grades.Grade?, onClose: (String?) 
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = C.accent),
-            ) { Text(if (busy) "Gönderiliyor…" else "Gönder", fontWeight = FontWeight.SemiBold) }
+            ) { Text(if (busy) "Gönderiliyor…" else "Gönder", fontWeight = FontWeight.ExtraBold) }
         }
     }
 }

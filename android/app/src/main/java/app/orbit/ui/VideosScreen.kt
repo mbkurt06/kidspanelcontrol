@@ -86,7 +86,7 @@ internal fun VideoRow(vid: Videos.Video, st: Videos.State, open: Boolean, playin
     val removed = prog?.removed == true && !local
     val err = st.errors[vid.id]
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playing) C.surface2 else androidx.compose.ui.graphics.Color.Transparent)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (playing) C.surface2 else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(enabled = open && local, onClick = onPlay)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -182,17 +182,17 @@ fun VideosScreen() {
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable {
                         if (!open) Toast.makeText(ctx, lock, Toast.LENGTH_SHORT).show()
                         else openVideoList(ctx, l.id, null)
                     }.padding(vertical = 4.dp),
                 ) {
-                    Text("${l.emoji} ${l.name}", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${l.emoji} ${l.name}", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     val n = l.videos.count { it.id in st.local }
                     Muted(if (lock != null) lock else "${l.videos.size} video · $n telefonda", 12)
                 }
                 Text(if (expanded) "▴" else "▾", color = C.text, fontSize = 22.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { closed = if (expanded) closed + l.id else closed - l.id }.padding(horizontal = 14.dp, vertical = 6.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { closed = if (expanded) closed + l.id else closed - l.id }.padding(horizontal = 14.dp, vertical = 6.dp))
             }
             if (expanded) {
                 if (l.videos.isEmpty()) Muted("Bu listede video yok", 13)

@@ -207,7 +207,7 @@ private object SubjPrefs {
 
 @Composable
 private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.accent else C.surface2).clickable(onClick = onClick)
+    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) C.accent else C.surface2).clickable(onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 7.dp)) { Text(label, color = if (on) Color.White else C.text, fontSize = 13.sp) }
 }
 
@@ -234,7 +234,7 @@ fun SubjectScreen(code: String, onStart: (VRun) -> Unit, onPath: () -> Unit = {}
     if (ds == null) { Muted(note ?: "Yükleniyor…"); return }
     if (ds.isEmpty()) {
         Card { Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("📚 Kitap bekleniyor", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("📚 Kitap bekleniyor", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             Muted("Kitap eklenince konular, terim kartları ve sorular burada görünecek. (${subj.note})", 13)
         } }
         return
@@ -268,9 +268,9 @@ fun SubjectScreen(code: String, onStart: (VRun) -> Unit, onPath: () -> Unit = {}
         val list = modes(code).map { (k, l, d) -> Triple(k, l, d) to count(k, items) }.filter { it.second > 0 }
         for (row in list.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((m, n) in row) {
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(C.surface).border(1.dp, C.line, RoundedCornerShape(14.dp))
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(C.surface).border(1.dp, C.line, RoundedCornerShape(20.dp))
                     .clickable { start(m.first) }.padding(12.dp)) {
-                    Text(m.second, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(m.second, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                     Muted("${m.third} · $n", 11)
                 }
             }
@@ -294,13 +294,13 @@ fun SubjectScreen(code: String, onStart: (VRun) -> Unit, onPath: () -> Unit = {}
         for (d in list) Card(Modifier.clickable { open = d }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(d.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(d.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     val b = d.items.count { it.type == "begriff" }
                     val pct = if (d.done == 0) null else d.right * 100 / d.done
                     Muted((if (b > 0) "$b terim · " else "") + "${d.items.size} soru" + (pct?.let { " · %$it doğru" } ?: ""), 12)
                 }
                 val on = d.id in picked
-                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) C.accent else C.surface2).clickable { if (on) picked.remove(d.id) else picked.add(d.id) }
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.accent else C.surface2).clickable { if (on) picked.remove(d.id) else picked.add(d.id) }
                     .padding(horizontal = 10.dp, vertical = 6.dp)) { Text(if (on) "✓" else "+", color = if (on) Color.White else C.text, fontSize = 15.sp) }
             }
         }
@@ -334,9 +334,9 @@ private fun Head(d: JSONObject, label: String?, text: String, big: Boolean = fal
 @Composable
 private fun Verdict(f: Double, right: String? = null, sol: String? = null, math: Boolean = false) {
     Text(when { f >= 0.999 -> "✓ Doğru!"; f > 0 -> "≈ Kısmen doğru"; else -> "✗ Yanlış" },
-        color = when { f >= 0.999 -> C.good; f > 0 -> C.warn; else -> C.bad }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    if (f < 0.999 && !right.isNullOrBlank()) Text("Doğrusu: $right", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp)) {
+        color = when { f >= 0.999 -> C.good; f > 0 -> C.warn; else -> C.bad }, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+    if (f < 0.999 && !right.isNullOrBlank()) Text("Doğrusu: $right", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    sol?.takeIf { it.isNotBlank() }?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface2).padding(10.dp)) {
         Muted("Açıklama", 11); Spacer(Modifier.height(4.dp))
         if (math) MathSolution(it) else Text(it, color = C.text, fontSize = 14.sp)
     } }
@@ -398,7 +398,7 @@ private fun FlipB(q: VQ, onResult: (VAns) -> Unit) {
                 Muted("Cevap", 12)
                 if (termFront) {
                     Text(d.optString("term"), color = C.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
-                    Text(d.optString("def"), color = C.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(d.optString("def"), color = C.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
                 } else {
                     Text(d.optString("term"), color = C.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     d.optJSONArray("alt")?.strs()?.takeIf { it.isNotEmpty() }?.let { Muted("auch: " + it.joinToString(", "), 12) }
@@ -453,7 +453,7 @@ private fun WriteB(q: VQ, onResult: (VAns) -> Unit) {
 @Composable
 private fun Option(text: String, state: Int, enabled: Boolean, onClick: () -> Unit) {
     val bg = when (state) { 1 -> C.accent.copy(alpha = 0.3f); 2 -> C.good.copy(alpha = 0.3f); 3 -> C.bad.copy(alpha = 0.3f); else -> C.surface2 }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, if (state == 1) C.accent else C.line, RoundedCornerShape(12.dp))
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg).border(1.dp, if (state == 1) C.accent else C.line, RoundedCornerShape(16.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(12.dp)) { Text(text, color = C.text, fontSize = 16.sp) }
 }
 
@@ -488,11 +488,11 @@ private fun ChoiceQ(q: VQ, onResult: (VAns) -> Unit) {
                 val all = d.optJSONArray("options").strs()
                 if (why == null) emptyList() else opts.mapNotNull { (s, _) -> why.optString(all.indexOf(s)).takeIf { it.isNotBlank() }?.let { s to it } }
             }
-            if (notes.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (notes.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Muted("Seçenekler", 11)
                 for ((s, n) in notes) {
                     val ok = opts.firstOrNull { it.first == s }?.second == true
-                    Text((if (ok) "✓ " else "✗ ") + s, color = if (ok) C.good else C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text((if (ok) "✓ " else "✗ ") + s, color = if (ok) C.good else C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                     Text(n, color = C.muted, fontSize = 13.sp)
                 }
             }
@@ -552,11 +552,11 @@ private fun GapQ(q: VQ, onResult: (VAns) -> Unit) {
     val bank = remember(q.i) { if (d.has("bank")) (ans.map { it.first() } + d.optJSONArray("bank").strs()).distinctBy { it.trim().lowercase() }.shuffled() else emptyList() }
     QLayout(body = {
         Head(d, "Lückentext", if (q.method == "b_luecke") "Welcher Begriff fehlt?" else d.optString("q"))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.surface2).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(12.dp)) {
             Text(buildString { parts.forEachIndexed { k, p -> append(p); if (k < ans.size) append(" (${k + 1}) ____ ") } }, color = C.text, fontSize = 16.sp)
         }
         if (bank.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (w in bank) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.surface2).clickable(enabled = res == null) {
+            for (w in bank) Box(Modifier.clip(RoundedCornerShape(14.dp)).background(C.surface2).clickable(enabled = res == null) {
                 val k = inputs.indexOfFirst { it.isBlank() }; if (k >= 0) inputs[k] = w
             }.padding(horizontal = 10.dp, vertical = 6.dp)) { Text(w, color = C.text, fontSize = 14.sp) }
         }
@@ -588,7 +588,7 @@ private fun SeqQ(q: VQ, onResult: (VAns) -> Unit) {
         Head(d, subjMethodName("reihe"), d.optString("q").ifBlank { "Bring in die richtige Reihenfolge." })
         cur.forEachIndexed { k, s ->
             val good = done && s == right[k]
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (!done) C.surface2 else if (good) C.good.copy(alpha = 0.25f) else C.bad.copy(alpha = 0.25f)).padding(8.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (!done) C.surface2 else if (good) C.good.copy(alpha = 0.25f) else C.bad.copy(alpha = 0.25f)).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("${k + 1}.", color = C.muted, fontSize = 14.sp, modifier = Modifier.width(26.dp))
                 Column(Modifier.weight(1f)) {
@@ -623,13 +623,13 @@ private fun GroupQ(q: VQ, onResult: (VAns) -> Unit) {
     QLayout(body = {
         Head(d, "Zuordnen", d.optString("q").ifBlank { "Ordne zu." })
         its.forEachIndexed { k, x ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(x.optString("t"), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(x.optString("t"), color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     groups.forEachIndexed { g, name ->
                         val on = sel[k] == g
                         val col = when { done && g == x.optInt("g") -> C.good; done && on -> C.bad; on -> C.accent; else -> C.surface }
-                        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(col).clickable(enabled = !done) { sel[k] = g }
+                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(col).clickable(enabled = !done) { sel[k] = g }
                             .padding(horizontal = 10.dp, vertical = 6.dp)) { Text(name, color = if (on || done && g == x.optInt("g")) Color.White else C.text, fontSize = 13.sp) }
                     }
                 }
@@ -656,7 +656,7 @@ private fun LabelQ(q: VQ, onResult: (VAns) -> Unit) {
     fun score() = marks.indices.count { sel[it] == marks[it].optString("a") }.toDouble() / marks.size.coerceAtLeast(1)
     QLayout(body = {
         Head(d, subjMethodName("beschrift"), d.optString("q").ifBlank { "Beschrifte die markierten Stellen." }, img = false)
-        if (bmp != null) BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)) {
+        if (bmp != null) BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)) {
             val w = maxWidth; val h = w * (bmp.height.toFloat() / bmp.width.coerceAtLeast(1))
             Image(bmp, null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1)))
             marks.forEachIndexed { k, m ->
@@ -668,9 +668,9 @@ private fun LabelQ(q: VQ, onResult: (VAns) -> Unit) {
             }
         }
         marks.forEachIndexed { k, m ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.surface2).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${k + 1} → " + (sel[k] ?: "…") + if (done && sel[k] != m.optString("a")) "   ✗ ${m.optString("a")}" else if (done) "   ✓" else "",
-                    color = if (!done) C.text else if (sel[k] == m.optString("a")) C.good else C.bad, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    color = if (!done) C.text else if (sel[k] == m.optString("a")) C.good else C.bad, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 if (!done) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (l in labels) Chip(l, sel[k] == l) { sel[k] = l }
                 }
@@ -729,7 +729,7 @@ private fun FreeQ(q: VQ, onResult: (VAns) -> Unit) {
         Head(d, "Erklären", d.optString("q"))
         OutlinedTextField(input, { if (!sent) input = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
             label = { Text("Cevabın") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-        if (sent) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (sent) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (inTest) Muted("Bu soruyu ebeveynin puanlayacak.", 12)
             else {
                 Muted("Örnek cevap", 11); Text(d.optString("model"), color = C.text, fontSize = 15.sp)
@@ -768,17 +768,17 @@ fun SubjMatchQ(group: List<VQ>, onResult: (List<VAns>) -> Unit) {
             Column(Modifier.weight(0.4f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (q in left) {
                     val m = q.i in matched
-                    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp))
+                    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
                         .background(when { m -> C.good.copy(alpha = 0.25f); pickL == q.i -> C.accent.copy(alpha = 0.35f); else -> C.surface2 })
                         .clickable(enabled = !m) { pickL = q.i }.padding(8.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(q.data?.optString("term").orEmpty(), color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(q.data?.optString("term").orEmpty(), color = C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
             Column(Modifier.weight(0.6f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (q in right) {
                     val m = q.i in matched
-                    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp))
+                    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
                         .background(when { m -> C.good.copy(alpha = 0.25f); flash == q.i -> C.bad.copy(alpha = 0.35f); else -> C.surface2 })
                         .clickable(enabled = !m && pickL != null) {
                             val l = pickL ?: return@clickable

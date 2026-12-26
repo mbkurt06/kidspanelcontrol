@@ -90,8 +90,8 @@ private fun ReportDialog(q: VQ, t: Pair<String, String>, onClose: () -> Unit) {
                     REASONS.forEach { (k, name) ->
                         val sel = reason == k
                         Text(name, color = if (sel) C.text else C.muted, fontSize = 13.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (sel) C.accent.copy(alpha = 0.35f) else C.surface2)
-                                .border(1.dp, if (sel) C.accent else C.line, RoundedCornerShape(14.dp))
+                            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (sel) C.accent.copy(alpha = 0.35f) else C.surface2)
+                                .border(1.dp, if (sel) C.accent else C.line, RoundedCornerShape(20.dp))
                                 .clickable { reason = k; error = "" }.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                 }

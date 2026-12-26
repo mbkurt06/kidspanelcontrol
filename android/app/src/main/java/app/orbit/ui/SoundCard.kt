@@ -137,8 +137,8 @@ private fun SoundSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun SmallSquare(t: String, click: () -> Unit) {
     Box(
-        Modifier.size(width = 40.dp, height = 34.dp).clip(RoundedCornerShape(10.dp)).background(C.surface2)
-            .border(1.dp, C.line, RoundedCornerShape(10.dp)).clickable(onClick = click),
+        Modifier.size(width = 40.dp, height = 34.dp).clip(RoundedCornerShape(14.dp)).background(C.surface2)
+            .border(1.dp, C.line, RoundedCornerShape(14.dp)).clickable(onClick = click),
         contentAlignment = Alignment.Center,
     ) { Text(t, color = C.text, fontSize = 20.sp) }
 }
@@ -146,9 +146,9 @@ private fun SmallSquare(t: String, click: () -> Unit) {
 @Composable
 private fun SoundButton(icon: String, label: String, on: Boolean, modifier: Modifier, enabled: Boolean = true, click: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(14.dp))
+        modifier.clip(RoundedCornerShape(20.dp))
             .background(if (on) C.accent.copy(alpha = 0.2f) else C.surface2)
-            .border(1.dp, if (on) C.accent else C.line, RoundedCornerShape(14.dp))
+            .border(1.dp, if (on) C.accent else C.line, RoundedCornerShape(20.dp))
             .clickable(enabled = enabled, onClick = click)
             .padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

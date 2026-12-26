@@ -39,25 +39,25 @@ fun ContactsCard() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Card {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { closed = !closed; Contacts.collapsed = closed }.padding(vertical = 2.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { closed = !closed; Contacts.collapsed = closed }.padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("📇 Kişiler", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("📇 Kişiler", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Text(if (closed) "▾" else "▴", color = C.muted, fontSize = 20.sp)
         }
         if (!closed) for (c in list) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { big = c }.padding(vertical = 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { big = c }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(c.emoji, fontSize = 20.sp, modifier = Modifier.width(34.dp))
                 Text(c.name, color = C.text, fontSize = 15.sp, modifier = Modifier.width(90.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(c.value, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(c.value, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // Numaraysa tek dokunuşla ara (telefon kilitliyken de; panelde Kilit → "Aramalar açık" gerekir)
                 phoneNumber(c.value)?.let { n ->
                     Text(
                         "📞", fontSize = 20.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(C.good.copy(alpha = 0.18f))
+                        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(C.good.copy(alpha = 0.18f))
                             .clickable { dial(ctx, n) }.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }

@@ -228,7 +228,7 @@ fun VaultScreen(onCancel: () -> Unit, onWifi: () -> Unit = {}) {
                 val showWifiPass = app.orbit.data.Wifi.settings.value.showPasswords
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("📶 Wi-Fi ağları (${wifi.size})", color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                        Text("📶 Wi-Fi ağları (${wifi.size})", color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
                         TextButton(onClick = onWifi) { Text("Wi-Fi") }
                     }
                     OutlinedButton(onClick = { scanFor = "" }, modifier = Modifier.fillMaxWidth()) { Text("📷 QR ile ağ ekle") }
@@ -292,7 +292,7 @@ fun VaultScreen(onCancel: () -> Unit, onWifi: () -> Unit = {}) {
                     Card {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (x.pkg.isNotEmpty()) { AppIcon(x.pkg, 30.dp); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)) }
-                            Text(x.app, color = C.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                            Text(x.app, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
                         }
                         if (x.url.isNotEmpty() || x.pkg.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (x.url.isNotEmpty()) TextButton(onClick = { opened(openUrl(ctx, x.url)) }) { Text("🌐 " + x.url.removePrefix("https://").removePrefix("http://").take(28)) }

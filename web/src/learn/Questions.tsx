@@ -138,7 +138,7 @@ function Flip({ q, api }: P) {
   const x = out ? out * 640 : dx;
   const yes = Math.max(0, Math.min(1, x / 110));
   const no = Math.max(0, Math.min(1, -x / 110));
-  const size = (t: string) => (t.length > 60 ? "1.15em" : t.length > 28 ? "1.45em" : "2.1em");
+  const size = (t: string) => (t.length > 110 ? "1em" : t.length > 60 ? "1.15em" : t.length > 28 ? "1.4em" : "2.1em");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 22, paddingTop: 4 }}>
       <div className="lx-deck">
@@ -155,13 +155,15 @@ function Flip({ q, api }: P) {
           <div className="lx-fcard" style={{ transform: `rotateY(${flip ? 180 : 0}deg)` }}>
             <div className="lx-face front">
               <span className="lx-face-tag">{card ? "🇩🇪 Almanca" : "📘 Tanım"}</span>
-              <span style={{ fontSize: size(front), fontWeight: 900, lineHeight: 1.25 }}>{front}</span>
+              <div className="lx-face-body"><span style={{ fontSize: size(front), fontWeight: 900, lineHeight: 1.25 }}>{front}</span></div>
               <span className="lx-face-hint">↻ Çevirmek için dokun</span>
             </div>
             <div className="lx-face back">
               <span className="lx-face-tag">{card ? "🇫🇷 Fransızca" : "💡 Kavram"}</span>
-              <span style={{ fontSize: size(back), fontWeight: 900, lineHeight: 1.2 }}>{back}</span>
-              {ex && <span style={{ fontSize: "0.95em", fontWeight: 700, opacity: 0.92, lineHeight: 1.4 }}>{ex}</span>}
+              <div className="lx-face-body">
+                <span style={{ fontSize: size(back), fontWeight: 900, lineHeight: 1.2 }}>{back}</span>
+                {ex && <span style={{ fontSize: "0.95em", fontWeight: 700, opacity: 0.92, lineHeight: 1.4 }}>{ex}</span>}
+              </div>
               <span className="lx-face-hint">Biliyor muydun?</span>
             </div>
           </div>

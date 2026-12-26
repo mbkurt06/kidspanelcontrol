@@ -148,13 +148,13 @@
 
 
 /* Kaydırmalı kartlar */
-.lx-deck { position: relative; height: min(52dvh, 430px); perspective: 1400px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lx-deck { position: relative; height: clamp(320px, calc(var(--app-h, 100vh) * 0.52), 430px); perspective: 1400px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .lx-deck-under { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(150deg, #5B4BD8, #3C63D8); transform: translateY(14px) scale(0.93); opacity: 0.55; }
 .lx-deck-under.two { transform: translateY(28px) scale(0.86); opacity: 0.3; }
 .lx-drag { position: absolute; inset: 0; cursor: grab; }
 .lx-drag:active { cursor: grabbing; }
 .lx-fcard { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.lx-face { position: absolute; inset: 0; border-radius: 30px; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px 24px; text-align: center; color: #FFFFFF; overflow: hidden; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+.lx-face { position: absolute; inset: 0; border-radius: 30px; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 62px 22px 52px; text-align: center; color: #FFFFFF; overflow: hidden; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
 .lx-face::before, .lx-face::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; }
 .lx-face::before { width: 220px; height: 220px; right: -70px; top: -70px; background: rgba(255, 255, 255, 0.14); }
 .lx-face::after { width: 140px; height: 140px; left: -50px; bottom: -40px; background: rgba(255, 255, 255, 0.10); }
@@ -192,3 +192,6 @@ html:has(.lx), body:has(.lx) { height: var(--app-h, 100%); overflow: hidden; ove
 
 /* Orbit uygulamasının içinde: alt menü Orbit'in, sayfa altta boşluk bırakmaz */
 .lx.embedded { height: 100%; }
+
+/* Uzun tanım: kart içinde kaydırılır, etiket/ipucuyla çakışmaz */
+.lx-face-body { max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; hyphens: auto; }

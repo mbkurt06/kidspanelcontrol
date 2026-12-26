@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             OrbitTheme {
-                Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
+                Column(Modifier.fillMaxSize().orbitBg().safeDrawingPadding()) {
                     if (paired) OrbitHome(request) else PairScreen(onPaired = {
                         paired = true
                         ensureNotifications()

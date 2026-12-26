@@ -1,18 +1,19 @@
 :root {
-  --bg: #0f1224;
-  --surface: #171b33;
-  --surface-2: #1f2442;
-  --line: #2b3157;
-  --text: #eef0ff;
-  --muted: #9aa0c3;
-  --accent: #7c5cff;
-  --accent-2: #4f7cff;
-  --good: #2bb673;
-  --warn: #f2b134;
-  --bad: #ff5d6c;
-  --radius: 16px;
+  --bg: #10131F;
+  --surface: rgba(26, 31, 51, 0.92);
+  --surface-2: #242A42;
+  --line: #2E3552;
+  --text: #F2F4FA;
+  --muted: #A3AAC2;
+  --accent: #8C6BFF;
+  --accent-2: #6E9BFF;
+  --good: #5FCB7A;
+  --warn: #FFC857;
+  --bad: #F2706B;
+  --radius: 20px;
+  --app-bg: radial-gradient(circle at 85% 30%, rgba(58, 45, 122, 0.75) 0, rgba(58, 45, 122, 0) 45%), radial-gradient(circle at 10% 85%, rgba(30, 78, 107, 0.6) 0, rgba(30, 78, 107, 0) 45%), linear-gradient(180deg, #1A1640 0%, #121A3A 55%, #0F2233 100%);
   color-scheme: dark;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  font-family: Nunito, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -20,6 +21,7 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #f4f5fb;
+    --app-bg: linear-gradient(180deg, #ECE8FF 0%, #E2ECFF 100%);
     --surface: #ffffff;
     --surface-2: #eef0f8;
     --line: #e1e4f0;
@@ -30,6 +32,7 @@
 }
 :root[data-theme="light"] {
   --bg: #f4f5fb;
+  --app-bg: linear-gradient(180deg, #ECE8FF 0%, #E2ECFF 100%);
   --surface: #ffffff;
   --surface-2: #eef0f8;
   --line: #e1e4f0;
@@ -46,6 +49,8 @@ html,
 body {
   margin: 0;
   background: var(--bg);
+  background-image: var(--app-bg);
+  background-attachment: fixed;
   color: var(--text);
   min-height: 100%;
 }
@@ -2153,7 +2158,9 @@ code.copy { cursor: pointer; word-break: break-all; background: var(--surface-2)
   position: sticky;
   top: 0;
   z-index: 20;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   padding-top: calc(env(safe-area-inset-top) + 10px);
   padding-bottom: 8px;
   margin-left: -16px;

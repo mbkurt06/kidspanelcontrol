@@ -45,21 +45,32 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 
 object C {
-    val bg = Color(0xFF0F1224)
-    val surface = Color(0xFF171B33)
-    val surface2 = Color(0xFF1F2442)
-    val line = Color(0xFF2B3157)
-    val text = Color(0xFFEEF0FF)
-    val muted = Color(0xFF9AA0C3)
-    val accent = Color(0xFF7C5CFF)
-    val blue = Color(0xFF4F7CFF)
-    val good = Color(0xFF2BB673)
-    val warn = Color(0xFFF2B134)
-    val bad = Color(0xFFFF5D6C)
+    val bg = Color(0xFF10131F)
+    val surface = Color(0xEB1A1F33)
+    val surface2 = Color(0xFF242A42)
+    val line = Color(0xFF2E3552)
+    val text = Color(0xFFF2F4FA)
+    val muted = Color(0xFFA3AAC2)
+    val accent = Color(0xFF8C6BFF)
+    val blue = Color(0xFF6E9BFF)
+    val good = Color(0xFF5FCB7A)
+    val warn = Color(0xFFFFC857)
+    val bad = Color(0xFFF2706B)
+    val coral = Color(0xFFF2706B)
+    val teal = Color(0xFF46C2B4)
+}
+
+/** Canlı uzay arka planı (Dersler modülüyle aynı) */
+fun Modifier.orbitBg(): Modifier = this.drawBehind {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF1A1640), Color(0xFF121A3A), Color(0xFF0F2233))))
+    drawRect(Brush.radialGradient(listOf(Color(0xAA3A2D7A), Color(0x003A2D7A)), center = Offset(size.width * 0.85f, size.height * 0.35f), radius = size.width * 0.75f))
+    drawRect(Brush.radialGradient(listOf(Color(0x991E4E6B), Color(0x001E4E6B)), center = Offset(size.width * 0.1f, size.height * 0.85f), radius = size.width * 0.8f))
 }
 
 @Composable
@@ -84,9 +95,9 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(C.surface)
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) { content() }
 }

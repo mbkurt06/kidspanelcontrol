@@ -128,7 +128,7 @@ class VaultActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         Column(
-            Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().orbitBg().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

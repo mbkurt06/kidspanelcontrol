@@ -64,7 +64,7 @@ class AlarmActivity : ComponentActivity() {
         setContent {
             OrbitTheme {
                 Column(
-                    Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().padding(24.dp),
+                    Modifier.fillMaxSize().orbitBg().safeDrawingPadding().padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

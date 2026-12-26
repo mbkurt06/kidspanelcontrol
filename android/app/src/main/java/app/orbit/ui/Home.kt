@@ -201,7 +201,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().background(C.bg)) {
+        Column(Modifier.fillMaxSize().orbitBg()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).clickable { scope.launch { drawer.open() } },

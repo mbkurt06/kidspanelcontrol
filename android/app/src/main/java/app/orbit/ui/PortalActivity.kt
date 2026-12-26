@@ -56,7 +56,7 @@ class PortalActivity : ComponentActivity() {
                     if (st.validated && !st.captive) { done = true; delay(1500); finish() }
                 }
                 LaunchedEffect(Unit) { delay(5 * 60_000L); finish() }
-                Column(Modifier.fillMaxSize().background(C.bg)) {
+                Column(Modifier.fillMaxSize().orbitBg()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("📶 ${st.ssid ?: "Wi-Fi"}", color = C.text, fontSize = 17.sp)

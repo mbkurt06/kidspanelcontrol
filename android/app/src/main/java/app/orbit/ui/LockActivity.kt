@@ -82,7 +82,7 @@ private fun LockScreen(reason: String, pkg: String?, onHome: () -> Unit) {
         ?: app.orbit.data.Store.rules().apps[p]?.label }
 
     Column(
-        Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().orbitBg().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

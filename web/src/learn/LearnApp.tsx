@@ -1,0 +1,481 @@
+import { type CSSProperties, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useFamily } from "../lib/family";
+import { MathPara, MathSolution } from "../components/MathText";
+import "./learn.css";
+import { SUBJECTS, buildLesson, loadCards, loadDecks, loadItems, loadStars, subjectOf, type Card, type Deck, type Item } from "./data";
+import { Question, SELF_FINISH, TEACHING, TYPE_LABEL, questionTitle, type QItem, type Result } from "./Questions";
+
+/* ================= ayarlar ================= */
+type Settings = { theme: "system" | "light" | "dark"; path: "list" | "yol"; scale: number; bg: "plain" | "space" | "ocean" | "forest" | "photo"; accent: string; sound: boolean; reduce: boolean; child: string | null };
+const DEF: Settings = { theme: "dark", path: "yol", scale: 1, bg: "space", accent: "#6E9BFF", sound: true, reduce: false, child: null };
+const KEY = "orbit.learn.settings";
+const PHOTO = "orbit.learn.photo";
+function loadSettings(): Settings { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEF; } }
+const Ctx = createContext<{ s: Settings; set: (p: Partial<Settings>) => void; photo: string | null; setPhoto: (v: string | null) => void; dark: boolean }>(null!);
+const useS = () => useContext(Ctx);
+
+const SCALES = [0.9, 1, 1.12, 1.25];
+const SCALE_NAMES = ["Küçük", "Normal", "Büyük", "Çok büyük"];
+const ACCENTS = ["#6E9BFF", "#F2706B", "#5FCB7A", "#A98BFF", "#FFC857"];
+const BGS: Record<string, { dark: string; light: string; name: string }> = {
+  plain: { dark: "none", light: "none", name: "Düz" },
+  space: { dark: "radial-gradient(circle at 85% 40%, #3A2D7A 0, rgba(58,45,122,0) 38%), radial-gradient(circle at 10% 80%, #1E4E6B 0, rgba(30,78,107,0) 40%), linear-gradient(180deg, #1A1640 0%, #121A3A 55%, #0F2233 100%)", light: "linear-gradient(180deg, #ECE8FF 0%, #E2ECFF 100%)", name: "Uzay" },
+  ocean: { dark: "linear-gradient(180deg, #164B63 0%, #0E2233 100%)", light: "linear-gradient(180deg, #DDF2F8 0%, #C9E7F0 100%)", name: "Okyanus" },
+  forest: { dark: "linear-gradient(180deg, #1F4A33 0%, #0F2219 100%)", light: "linear-gradient(180deg, #E4F5E7 0%, #CFE9D5 100%)", name: "Orman" },
+};
+const HERO: Record<string, string> = {
+  fr: "radial-gradient(circle at 92% 0%, rgba(255,200,87,0.55) 0, rgba(255,200,87,0) 45%), linear-gradient(135deg, #C93C36 0%, #A8335A 55%, #6E2A7A 100%)",
+  math: "radial-gradient(circle at 92% 0%, rgba(120,230,255,0.45) 0, rgba(120,230,255,0) 45%), linear-gradient(135deg, #2F5BD3 0%, #3B3FB0 55%, #4A2A8A 100%)",
+  bio: "radial-gradient(circle at 92% 0%, rgba(255,230,120,0.45) 0, rgba(255,230,120,0) 45%), linear-gradient(135deg, #1F8A4C 0%, #17705E 55%, #155866 100%)",
+  en: "radial-gradient(circle at 92% 0%, rgba(255,255,255,0.35) 0, rgba(255,255,255,0) 45%), linear-gradient(135deg, #168F86 0%, #1B6F8C 100%)",
+  de: "radial-gradient(circle at 92% 0%, rgba(255,255,255,0.35) 0, rgba(255,255,255,0) 45%), linear-gradient(135deg, #B9771A 0%, #9A4F1E 100%)",
+};
+
+/* ================= veri ================= */
+type Store = { decks: Deck[]; stars: Record<string, number>; loading: boolean; reloadStars: () => void };
+const DataCtx = createContext<Store>(null!);
+const useData = () => useContext(DataCtx);
+
+const I = ({ d, size = 24, sw = 2, fill = "none", color = "currentColor" }: { d: string; size?: number; sw?: number; fill?: string; color?: string }) =>
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={fill === "none" ? color : "none"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const IC = {
+  back: "M15 6l-6 6 6 6", close: "M6 6l12 12M18 6L6 18", play: "M8 5l11 7-11 7z", check: "M5 12l5 5 9-10",
+  lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z", book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5",
+  gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
+  exit: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10", bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z",
+  trophy: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3", camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
+  up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", arrow: "M5 12h14M13 6l6 6-6 6",
+};
+
+/* ================= kök ================= */
+export default function LearnApp() {
+  const fam = useFamily();
+  const [s, setS] = useState<Settings>(loadSettings);
+  const [photo, setPhotoState] = useState<string | null>(() => { try { return localStorage.getItem(PHOTO); } catch { return null; } });
+  const set = (p: Partial<Settings>) => setS((o) => { const n = { ...o, ...p }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* yoksay */ } return n; });
+  const setPhoto = (v: string | null) => { setPhotoState(v); try { v ? localStorage.setItem(PHOTO, v) : localStorage.removeItem(PHOTO); } catch { /* kota */ } };
+  const sysDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  const dark = s.theme === "dark" || (s.theme === "system" && !!sysDark);
+
+  const childId = s.child && fam.children.some((c) => c.id === s.child) ? s.child : (fam.children.find((c) => !c.is_test)?.id ?? fam.children[0]?.id ?? null);
+  const [decks, setDecks] = useState<Deck[]>([]);
+  const [stars, setStars] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const familyId = fam.familyId;
+  useEffect(() => { if (!familyId) return; loadDecks(familyId).then((d) => { setDecks(d); setLoading(false); }); }, [familyId]);
+  const reloadStars = () => { loadStars(childId, decks.map((d) => d.id)).then(setStars); };
+  useEffect(reloadStars, [childId, decks.length]);
+
+  const style = { "--scale": String(SCALES[s.scale] ?? 1), "--primary": s.accent } as CSSProperties;
+  return (
+    <Ctx.Provider value={{ s: { ...s, child: childId }, set, photo, setPhoto, dark }}>
+      <DataCtx.Provider value={{ decks, stars, loading, reloadStars }}>
+        <div className={"lx" + (dark ? "" : " light") + (s.reduce ? " nomotion" : "")} style={style}>
+          <div className="lx-app">
+            <Routes>
+              <Route index element={<Home />} />
+              <Route path="s/:code" element={<SubjectScreen />} />
+              <Route path="run/:deck" element={<Runner />} />
+              <Route path="settings" element={<SettingsScreen />} />
+            </Routes>
+          </div>
+        </div>
+      </DataCtx.Provider>
+    </Ctx.Provider>
+  );
+}
+
+function Background({ on = true }: { on?: boolean }) {
+  const { s, photo, dark } = useS();
+  if (!on || s.bg === "plain") return null;
+  if (s.bg === "photo" && photo) return <div className="lx-bgimg photo" style={{ backgroundImage: `url(${photo})` }} />;
+  const b = BGS[s.bg] ?? BGS.plain;
+  return <div className="lx-bgimg" style={{ background: dark ? b.dark : b.light }} />;
+}
+
+function Nav({ on }: { on: "home" | "settings" }) {
+  const nav = useNavigate();
+  return (
+    <nav className="lx-nav">
+      <Link to="/learn" className={on === "home" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.book} /></span>Dersler</Link>
+      <Link to="/learn/settings" className={on === "settings" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.gear} /></span>Ayarlar</Link>
+      <button onClick={() => nav("/lessons")}><span className="lx-nav-pill"><I d={IC.exit} /></span>Panele dön</button>
+    </nav>
+  );
+}
+
+function PreviewNote() {
+  return <div className="lx-banner" style={{ position: "relative" }}>Önizleme: çocuğun gördüğü ekran. Burada verdiğin cevaplar kaydedilmez.</div>;
+}
+
+/* ================= Dersler ================= */
+function Home() {
+  const { s, set } = useS();
+  const fam = useFamily();
+  const { decks, stars, loading } = useData();
+  const nav = useNavigate();
+  const child = fam.children.find((c) => c.id === s.child);
+  const bySub = (code: string) => decks.filter((d) => d.subject === code);
+  const next = useMemo(() => {
+    for (const sub of SUBJECTS) { const d = bySub(sub.code).find((x) => (stars[x.id] ?? 0) === 0); if (d) return { sub, d }; }
+    return null;
+  }, [decks, stars]);
+  return (
+    <>
+      <Background />
+      <div className="lx-scroll">
+        <div className="lx-top">
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <select className="lx-select" value={s.child ?? ""} onChange={(e) => set({ child: e.target.value })} aria-label="Hangi çocuk">
+              {fam.children.map((c) => <option key={c.id} value={c.id}>Merhaba {c.name}</option>)}
+            </select>
+            <h1 className="lx-h1">Dersler</h1>
+          </div>
+          {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}
+        </div>
+        <PreviewNote />
+        {next && (
+          <div className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
+            <button className="lx-today" style={{ width: "100%", border: 0, textAlign: "left", color: "var(--text)" }} onClick={() => nav(`/learn/run/${next.d.id}`)}>
+              <span className="lx-today-ic" style={{ background: next.sub.color }}><I d={IC.play} fill="#10131F" size={26} /></span>
+              <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
+                <span className="lx-over" style={{ color: "var(--on-primary-c)" }}>Bugün senin için</span>
+                <span style={{ fontSize: "1.06em", fontWeight: 800 }}>{next.sub.name} · {next.d.name}</span>
+              </span>
+            </button>
+          </div>
+        )}
+        <div className="lx-pad" style={{ padding: "20px 20px 8px", display: "flex", justifyContent: "space-between", alignItems: "baseline", position: "relative" }}>
+          <h2 className="lx-h2">Tüm dersler</h2>
+          {loading && <span className="lx-small lx-muted">yükleniyor…</span>}
+        </div>
+        <div className="lx-pad lx-grid" style={{ position: "relative" }}>
+          {SUBJECTS.map((sub) => {
+            const list = bySub(sub.code);
+            const done = list.filter((d) => (stars[d.id] ?? 0) > 0).length;
+            const has = list.length > 0;
+            return (
+              <button key={sub.code} className="lx-tile" disabled={!has} style={{ opacity: has ? 1 : 0.5, color: "var(--text)" }} onClick={() => nav(`/learn/s/${sub.code}`)}>
+                <span className="lx-tile-row">
+                  <span className="lx-tile-ic" style={{ background: sub.color }}><I d={sub.icon} size={20} sw={2.2} color="#10131F" /></span>
+                  <span className="lx-tile-name">{sub.name}</span>
+                </span>
+                <span className="lx-bar"><span style={{ width: has ? `${Math.round((done / list.length) * 100)}%` : 0, background: sub.color }} /></span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <Nav on="home" />
+    </>
+  );
+}
+
+/* ================= Ders içi ================= */
+const unitName = (code: string, n: number | null) => (n == null ? "Diğer" : code === "fr" || code === "en" ? `Unité ${n}` : `Kapitel ${n}`);
+
+function SubjectScreen() {
+  const { code = "" } = useParams();
+  const { s } = useS();
+  const { decks, stars } = useData();
+  const nav = useNavigate();
+  const sub = subjectOf(code);
+  const list = decks.filter((d) => d.subject === code);
+  const [tab, setTab] = useState<"path" | "topics" | "tests">("path");
+  const firstOpen = list.find((d) => (stars[d.id] ?? 0) === 0) ?? list[0];
+  const units = useMemo(() => {
+    const m = new Map<string, Deck[]>();
+    list.forEach((d) => { const k = String(d.unit_no ?? "x"); m.set(k, [...(m.get(k) ?? []), d]); });
+    return [...m.values()];
+  }, [list]);
+  const book = list.find((d) => d.book)?.book;
+  const doneCount = list.filter((d) => (stars[d.id] ?? 0) > 0).length;
+  return (
+    <>
+      <Background on={tab === "path"} />
+      <div className="lx-hero" style={{ background: HERO[code] ?? HERO.math }}>
+        <svg aria-hidden="true" width="300" height="130" viewBox="0 0 300 130" style={{ position: "absolute", right: 0, top: 0, pointerEvents: "none" }}><g fill="none" stroke="#FFFFFF" strokeOpacity="0.16" strokeWidth="2"><circle cx="270" cy="24" r="44" /><circle cx="270" cy="24" r="68" /><path d="M150 112c20-18 40-18 60 0s40 18 60 0" /></g></svg>
+        <div className="lx-hero-row">
+          <button className="lx-round" aria-label="Geri" onClick={() => nav("/learn")}><I d={IC.back} size={20} sw={2.4} /></button>
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <h1 style={{ margin: 0, fontSize: "1.4em", fontWeight: 800, lineHeight: 1.15 }}>{sub.name}</h1>
+            <span style={{ fontSize: "0.8125em", fontWeight: 700, opacity: 0.9, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{book ?? ""}</span>
+          </div>
+          <span className="lx-hero-pill">{doneCount}/{list.length} konu</span>
+        </div>
+        {firstOpen && s.path === "list" && tab === "path" && (
+          <button className="lx-cta" style={{ color: "#2A2140" }} onClick={() => nav(`/learn/run/${firstOpen.id}`)}>
+            <I d={IC.play} fill="#2A2140" size={18} /> Devam et · {firstOpen.name}
+          </button>
+        )}
+      </div>
+      <div style={{ flex: "none", position: "relative", padding: "12px 20px 4px" }}>
+        <div className="lx-tabs" role="tablist" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", background: tab === "path" && s.bg !== "plain" ? "rgba(16,19,31,0.55)" : undefined }}>
+          {([["path", "Öğrenme yolu"], ["topics", "Konular"], ["tests", "Testler"]] as const).map(([k, l]) =>
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+        </div>
+      </div>
+      <div className="lx-scroll" style={{ paddingBottom: 96 }}>
+        {tab === "path" && units.map((u, ui) => s.path === "yol"
+          ? <PathYol key={ui} code={code} decks={u} stars={stars} firstOpen={firstOpen?.id} />
+          : <PathList key={ui} code={code} decks={u} stars={stars} firstOpen={firstOpen?.id} />)}
+        {tab === "topics" && <div className="lx-pad" style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 12 }}>
+          {list.map((d) => <Link key={d.id} to={`/learn/run/${d.id}?mode=all`} className="lx-row">
+            <span className="lx-row-ic" style={{ background: "var(--surface2)" }}><I d={IC.book} size={20} /></span>
+            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}><span className="lx-row-t">{d.name}</span><span className="lx-small lx-muted">{unitName(code, d.unit_no)} · tüm kartlar ve sorular</span></span>
+          </Link>)}
+        </div>}
+        {tab === "tests" && <div className="lx-pad" style={{ paddingTop: 16 }}>
+          <div className="lx-card" style={{ lineHeight: 1.5 }}>Testleri panelden oluşturup görev olarak verirsin; çocuk onları Görevler'den çözer. Burada konuları ve soruları önizleyebilirsin.</div>
+        </div>}
+      </div>
+      <Nav on="home" />
+    </>
+  );
+}
+
+const Stars = ({ n }: { n: number }) => <span className="lx-stars">{[0, 1, 2].map((i) => <span key={i} style={{ color: i < n ? "#FFC857" : "var(--faint)", opacity: i < n ? 1 : 0.5 }}>★</span>)}</span>;
+
+function PathList({ code, decks, stars, firstOpen }: { code: string; decks: Deck[]; stars: Record<string, number>; firstOpen?: string }) {
+  const sub = subjectOf(code);
+  return (
+    <div className="lx-pad" style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 12, position: "relative" }}>
+      <span className="lx-over">{unitName(code, decks[0]?.unit_no ?? null)}</span>
+      {decks.map((d) => {
+        const n = stars[d.id] ?? 0; const now = d.id === firstOpen; const locked = !n && !now;
+        return (
+          <Link key={d.id} to={`/learn/run/${d.id}`} className={"lx-row" + (now ? " now" : locked ? " locked" : "")} style={{ "--accent": sub.color } as CSSProperties}>
+            <span className="lx-row-ic" style={{ background: n ? "var(--good)" : now ? sub.color : "var(--surface2)" }}>
+              {n ? <I d={IC.check} size={22} sw={2.6} color="#10131F" /> : now ? <I d={IC.play} fill="#10131F" size={20} /> : <I d={IC.lock} size={18} color="var(--faint)" />}
+            </span>
+            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+              <span className="lx-row-t" style={{ color: locked ? "var(--muted)" : undefined }}>{d.name}</span>
+              <span className="lx-small" style={{ color: now ? sub.color : "var(--muted)" }}>{now ? "Sıradaki konu" : n ? "Tamamlandı" : "Kilitli · önizlemede açılabilir"}</span>
+            </span>
+            {(n > 0 || now) && <Stars n={n} />}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function PathYol({ code, decks, stars, firstOpen }: { code: string; decks: Deck[]; stars: Record<string, number>; firstOpen?: string }) {
+  const sub = subjectOf(code);
+  const nav = useNavigate();
+  const OFF = [105, 185, 105, 25];
+  const STEP = 141; const W = 350;
+  const pts = decks.map((_, i) => ({ x: OFF[i % 4] + 60, y: 14 + i * STEP + 46 }));
+  const d = pts.map((p, i) => (i === 0 ? `M${p.x} ${p.y}` : `C ${pts[i - 1].x} ${pts[i - 1].y + 70}, ${p.x} ${p.y - 70}, ${p.x} ${p.y}`)).join(" ");
+  return (
+    <div style={{ position: "relative", padding: "12px 20px 0" }}>
+      <div className="lx-unit" style={{ position: "relative" }}><span className="lx-over" style={{ color: "#F6B3AE" }}>{unitName(code, decks[0]?.unit_no ?? null)}</span></div>
+      <div className="lx-path" style={{ padding: "14px 0 10px" }}>
+        <svg aria-hidden="true" width={W} height={decks.length * STEP} viewBox={`0 0 ${W} ${decks.length * STEP}`} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+          <path d={d} fill="none" stroke="#FFFFFF" strokeOpacity="0.2" strokeWidth="6" strokeDasharray="2 14" strokeLinecap="round" />
+        </svg>
+        {decks.map((dk, i) => {
+          const n = stars[dk.id] ?? 0; const now = dk.id === firstOpen; const goal = /test|teste dich/i.test(dk.name);
+          return (
+            <button key={dk.id} className="lx-node" style={{ marginLeft: OFF[i % 4], height: STEP - 14, position: "relative" }} onClick={() => nav(`/learn/run/${dk.id}`)}>
+              <span style={{ width: 92, height: 92, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+                {now ? (
+                  <span style={{ width: 92, height: 92, borderRadius: 46, background: `conic-gradient(#FFC857 0 ${Math.max(8, n * 33)}%, rgba(255,255,255,0.16) 0 100%)`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <span style={{ width: 78, height: 78, borderRadius: 39, background: "#151933", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <span style={{ width: 68, height: 68, borderRadius: 34, background: `radial-gradient(circle at 35% 28%, #FFFFFF88 0, ${sub.color} 45%, ${sub.color} 100%)`, boxShadow: "0 5px 0 rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={IC.play} fill="#FFFFFF" size={28} /></span>
+                    </span>
+                  </span>
+                ) : n > 0 ? (
+                  <span style={{ position: "relative", width: 68, height: 68, borderRadius: 34, background: "radial-gradient(circle at 35% 28%, #A6F5B8 0, #55C873 45%, #2F9E52 100%)", boxShadow: "0 6px 0 #237A3F", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <I d={IC.check} size={30} sw={3} color="#FFFFFF" />
+                    <span style={{ position: "absolute", bottom: -8, left: "50%", transform: "translateX(-50%)", padding: "1px 6px", borderRadius: 9, background: "#10131F", fontSize: 11, lineHeight: "16px" }}><Stars n={n} /></span>
+                  </span>
+                ) : goal ? (
+                  <span style={{ width: 64, height: 64, borderRadius: 20, transform: "rotate(45deg)", background: "rgba(255,200,87,0.12)", border: "2px solid rgba(255,200,87,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}><span style={{ transform: "rotate(-45deg)", display: "flex" }}><I d={IC.trophy} size={26} color="#FFC857" sw={2.2} /></span></span>
+                ) : (
+                  <span style={{ width: 64, height: 64, borderRadius: 32, background: "rgba(255,255,255,0.08)", border: "2px solid rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={IC.lock} size={22} color="#B9C0D8" sw={2.2} /></span>
+                )}
+              </span>
+              <span className="lx-node-lbl" title={dk.name}>{dk.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ================= Soru akışı ================= */
+function Runner() {
+  const { deck: deckId = "" } = useParams();
+  const [sp] = useSearchParams();
+  const all = sp.get("mode") === "all";
+  const { decks } = useData();
+  const nav = useNavigate();
+  const deck = decks.find((d) => d.id === deckId);
+  const code = deck?.subject ?? "fr";
+  const sub = subjectOf(code);
+  const math = code === "math";
+  const [queue, setQueue] = useState<QItem[] | null>(null);
+  useEffect(() => {
+    Promise.all([loadItems([deckId]), code === "fr" || code === "en" ? loadCards([deckId]) : Promise.resolve([] as Card[])]).then(([items, cards]) => {
+      const lesson = all ? items : buildLesson(items as Item[]);
+      const cardQ: QItem[] = cards.slice(0, all ? 9999 : 12).map((c) => ({ id: c.id, type: "card", data: { fr: c.fr, de: c.de, example: c.example } }));
+      setQueue([...cardQ, ...lesson.map((i) => ({ id: i.id, type: i.type, data: i.data }))]);
+    });
+  }, [deckId]);
+  const [idx, setIdx] = useState(0);
+  const [res, setRes] = useState<Result | null>(null);
+  const [results, setResults] = useState<number[]>([]);
+  const [open, setOpen] = useState(true);
+  const checkRef = useRef<(() => Result) | null>(null);
+  const [ready, setReady] = useState(false);
+  const [teachOk, setTeachOk] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const q = queue?.[idx];
+  useEffect(() => { setRes(null); setReady(false); checkRef.current = null; setOpen(true); setTeachOk(false); scroller.current?.scrollTo(0, 0); const t = setTimeout(() => setTeachOk(true), 1500); return () => clearTimeout(t); }, [idx, queue]);
+  const api = useMemo(() => ({
+    setCheck: (fn: (() => Result) | null) => { checkRef.current = fn; setReady(!!fn); },
+    finish: (r: Result) => { setRes(r); setResults((x) => [...x, r.f]); },
+  }), [idx]);
+  const back = () => nav(deck ? `/learn/s/${code}` : "/learn");
+  if (!queue) return <div className="lx-scroll" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}><span className="lx-muted">Yükleniyor…</span></div>;
+  if (!queue.length) return <div className="lx-scroll lx-pad" style={{ paddingTop: 40 }}><p>Bu konuda henüz içerik yok.</p><button className="lx-btn" onClick={back}>Geri</button></div>;
+  const total = queue.filter((x) => !TEACHING.has(x.type)).length;
+  if (idx >= queue.length) {
+    const sum = results.reduce((a, b) => a + b, 0); const pct = results.length ? Math.round((sum / results.length) * 100) : 0;
+    return (
+      <div className="lx-scroll lx-pad" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, textAlign: "center", paddingBottom: 40 }}>
+        <span style={{ width: 96, height: 96, borderRadius: 48, background: pct >= 80 ? "var(--good)" : "var(--warn)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={pct >= 80 ? IC.trophy : IC.check} size={44} color="#10131F" sw={2.4} /></span>
+        <h1 className="lx-h1">{pct >= 80 ? "Harika!" : "Bitti!"}</h1>
+        <p className="lx-muted" style={{ margin: 0 }}>{results.length} sorudan %{pct} doğru{pct >= 80 ? " · çocuk burada bir yıldız kazanırdı" : " · yıldız için %80 gerekir"}</p>
+        <div className="lx-btns" style={{ width: "100%" }}>
+          <button className="lx-btn ghost" onClick={() => { setIdx(0); setResults([]); }}>Tekrar</button>
+          <button className="lx-btn" onClick={back}>Derse dön</button>
+        </div>
+      </div>
+    );
+  }
+  const teach = TEACHING.has(q!.type);
+  const selfFinish = SELF_FINISH.has(q!.type);
+  const title = questionTitle(q!);
+  const ref = (q!.data.ref ?? null) as { book?: string; page?: number } | null;
+  const sol = String(q!.data.sol ?? "");
+  const answered = results.length;
+  const doCheck = () => { const fn = checkRef.current; if (!fn) return; const r = fn(); setRes(r); setResults((x) => [...x, r.f]); };
+  const nextQ = () => setIdx(idx + 1);
+  return (
+    <>
+      <div className="lx-qtop">
+        <button className="lx-round" style={{ background: "transparent", color: "var(--muted)" }} aria-label="Çık" onClick={back}><I d={IC.close} sw={2.4} /></button>
+        <div className="lx-progress"><div style={{ width: `${Math.round((idx / queue.length) * 100)}%`, background: sub.color }} /></div>
+        <span style={{ flex: "none", fontSize: "0.875em", fontWeight: 800, color: "var(--muted)" }}>{Math.min(answered + (res ? 0 : teach ? 0 : 1), total)} / {total}</span>
+      </div>
+      <div ref={scroller} className="lx-scroll nonav">
+        <div className="lx-q" key={q!.id + ":" + idx}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span className="lx-over" style={{ color: sub.color }}>{TYPE_LABEL[q!.type] ?? q!.type}</span>
+            {ref?.page != null && <span className="lx-small" style={{ color: "var(--faint)" }}>{ref.book ? ref.book + " · " : ""}S. {ref.page}</span>}
+          </div>
+          {title && <h1 className="lx-qtitle">{math ? <MathPara text={title} /> : title}</h1>}
+          <Question q={q!} math={math} done={res} api={api} />
+          {res && sol && !teach && (
+            <div className="lx-explain">
+              <button onClick={() => setOpen(!open)} aria-expanded={open}>
+                <span style={{ display: "flex", alignItems: "center", gap: 10 }}><I d={IC.bulb} size={22} color="#FFC857" sw={2.2} />Neden böyle?</span>
+                <I d={open ? IC.up : IC.down} size={20} color="var(--muted)" sw={2.4} />
+              </button>
+              {open && <div className="lx-explain-body">{math ? <MathSolution sol={sol} /> : sol}</div>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={"lx-bottom" + (res ? (res.f >= 0.999 ? " ok" : " no") : "")}>
+        {res && (
+          <div className="lx-verdict" style={{ color: res.f >= 0.999 ? "var(--good-text)" : "var(--bad-text)" }}>
+            <span style={{ width: 32, height: 32, borderRadius: 16, background: res.f >= 0.999 ? "var(--good)" : "var(--bad)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={res.f >= 0.999 ? IC.check : IC.close} size={18} sw={3} color="#10131F" /></span>
+            <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+              <span>{res.f >= 0.999 ? "Doğru! Harika." : res.f > 0 ? "Kısmen doğru" : "Yanlış"}</span>
+              {res.f < 0.999 && res.right && <span style={{ fontSize: "0.8em", fontWeight: 700, color: "var(--text)" }}>Doğrusu: {res.right}</span>}
+            </span>
+          </div>
+        )}
+        <div className="lx-btns">
+          {res ? <button className={"lx-btn " + (res.f >= 0.999 ? "good" : "bad")} onClick={nextQ}>İleri <I d={IC.arrow} size={20} sw={2.6} /></button>
+            : teach ? <button className="lx-btn" disabled={!teachOk} onClick={nextQ}>Anladım <I d={IC.arrow} size={20} sw={2.6} /></button>
+            : selfFinish ? <button className="lx-btn ghost" style={{ flex: 1 }} onClick={() => { setResults((x) => [...x, 0]); nextQ(); }}>Atla</button>
+            : <button className="lx-btn" disabled={!ready} onClick={doCheck}>Kontrol et</button>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/* ================= Ayarlar ================= */
+function SettingsScreen() {
+  const { s, set, photo, setPhoto } = useS();
+  const file = useRef<HTMLInputElement>(null);
+  const pickPhoto = (f: File | undefined) => {
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1080 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      setPhoto(c.toDataURL("image/jpeg", 0.8)); set({ bg: "photo" });
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+  };
+  const Seg = <T extends string>({ value, opts, on }: { value: T; opts: [T, string][]; on: (v: T) => void }) => (
+    <div className="lx-seg" role="radiogroup" style={{ gridTemplateColumns: `repeat(${opts.length}, minmax(0, 1fr))` }}>
+      {opts.map(([v, l]) => <button key={v} role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => on(v)}>{l}</button>)}
+    </div>
+  );
+  const Row = ({ label, on, v }: { label: string; on: () => void; v: boolean }) => (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 48 }}>
+      <span style={{ fontWeight: 800 }}>{label}</span>
+      <button className={"lx-switch" + (v ? " on" : "")} role="switch" aria-checked={v} aria-label={label} onClick={on}><span /></button>
+    </div>
+  );
+  return (
+    <>
+      <div className="lx-scroll">
+        <div className="lx-top"><h1 className="lx-h1">Ayarlar</h1></div>
+        <div className="lx-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="lx-card" style={{ display: "flex", flexDirection: "column", gap: 14, borderRadius: 24 }}>
+            <span style={{ fontWeight: 800 }}>Tema</span>
+            <Seg value={s.theme} opts={[["system", "Sistem"], ["light", "Açık"], ["dark", "Koyu"]]} on={(v) => set({ theme: v })} />
+            <span style={{ fontWeight: 800 }}>Öğrenme yolu</span>
+            <Seg value={s.path} opts={[["list", "Sade liste"], ["yol", "Yol (oyun gibi)"]]} on={(v) => set({ path: v })} />
+            <span style={{ fontWeight: 800 }}>Renk teması</span>
+            <div style={{ display: "flex", gap: 12 }}>{ACCENTS.map((c) => <button key={c} className={"lx-swatch" + (s.accent === c ? " on" : "")} style={{ background: c }} aria-label={"Renk " + c} onClick={() => set({ accent: c })} />)}</div>
+            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}><span style={{ fontWeight: 800 }}>Arka plan</span><span className="lx-small lx-muted">veya kendi fotoğrafın</span></span>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
+              {(["plain", "space", "ocean", "forest"] as const).map((k) => <button key={k} className={"lx-bgopt" + (s.bg === k ? " on" : "")} aria-label={BGS[k].name} title={BGS[k].name} style={{ background: k === "plain" ? "var(--bg)" : BGS[k].dark, border: k === "plain" ? "2px solid var(--line)" : 0 }} onClick={() => set({ bg: k })} />)}
+              <button className={"lx-bgopt" + (s.bg === "photo" ? " on" : "")} aria-label="Kendi fotoğrafın" style={{ backgroundImage: photo ? `url(${photo})` : undefined, border: photo ? 0 : "2px dashed var(--line)", background: photo ? undefined : "transparent", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)" }} onClick={() => file.current?.click()}>{!photo && <I d={IC.camera} size={22} />}</button>
+            </div>
+            <input ref={file} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => pickPhoto(e.target.files?.[0])} />
+            {photo && <button className="lx-btn ghost" style={{ height: 40, alignSelf: "flex-start" }} onClick={() => { setPhoto(null); if (s.bg === "photo") set({ bg: "space" }); }}>Fotoğrafı kaldır</button>}
+          </div>
+          <div className="lx-card" style={{ display: "flex", flexDirection: "column", gap: 10, borderRadius: 24 }}>
+            <span style={{ display: "flex", justifyContent: "space-between" }}><label htmlFor="lx-fs" style={{ fontWeight: 800 }}>Yazı boyutu</label><span className="lx-small lx-muted">{SCALE_NAMES[s.scale]}</span></span>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span className="lx-muted" style={{ fontWeight: 800, fontSize: 14 }}>A</span>
+              <input id="lx-fs" type="range" min={0} max={3} step={1} value={s.scale} onChange={(e) => set({ scale: Number(e.target.value) })} style={{ flex: 1, accentColor: "var(--primary)" }} />
+              <span className="lx-muted" style={{ fontWeight: 800, fontSize: 22 }}>A</span>
+            </div>
+            <span style={{ fontSize: "1.1em" }}>Örnek: Je suis élève.</span>
+          </div>
+          <div className="lx-card" style={{ display: "flex", flexDirection: "column", borderRadius: 24, paddingTop: 6, paddingBottom: 6 }}>
+            <Row label="Ses ve titreşim" v={s.sound} on={() => set({ sound: !s.sound })} />
+            <Row label="Animasyonları azalt" v={s.reduce} on={() => set({ reduce: !s.reduce })} />
+          </div>
+          <p className="lx-small lx-muted" style={{ margin: "0 4px" }}>Parlaklık ayarı telefondaki uygulamada olacak; tarayıcı ekran parlaklığını değiştiremiyor.</p>
+        </div>
+      </div>
+      <Nav on="settings" />
+    </>
+  );
+}

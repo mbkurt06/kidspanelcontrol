@@ -35,6 +35,7 @@ import Lessons from "./pages/Lessons";
 import ContentAudit from "./pages/ContentAudit";
 import { Icon } from "./components/Icon";
 import { authenticateBiometric, biometricDue, biometricEnabled, markSeen } from "./lib/biometric";
+import LearnApp from "./learn/LearnApp";
 
 type Gate = "loading" | "pending" | "revoked" | "approved" | "error";
 
@@ -277,6 +278,7 @@ function ShellContent() {
           <button className={fam.selectedChildId === "all" ? "selected" : ""} onClick={() => { fam.setSelectedChildId("all"); setMenuOpen(false); }}>Tümü</button>
           {fam.children.map((c) => <button key={c.id} className={fam.selectedChildId === c.id ? "selected" : ""} onClick={() => { fam.setSelectedChildId(c.id); setMenuOpen(false); }}><span className="dot" style={{ background: c.color }} />{c.name}</button>)}
         </div>
+        <NavLink to="/learn" className="side-menu-link" onClick={() => setMenuOpen(false)}>📚 Dersler</NavLink>
         <NavLink to="/agenda" className="side-menu-link" onClick={() => setMenuOpen(false)}>📅 Ajanda</NavLink>
         <NavLink to="/events" className="side-menu-link" onClick={() => setMenuOpen(false)}>🔔 Olaylar</NavLink>
         <NavLink to="/messages" className="side-menu-link" onClick={() => setMenuOpen(false)}>💬 Mesajlar{fam.unreadMessages > 0 && <span className="badge inline-badge">{fam.unreadMessages}</span>}</NavLink>
@@ -312,6 +314,7 @@ function ShellContent() {
           <Route path="/english" element={<Vocab key="en" lang="en" />} />
           <Route path="/subject/:code" element={<SubjectRoute />} />
           <Route path="/lessons" element={<Lessons />} />
+          <Route path="/learn/*" element={<LearnApp />} />
           <Route path="/lessons/audit" element={<ContentAudit />} />
           <Route path="/events" element={<Events />} />
           <Route path="/messages" element={<MessagesList />} />

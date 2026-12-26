@@ -946,6 +946,7 @@ function ChildCard({ child }: { child: Child }) {
                 </span>
               )}
               <span className="muted small">{usedToday(st.updated_at, staleMin) ? `Bugün ${minutesText(st.used_minutes)} kullandı` : `Bugün: bilgi gelmedi (telefon bağlanmadı · son bağlantı ${timeText(st.updated_at)})`}</span>
+              <AppLine pkg={st.foreground_package} at={st.updated_at} live={st.live} />
               <LocLine childId={child.id} />
               {kioskOn && (
                 <button type="button" className="kiosk-chip" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setKioskList(true); }} aria-label="Kilitliyken açık uygulamalar">
@@ -1698,6 +1699,23 @@ function usedToday(updatedAt: string, staleMin: number): boolean {
   if (staleMin <= 15) return true;
   const od = (d: Date) => { const x = new Date(d.getTime() - 5 * 3600_000); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
   return od(new Date(updatedAt)) >= od(new Date());
+}
+
+/** Kartta şu an açık uygulama: "📱 Roblox açık" (telefon son 3 dk içinde bildirdiyse) */
+const appLabels: Record<string, string> = { "app.orbit": "Orbit" };
+function AppLine({ pkg, at, live }: { pkg: string | null | undefined; at: string; live?: boolean | null }) {
+  const [label, setLabel] = useState<string | null>(pkg ? appLabels[pkg] ?? null : null);
+  useEffect(() => {
+    if (!pkg) return;
+    if (appLabels[pkg]) { setLabel(appLabels[pkg]); return; }
+    supabase.from("child_apps").select("label").eq("package", pkg).not("label", "is", null).limit(1).then(({ data }) => {
+      const l = (data?.[0] as { label?: string } | undefined)?.label ?? pkg.split(".").pop() ?? pkg;
+      appLabels[pkg] = l; setLabel(l);
+    });
+  }, [pkg]);
+  const fresh = Date.now() - new Date(at).getTime() < 3 * 60_000;
+  if (!pkg || !fresh || live === false) return null;
+  return <span className="loc-line" style={{ cursor: "default", color: "var(--text)" }}>📱 {label ?? "…"} açık</span>;
 }
 
 /** Kartta son konum: "📍 Okul · 5 dk önce" → dokununca Konumlar */

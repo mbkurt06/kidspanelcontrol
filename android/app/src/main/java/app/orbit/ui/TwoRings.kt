@@ -1,5 +1,7 @@
 package app.orbit.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,34 +75,27 @@ fun TwoRings(s: Snapshot, k: KioskNow?) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val frac = if (unlimited) 1f else if (s.allowanceMinutes > 0) hak / (s.allowanceMinutes * 60f) else if (hak > 0) 1f else 0f
-            Ring(frac, if (unlimited || hak > 600) C.blue else C.warn, 110.dp) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (unlimited) "∞" else minutesText(hakMin), color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Muted(if (unlimited) "sınırsız" else "kaldı", 12)
-                }
+            Ring(frac, if (unlimited || hak > 600) C.blue else C.warn, 120.dp) {
+                if (unlimited) Text("∞", color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Black) else RingTime(hakMin)
             }
-            Muted("Bugünkü süren", 13)
+            Spacer(Modifier.height(8.dp))
+            Text("Bugünkü süren", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Muted(if (unlimited) "sınırsız" else "kaldı", 12)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (o.locked) {
-                Ring(1f, C.bad, 110.dp) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("🔒", fontSize = 22.sp)
-                        Muted(o.untilMs?.let { hhmm(it) + "'e kadar" } ?: "ebeveyn açar", 12)
-                    }
-                }
+                Ring(1f, C.bad, 120.dp) { SvgIcon(Ico.lock, C.bad, 34.dp, 2.4f) }
             } else {
                 val left = o.openLeftSec
                 val short = left != null && !unlimited && left < hak
                 val frac = if (left == null) 1f else if (unlimited) 1f else (left.toFloat() / maxOf(left, hak).coerceAtLeast(1)).coerceIn(0f, 1f)
-                Ring(frac, if (short) C.warn else C.accent, 110.dp) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(left?.let { minutesText(it / 60) } ?: "açık", color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Muted(o.untilMs?.let { hhmm(it) + "'e kadar" } ?: "", 12)
-                    }
+                Ring(frac, if (short) C.warn else C.accent, 120.dp) {
+                    if (left != null) RingTime(left / 60) else Text("açık", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Black)
                 }
             }
-            Muted("Telefon", 13)
+            Spacer(Modifier.height(8.dp))
+            Text("Telefon", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Muted(o.untilMs?.let { hhmm(it) + "'e kadar" } ?: if (o.locked) "ebeveyn açar" else "açık", 12)
         }
     }
     if (!unlimited && hakMin > 0) {

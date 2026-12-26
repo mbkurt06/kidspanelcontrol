@@ -478,6 +478,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
 }
 
 /** Şu anki bölüm / durum büyük kartı + kalan süre. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NowCard(s: Snapshot) {
     val mode = s.activeMode
@@ -524,19 +525,17 @@ private fun NowCard(s: Snapshot) {
         message?.let { Text(it, color = C.text, fontSize = 16.sp) }
         // Kilitli ekranda da gün özeti görünür; çocuk kalan ve toplam kullanılan süreyi görebilir.
         TwoRings(s, null)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            run {
-                Muted("Toplam kullanılan: ${minutesText(s.usedMinutes.toLong())}")
-                if (s.sectionMode) {
-                    s.sectionLeftSeconds?.let { Muted("Bu bölümde: ${minutesText(it / 60)}") }
-                    if (s.poolLeftSeconds > 0) Muted("Ekstra süre: ${minutesText(s.poolLeftSeconds / 60)}")
-                    s.capLeftSeconds?.let { Muted("Bugün en fazla: ${minutesText(it / 60)} daha") }
-                } else {
-                    Muted("Bugünkü hak: ${minutesText(s.allowanceMinutes.toLong())}")
-                    if (s.extraMinutesToday != 0) Muted("Ekstra: ${minutesText(s.extraMinutesToday.toLong())}")
-                }
-                s.modeRemainingSeconds?.let { Muted("Durum süresi: ${minutesText(it / 60)}") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatPill("Kullanılan", minutesText(s.usedMinutes.toLong()))
+            if (s.sectionMode) {
+                s.sectionLeftSeconds?.let { StatPill("Bu bölümde", minutesText(it / 60)) }
+                if (s.poolLeftSeconds > 0) StatPill("Ekstra süre", minutesText(s.poolLeftSeconds / 60), C.good)
+                s.capLeftSeconds?.let { StatPill("Bugün en fazla", minutesText(it / 60)) }
+            } else {
+                StatPill("Bugünkü hak", minutesText(s.allowanceMinutes.toLong()))
+                if (s.extraMinutesToday != 0) StatPill("Ekstra", minutesText(s.extraMinutesToday.toLong()), C.good)
             }
+            s.modeRemainingSeconds?.let { StatPill("Durum süresi", minutesText(it / 60)) }
         }
         if (s.sectionMode && s.sectionClosed) {
             Muted("Şu an sadece her zaman açık uygulamalar kullanılabilir.")

@@ -123,10 +123,10 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 fun Ring(remaining: Float, color: Color, size: Dp, content: @Composable () -> Unit) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
-            val w = 14.dp.toPx()
+            val w = 10.dp.toPx()
             val inset = w / 2
             val arcSize = Size(this.size.width - w, this.size.height - w)
-            drawArc(C.line, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(w))
+            drawArc(Color.White.copy(alpha = 0.1f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(w))
             drawArc(color, -90f, 360f * remaining.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize, style = Stroke(w, cap = StrokeCap.Round))
         }
         content()
@@ -164,6 +164,29 @@ fun AppTile(pkg: String, label: String, onClick: () -> Unit) {
 
 @Composable
 fun Title(text: String) = Text(text, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+
+/** Halka içi süre: büyük saat, altında dakika (taşmaz) */
+@Composable
+fun RingTime(min: Long, color: Color = C.text) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (min >= 60) {
+            Text("${min / 60} sa", color = color, fontSize = 24.sp, fontWeight = FontWeight.Black, lineHeight = 26.sp)
+            Text("${min % 60} dk", color = C.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        } else {
+            Text("$min", color = color, fontSize = 26.sp, fontWeight = FontWeight.Black, lineHeight = 28.sp)
+            Text("dk", color = C.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Küçük bilgi kutusu: başlık + değer */
+@Composable
+fun StatPill(label: String, value: String, color: Color = C.text, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(label, color = C.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+    }
+}
 
 /** Renkli yuvarlak kare içinde simge (emoji) */
 @Composable

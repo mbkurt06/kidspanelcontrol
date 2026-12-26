@@ -1,6 +1,7 @@
 import { type CSSProperties, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useFamily } from "../lib/family";
+import { supabase } from "../lib/supabase";
 import { MathPara, MathSolution } from "../components/MathText";
 import "./learn.css";
 import { SUBJECTS, buildLesson, loadCards, loadDecks, loadItems, loadStars, subjectOf, type Card, type Deck, type Item } from "./data";
@@ -58,7 +59,8 @@ export default function LearnApp() {
   const sysDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const dark = s.theme === "dark" || (s.theme === "system" && !!sysDark);
 
-  const childId = s.child && fam.children.some((c) => c.id === s.child) ? s.child : (fam.children.find((c) => !c.is_test)?.id ?? fam.children[0]?.id ?? null);
+  // Panel kullanıcısı kendi profiliyle (test profili) çalışır; çocukların istatistikleri etkilenmez
+  const childId = fam.children.find((c) => c.is_test)?.id ?? null;
   const [decks, setDecks] = useState<Deck[]>([]);
   const [stars, setStars] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -105,13 +107,10 @@ function Nav({ on }: { on: "home" | "settings" }) {
   );
 }
 
-function PreviewNote() {
-  return <div className="lx-banner" style={{ position: "relative" }}>Önizleme: çocuğun gördüğü ekran. Burada verdiğin cevaplar kaydedilmez.</div>;
-}
 
 /* ================= Dersler ================= */
 function Home() {
-  const { s, set } = useS();
+  const { s } = useS();
   const fam = useFamily();
   const { decks, stars, loading } = useData();
   const nav = useNavigate();
@@ -127,21 +126,18 @@ function Home() {
       <div className="lx-scroll">
         <div className="lx-top">
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <select className="lx-select" value={s.child ?? ""} onChange={(e) => set({ child: e.target.value })} aria-label="Hangi çocuk">
-              {fam.children.map((c) => <option key={c.id} value={c.id}>Merhaba {c.name}</option>)}
-            </select>
+            <span className="lx-muted" style={{ fontWeight: 700 }}>Merhaba{child ? " " + (child.profile_nickname || child.name) : ""}</span>
             <h1 className="lx-h1">Dersler</h1>
           </div>
           {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}
         </div>
-        <PreviewNote />
         {next && (
           <div className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
             <button className="lx-today" style={{ width: "100%", border: 0, textAlign: "left", color: "var(--text)" }} onClick={() => nav(`/learn/run/${next.d.id}`)}>
               <span className="lx-today-ic" style={{ background: next.sub.color }}><I d={IC.play} fill="#10131F" size={26} /></span>
               <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
                 <span className="lx-over" style={{ color: "var(--on-primary-c)" }}>Bugün senin için</span>
-                <span style={{ fontSize: "1.06em", fontWeight: 800 }}>{next.sub.name} · {next.d.name}</span>
+                <span style={{ fontSize: "1.06em", fontWeight: 800 }}>{next.sub.name} · {shortName(next.d)}</span>
               </span>
             </button>
           </div>
@@ -206,7 +202,7 @@ function SubjectScreen() {
         </div>
         {firstOpen && s.path === "list" && tab === "path" && (
           <button className="lx-cta" style={{ color: "#2A2140" }} onClick={() => nav(`/learn/run/${firstOpen.id}`)}>
-            <I d={IC.play} fill="#2A2140" size={18} /> Devam et · {firstOpen.name}
+            <I d={IC.play} fill="#2A2140" size={18} /> Devam et · {shortName(firstOpen)}
           </button>
         )}
       </div>
@@ -217,17 +213,17 @@ function SubjectScreen() {
         </div>
       </div>
       <div className="lx-scroll" style={{ paddingBottom: 96 }}>
-        {tab === "path" && units.map((u, ui) => s.path === "yol"
-          ? <PathYol key={ui} code={code} decks={u} stars={stars} firstOpen={firstOpen?.id} />
-          : <PathList key={ui} code={code} decks={u} stars={stars} firstOpen={firstOpen?.id} />)}
+        {tab === "path" && (s.path === "yol"
+          ? <PathYol code={code} decks={list} stars={stars} firstOpen={firstOpen?.id} />
+          : units.map((u, ui) => <PathList key={ui} code={code} decks={u} stars={stars} firstOpen={firstOpen?.id} />))}
         {tab === "topics" && <div className="lx-pad" style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 12 }}>
           {list.map((d) => <Link key={d.id} to={`/learn/run/${d.id}?mode=all`} className="lx-row">
             <span className="lx-row-ic" style={{ background: "var(--surface2)" }}><I d={IC.book} size={20} /></span>
-            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}><span className="lx-row-t">{d.name}</span><span className="lx-small lx-muted">{unitName(code, d.unit_no)} · tüm kartlar ve sorular</span></span>
+            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}><span className="lx-row-t">{shortName(d)}</span><span className="lx-small lx-muted">{unitName(code, d.unit_no)} · tüm kartlar ve sorular</span></span>
           </Link>)}
         </div>}
         {tab === "tests" && <div className="lx-pad" style={{ paddingTop: 16 }}>
-          <div className="lx-card" style={{ lineHeight: 1.5 }}>Testleri panelden oluşturup görev olarak verirsin; çocuk onları Görevler'den çözer. Burada konuları ve soruları önizleyebilirsin.</div>
+          <div className="lx-card" style={{ lineHeight: 1.5 }}>Testler görev olarak gelir ve Görevler'den çözülür. Konuların tüm sorularını Konular sekmesinden çalışabilirsin.</div>
         </div>}
       </div>
       <Nav on="home" />
@@ -250,8 +246,8 @@ function PathList({ code, decks, stars, firstOpen }: { code: string; decks: Deck
               {n ? <I d={IC.check} size={22} sw={2.6} color="#10131F" /> : now ? <I d={IC.play} fill="#10131F" size={20} /> : <I d={IC.lock} size={18} color="var(--faint)" />}
             </span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-              <span className="lx-row-t" style={{ color: locked ? "var(--muted)" : undefined }}>{d.name}</span>
-              <span className="lx-small" style={{ color: now ? sub.color : "var(--muted)" }}>{now ? "Sıradaki konu" : n ? "Tamamlandı" : "Kilitli · önizlemede açılabilir"}</span>
+              <span className="lx-row-t" style={{ color: locked ? "var(--muted)" : undefined }}>{shortName(d)}</span>
+              <span className="lx-small" style={{ color: now ? sub.color : "var(--muted)" }}>{now ? "Sıradaki konu" : n ? "Tamamlandı" : "Kilitli"}</span>
             </span>
             {(n > 0 || now) && <Stars n={n} />}
           </Link>
@@ -261,48 +257,81 @@ function PathList({ code, decks, stars, firstOpen }: { code: string; decks: Deck
   );
 }
 
+const shortName = (d: Deck) => {
+  let n = d.name;
+  if (d.book && n.startsWith(d.book)) n = n.slice(d.book.length).replace(/^\s*·\s*/, "");
+  n = n.replace(/^(Unité|Unit|Kapitel)\s*\d+\s*·\s*/i, "");
+  return n || d.name;
+};
+
+function Sky({ h }: { h: number }) {
+  const dots = useMemo(() => {
+    let x = 7; const r = () => { x = (x * 9301 + 49297) % 233280; return x / 233280; };
+    return Array.from({ length: Math.round(h / 22) }, () => ({ cx: r() * 360, cy: r() * h, r: 0.6 + r() * 1.4, o: 0.25 + r() * 0.6 }));
+  }, [h]);
+  return (
+    <svg aria-hidden="true" width="100%" height={h} viewBox={`0 0 360 ${h}`} preserveAspectRatio="xMidYMin slice" style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+      {dots.map((d, i) => <circle key={i} cx={d.cx} cy={d.cy} r={d.r} fill="#FFFFFF" opacity={d.o} />)}
+      <circle cx="318" cy="70" r="26" fill="#8C6BFF" opacity="0.55" />
+      <ellipse cx="318" cy="70" rx="42" ry="9" fill="none" stroke="#C9B8FF" strokeOpacity="0.5" strokeWidth="2" transform="rotate(-18 318 70)" />
+      <circle cx="34" cy={Math.min(h - 40, 520)} r="14" fill="#46C2B4" opacity="0.35" />
+    </svg>
+  );
+}
+
 function PathYol({ code, decks, stars, firstOpen }: { code: string; decks: Deck[]; stars: Record<string, number>; firstOpen?: string }) {
   const sub = subjectOf(code);
   const nav = useNavigate();
-  const OFF = [105, 185, 105, 25];
-  const STEP = 141; const W = 350;
-  const pts = decks.map((_, i) => ({ x: OFF[i % 4] + 60, y: 14 + i * STEP + 46 }));
-  const d = pts.map((p, i) => (i === 0 ? `M${p.x} ${p.y}` : `C ${pts[i - 1].x} ${pts[i - 1].y + 70}, ${p.x} ${p.y - 70}, ${p.x} ${p.y}`)).join(" ");
+  const W = 320; const NODE_H = 150; const UNIT_H = 58;
+  const ZIG = [0, 64, 92, 64, 0, -64, -92, -64];
+  type P = { kind: "unit"; y: number; label: string } | { kind: "node"; y: number; x: number; d: Deck };
+  const parts: P[] = []; let y = 8; let last: number | null | undefined = undefined; let k = 0;
+  for (const d of decks) {
+    if (d.unit_no !== last) { parts.push({ kind: "unit", y, label: unitName(code, d.unit_no) }); y += UNIT_H; last = d.unit_no; }
+    parts.push({ kind: "node", y, x: W / 2 + ZIG[k % ZIG.length], d }); y += NODE_H; k++;
+  }
+  const H = y + 16;
+  const nodes = parts.filter((p): p is Extract<P, { kind: "node" }> => p.kind === "node").map((p) => ({ x: p.x, y: p.y + 46 }));
+  const path = nodes.map((p, i) => (i === 0 ? `M${p.x} ${p.y}` : `C ${nodes[i - 1].x} ${(nodes[i - 1].y + p.y) / 2}, ${p.x} ${(nodes[i - 1].y + p.y) / 2}, ${p.x} ${p.y}`)).join(" ");
   return (
-    <div style={{ position: "relative", padding: "12px 20px 0" }}>
-      <div className="lx-unit" style={{ position: "relative" }}><span className="lx-over" style={{ color: "#F6B3AE" }}>{unitName(code, decks[0]?.unit_no ?? null)}</span></div>
-      <div className="lx-path" style={{ padding: "14px 0 10px" }}>
-        <svg aria-hidden="true" width={W} height={decks.length * STEP} viewBox={`0 0 ${W} ${decks.length * STEP}`} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
-          <path d={d} fill="none" stroke="#FFFFFF" strokeOpacity="0.2" strokeWidth="6" strokeDasharray="2 14" strokeLinecap="round" />
+    <div style={{ position: "relative", paddingTop: 8 }}>
+      <Sky h={H + 40} />
+      <div className="lx-yol" style={{ height: H }}>
+        <svg aria-hidden="true" width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+          <path d={path} fill="none" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="6" strokeDasharray="1 16" strokeLinecap="round" />
         </svg>
-        {decks.map((dk, i) => {
-          const n = stars[dk.id] ?? 0; const now = dk.id === firstOpen; const goal = /test|teste dich/i.test(dk.name);
-          return (
-            <button key={dk.id} className="lx-node" style={{ marginLeft: OFF[i % 4], height: STEP - 14, position: "relative" }} onClick={() => nav(`/learn/run/${dk.id}`)}>
-              <span style={{ width: 92, height: 92, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-                {now ? (
-                  <span style={{ width: 92, height: 92, borderRadius: 46, background: `conic-gradient(#FFC857 0 ${Math.max(8, n * 33)}%, rgba(255,255,255,0.16) 0 100%)`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <span style={{ width: 78, height: 78, borderRadius: 39, background: "#151933", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <span style={{ width: 68, height: 68, borderRadius: 34, background: `radial-gradient(circle at 35% 28%, #FFFFFF88 0, ${sub.color} 45%, ${sub.color} 100%)`, boxShadow: "0 5px 0 rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={IC.play} fill="#FFFFFF" size={28} /></span>
-                    </span>
-                  </span>
-                ) : n > 0 ? (
-                  <span style={{ position: "relative", width: 68, height: 68, borderRadius: 34, background: "radial-gradient(circle at 35% 28%, #A6F5B8 0, #55C873 45%, #2F9E52 100%)", boxShadow: "0 6px 0 #237A3F", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <I d={IC.check} size={30} sw={3} color="#FFFFFF" />
-                    <span style={{ position: "absolute", bottom: -8, left: "50%", transform: "translateX(-50%)", padding: "1px 6px", borderRadius: 9, background: "#10131F", fontSize: 11, lineHeight: "16px" }}><Stars n={n} /></span>
-                  </span>
-                ) : goal ? (
-                  <span style={{ width: 64, height: 64, borderRadius: 20, transform: "rotate(45deg)", background: "rgba(255,200,87,0.12)", border: "2px solid rgba(255,200,87,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}><span style={{ transform: "rotate(-45deg)", display: "flex" }}><I d={IC.trophy} size={26} color="#FFC857" sw={2.2} /></span></span>
-                ) : (
-                  <span style={{ width: 64, height: 64, borderRadius: 32, background: "rgba(255,255,255,0.08)", border: "2px solid rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={IC.lock} size={22} color="#B9C0D8" sw={2.2} /></span>
-                )}
-              </span>
-              <span className="lx-node-lbl" title={dk.name}>{dk.name}</span>
-            </button>
-          );
-        })}
+        {parts.map((p, i) => p.kind === "unit"
+          ? <span key={"u" + i} className="lx-yol-unit" style={{ top: p.y + 10 }}>{p.label}</span>
+          : <YolNode key={p.d.id} d={p.d} n={stars[p.d.id] ?? 0} now={p.d.id === firstOpen} color={sub.color} style={{ left: p.x - 80, top: p.y }} onClick={() => nav(`/learn/run/${p.d.id}`)} />)}
       </div>
     </div>
+  );
+}
+
+function YolNode({ d, n, now, color, style, onClick }: { d: Deck; n: number; now: boolean; color: string; style: CSSProperties; onClick: () => void }) {
+  const goal = /test|teste dich/i.test(d.name);
+  return (
+    <button className="lx-node" style={style} onClick={onClick} aria-label={d.name}>
+      <span style={{ width: 92, height: 92, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", transition: "transform .12s" }}>
+        {now ? (
+          <span style={{ width: 92, height: 92, borderRadius: 46, background: `conic-gradient(#FFC857 0 ${Math.max(10, n * 33)}%, rgba(255,255,255,0.16) 0 100%)`, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 28px ${color}66` }}>
+            <span style={{ width: 80, height: 80, borderRadius: 40, background: "#151933", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span style={{ width: 68, height: 68, borderRadius: 34, background: `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.55) 0, rgba(255,255,255,0) 38%), ${color}`, boxShadow: "inset 0 -5px 0 rgba(0,0,0,0.22)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={IC.play} fill="#FFFFFF" size={28} /></span>
+            </span>
+          </span>
+        ) : n > 0 ? (
+          <span style={{ position: "relative", width: 70, height: 70, borderRadius: 35, background: "radial-gradient(circle at 34% 26%, rgba(255,255,255,0.6) 0, rgba(255,255,255,0) 38%), #4CC46C", boxShadow: "0 6px 0 #237A3F, inset 0 -4px 0 rgba(0,0,0,0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <I d={IC.check} size={30} sw={3.2} color="#FFFFFF" />
+            <span style={{ position: "absolute", bottom: -10, left: "50%", transform: "translateX(-50%)", padding: "0 6px", borderRadius: 9, background: "#10131F", fontSize: 12, lineHeight: "18px" }}><Stars n={n} /></span>
+          </span>
+        ) : goal ? (
+          <span style={{ width: 62, height: 62, borderRadius: 18, transform: "rotate(45deg)", background: "linear-gradient(135deg, rgba(255,200,87,0.35), rgba(255,200,87,0.1))", border: "2px solid rgba(255,200,87,0.7)", display: "flex", alignItems: "center", justifyContent: "center" }}><span style={{ transform: "rotate(-45deg)", display: "flex" }}><I d={IC.trophy} size={26} color="#FFC857" sw={2.2} /></span></span>
+        ) : (
+          <span style={{ width: 66, height: 66, borderRadius: 33, background: "rgba(255,255,255,0.10)", border: "2px solid rgba(255,255,255,0.20)", boxShadow: "0 5px 0 rgba(0,0,0,0.25)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={IC.lock} size={22} color="#C3C9DE" sw={2.2} /></span>
+        )}
+      </span>
+      <span className="lx-node-lbl" style={now ? { background: color, color: "#10131F" } : undefined}>{shortName(d)}</span>
+    </button>
   );
 }
 
@@ -311,9 +340,18 @@ function Runner() {
   const { deck: deckId = "" } = useParams();
   const [sp] = useSearchParams();
   const all = sp.get("mode") === "all";
-  const { decks } = useData();
+  const { decks, stars, reloadStars } = useData();
+  const { s: st } = useS();
   const nav = useNavigate();
   const deck = decks.find((d) => d.id === deckId);
+  const started = useRef(Date.now());
+  const answers = useRef<{ card?: string; item?: string; correct: boolean; method: string }[]>([]);
+  const [saved, setSaved] = useState<"" | "ok" | "err">("");
+  const level = Math.min(3, (stars[deckId] ?? 0) + 1);
+  const record = (qq: QItem, f: number) => {
+    if (TEACHING.has(qq.type)) return;
+    answers.current.push({ ...(qq.type === "card" ? { card: qq.id } : { item: qq.id }), correct: f >= 0.999, method: all ? "learn" : `path${level}` });
+  };
   const code = deck?.subject ?? "fr";
   const sub = subjectOf(code);
   const math = code === "math";
@@ -337,21 +375,27 @@ function Runner() {
   useEffect(() => { setRes(null); setReady(false); checkRef.current = null; setOpen(true); setTeachOk(false); scroller.current?.scrollTo(0, 0); const t = setTimeout(() => setTeachOk(true), 1500); return () => clearTimeout(t); }, [idx, queue]);
   const api = useMemo(() => ({
     setCheck: (fn: (() => Result) | null) => { checkRef.current = fn; setReady(!!fn); },
-    finish: (r: Result) => { setRes(r); setResults((x) => [...x, r.f]); },
-  }), [idx]);
+    finish: (r: Result) => { setRes(r); setResults((x) => [...x, r.f]); if (queue?.[idx]) record(queue[idx], r.f); },
+  }), [idx, queue]);
   const back = () => nav(deck ? `/learn/s/${code}` : "/learn");
   if (!queue) return <div className="lx-scroll" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}><span className="lx-muted">Yükleniyor…</span></div>;
   if (!queue.length) return <div className="lx-scroll lx-pad" style={{ paddingTop: 40 }}><p>Bu konuda henüz içerik yok.</p><button className="lx-btn" onClick={back}>Geri</button></div>;
   const total = queue.filter((x) => !TEACHING.has(x.type)).length;
   if (idx >= queue.length) {
+    if (!saved && answers.current.length && st.child) {
+      const body = { p_child: st.child, p_started: new Date(started.current).toISOString(), p_seconds: Math.round((Date.now() - started.current) / 1000),
+        p_method: all ? "learn" : `path${level}`, p_deck_ids: [deckId], p_answers: answers.current, p_source: all ? "learn" : "path", p_subject: code };
+      setSaved("ok");
+      supabase.rpc("panel_learn_session", body).then(({ error }) => { if (error) setSaved("err"); else reloadStars(); });
+    }
     const sum = results.reduce((a, b) => a + b, 0); const pct = results.length ? Math.round((sum / results.length) * 100) : 0;
     return (
       <div className="lx-scroll lx-pad" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, textAlign: "center", paddingBottom: 40 }}>
         <span style={{ width: 96, height: 96, borderRadius: 48, background: pct >= 80 ? "var(--good)" : "var(--warn)", display: "flex", alignItems: "center", justifyContent: "center" }}><I d={pct >= 80 ? IC.trophy : IC.check} size={44} color="#10131F" sw={2.4} /></span>
         <h1 className="lx-h1">{pct >= 80 ? "Harika!" : "Bitti!"}</h1>
-        <p className="lx-muted" style={{ margin: 0 }}>{results.length} sorudan %{pct} doğru{pct >= 80 ? " · çocuk burada bir yıldız kazanırdı" : " · yıldız için %80 gerekir"}</p>
+        <p className="lx-muted" style={{ margin: 0 }}>{results.length} sorudan %{pct} doğru{saved === "err" ? " · kaydedilemedi" : pct >= 80 && !all ? " · ⭐ yıldız kazandın" : !all ? " · yıldız için %80 gerekir" : ""}</p>
         <div className="lx-btns" style={{ width: "100%" }}>
-          <button className="lx-btn ghost" onClick={() => { setIdx(0); setResults([]); }}>Tekrar</button>
+          <button className="lx-btn ghost" onClick={() => { setIdx(0); setResults([]); answers.current = []; started.current = Date.now(); setSaved(""); }}>Tekrar</button>
           <button className="lx-btn" onClick={back}>Derse dön</button>
         </div>
       </div>
@@ -363,7 +407,7 @@ function Runner() {
   const ref = (q!.data.ref ?? null) as { book?: string; page?: number } | null;
   const sol = String(q!.data.sol ?? "");
   const answered = results.length;
-  const doCheck = () => { const fn = checkRef.current; if (!fn) return; const r = fn(); setRes(r); setResults((x) => [...x, r.f]); };
+  const doCheck = () => { const fn = checkRef.current; if (!fn) return; const r = fn(); setRes(r); setResults((x) => [...x, r.f]); record(q!, r.f); };
   const nextQ = () => setIdx(idx + 1);
   return (
     <>
@@ -404,7 +448,7 @@ function Runner() {
         <div className="lx-btns">
           {res ? <button className={"lx-btn " + (res.f >= 0.999 ? "good" : "bad")} onClick={nextQ}>İleri <I d={IC.arrow} size={20} sw={2.6} /></button>
             : teach ? <button className="lx-btn" disabled={!teachOk} onClick={nextQ}>Anladım <I d={IC.arrow} size={20} sw={2.6} /></button>
-            : selfFinish ? <button className="lx-btn ghost" style={{ flex: 1 }} onClick={() => { setResults((x) => [...x, 0]); nextQ(); }}>Atla</button>
+            : selfFinish ? <button className="lx-btn ghost" style={{ flex: 1 }} onClick={() => { setResults((x) => [...x, 0]); record(q!, 0); nextQ(); }}>Atla</button>
             : <button className="lx-btn" disabled={!ready} onClick={doCheck}>Kontrol et</button>}
         </div>
       </div>

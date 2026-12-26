@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { LocksBanner } from "../components/LocksBanner";
+import { GateRules, gatePick } from "../components/GateRules";
 import { createPortal } from "react-dom";
 import { useFamily } from "../lib/family";
 import { errorText, supabase } from "../lib/supabase";
@@ -183,6 +185,7 @@ export default function Vocab({ lang = "fr" }: { lang?: "fr" | "en" }) {
         <button className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>Testler</button>
       </div>
       <ReportsBanner subject={lang} />
+      <LocksBanner subject={lang} />
       {err && <p className="error">{err}</p>}
 
       {tab === "report" && <>
@@ -427,7 +430,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
       ? { ...Object.fromEntries(SMART_KEYS.map((k) => [k, Number(mix[k]) || 0])), adaptive: mix.adaptive !== false, auto_methods: mix.auto_methods === true, progressive: mix.progressive === true }
       : mixSum > 0 ? Object.fromEntries(["hard", "new", "easy", "random"].filter((k) => Number(mix[k]) > 0).map((k) => [k, Number(mix[k])])) : null;
     const row: Record<string, unknown> = {
-      family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: cleanMix, methods: school ? {} : methods,
+      family_id: t.family_id, name: t.name.trim(), subject: t.subject, deck_ids: t.deck_ids, source: t.source, mix: { ...(cleanMix ?? {}), ...gatePick(mix) }, methods: school ? {} : methods,
       direction: t.direction, reward_minutes: Math.max(1, Math.min(600, Number(t.reward_minutes) || 1)), reward_mode: t.reward_mode,
       pass_pct: Math.max(1, Math.min(100, Number(t.pass_pct) || 80)), attempts: Math.max(1, Math.min(10, Number(t.attempts) || 1)),
       kind, ...(school ? {
@@ -628,6 +631,7 @@ function TestEditor(props: { t: STest; decks: Deck[]; cards: Card[]; sentN: Reco
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <span className="small">Deneme hakkı</span>
           <MinuteStepper value={Number(t.attempts) || 1} onChange={(v) => set("attempts", v)} min={1} max={10} unit="kez" label="Deneme hakkı" />
+          <GateRules mix={t.mix} onChange={(m) => set("mix", m)} />
         </div>
         </>}
 

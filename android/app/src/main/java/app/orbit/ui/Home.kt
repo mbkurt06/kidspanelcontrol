@@ -82,6 +82,7 @@ enum class Screen(val icon: String, val title: String) {
     WALLET("⏳", "Süre cüzdanı"),
     ASK("🙋", "Ebeveynden iste"),
     PROFILE("👤", "Profil"),
+    LOOK("🎨", "Görünüm"),
     VAULT("🔑", "Şifrelerim"),
     WIFI("📶", "Wi-Fi"),
     ABOUT("ℹ️", "Hakkında"),
@@ -118,7 +119,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
     // "Hakkında" ve "Wi-Fi" (kilitliyken de internete bağlanabilmek için) her durumda görünür
     // Çocuğun temel Orbit ekranları (panel → çocuk → Orbit): durumlar sadece daha fazlasını kapatabilir
     val baseScreens = profileRules.orbitScreens
-    fun visible(s: Screen) = s == Screen.ABOUT || s == Screen.WIFI ||
+    fun visible(s: Screen) = s == Screen.ABOUT || s == Screen.WIFI || s == Screen.LOOK ||
         (baseScreens == null || s == Screen.TODAY || s.kioskKey() in baseScreens) &&
         (kiosk == null || s == Screen.TODAY || s.kioskKey() in kiosk.screens) &&
             (focusNow == null || focusNow.screens.isEmpty() || s == Screen.TODAY || s.kioskKey() in focusNow.screens) &&
@@ -202,21 +203,23 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
         },
     ) {
         LxNav.toLessons = { StudyState.run.value = null; screen = Screen.LESSONS }
-        Column(Modifier.fillMaxSize().orbitBg()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val showNav = !(screen == Screen.VOCAB && StudyState.run.value != null) && screen != Screen.MESSAGES
+        Box(Modifier.fillMaxSize().orbitBg()) {
+        Column(Modifier.fillMaxSize().padding(bottom = if (showNav) 76.dp else 0.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).clickable { scope.launch { drawer.open() } },
+                    Modifier.size(44.dp).clip(CircleShape).background(C.surface2).clickable { scope.launch { drawer.open() } },
                     contentAlignment = Alignment.Center,
-                ) { Text("☰", color = C.text, fontSize = 24.sp) }
+                ) { SvgIcon(Ico.menu, C.text, 22.dp, 2.4f) }
                 if (screen == Screen.TODAY) {
                     OrbitAvatar(
                         profileRules.profileAvatar,
                         Modifier.size(36.dp).clickable { screen = Screen.PROFILE },
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(Store.childName.ifBlank { "Orbit" }, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("Merhaba ${Store.childName.ifBlank { "" }}".trim(), color = C.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 1)
                 } else {
-                    Text(if (screen == Screen.VOCAB) "" else screen.title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(if (screen == Screen.VOCAB) "" else screen.title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 1)
                 }
                 if (screen != Screen.MESSAGES && unreadMsgs > 0 && visible(Screen.MESSAGES)) {
                     Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { screen = Screen.MESSAGES }.padding(8.dp)) {
@@ -276,10 +279,23 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         LaunchedEffect(Unit) { ctx.startActivity(android.content.Intent(ctx, LearnActivity::class.java)); screen = Screen.TODAY }
                     }
+                    Screen.LOOK -> LookScreen()
                     Screen.AGENDA -> Unit
                     Screen.ALARMS -> Unit
                 }
             }
+        }
+        if (showNav) Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(76.dp).background(Color(0xEB161A2B)).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavIconButton(Ico.house, Color(0xFF6E9BFF), Color(0xFF4F5BE8), screen == Screen.TODAY) { screen = Screen.TODAY }
+            if (visible(Screen.LESSONS)) NavIconButton(Ico.play, Color(0xFF5FCB7A), Color(0xFF22A15B), screen == Screen.LESSONS || screen == Screen.VOCAB, fill = true, big = true) {
+                ctx.startActivity(Intent(ctx, LearnActivity::class.java))
+            }
+            if (visible(Screen.TASKS)) NavIconButton(Ico.tasks, Color(0xFFFFC857), Color(0xFFF29A2E), screen == Screen.TASKS, badge = openTasks) { screen = Screen.TASKS }
+            NavIconButton(Ico.cog, Color(0xFFB79BFF), Color(0xFF7B5CFF), screen == Screen.LOOK) { screen = Screen.LOOK }
+        }
         }
     }
 }

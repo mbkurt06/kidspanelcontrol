@@ -73,7 +73,7 @@ export function parentSrc(familyId: string | null, childId: string | null, child
 }
 
 /* ---------- çocuğun telefonu ---------- */
-type Bridge = { token: () => string; close: () => void; openTest?: (runId: string) => void };
+type Bridge = { token: () => string; close: () => void; openTest?: (runId: string) => void; look?: () => string; openSettings?: () => void };
 export const bridge = (): Bridge | null => ((window as unknown as { OrbitDevice?: Bridge }).OrbitDevice ?? null);
 
 let devClient: typeof supabase | null = null;

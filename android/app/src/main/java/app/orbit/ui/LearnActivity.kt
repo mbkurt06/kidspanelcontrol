@@ -44,6 +44,9 @@ class LearnActivity : ComponentActivity() {
         current = this
         web = obtain(this)
         (web.parent as? ViewGroup)?.removeView(web)
+        // Görünüm ayarları (renk, arka plan, yazı boyutu) Orbit ile aynı
+        Look.init(applicationContext)
+        web.evaluateJavascript("window.lxLook && window.lxLook(" + org.json.JSONObject.quote(Look.json(this)) + ")", null)
         // Her açılışta Dersler ana sayfası
         web.evaluateJavascript("if(location.hash.indexOf('#/learn')!==0||location.hash.indexOf('/run/')>0){location.hash='#/learn'}", null)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -71,6 +74,15 @@ class LearnActivity : ComponentActivity() {
     private class Bridge {
         @JavascriptInterface fun token(): String = runCatching { Api.accessToken() }.getOrDefault("")
         @JavascriptInterface fun close() { current?.let { a -> a.runOnUiThread { a.finish() } } }
+        @JavascriptInterface fun look(): String = current?.let { runCatching { Look.json(it) }.getOrNull() } ?: "{}"
+        @JavascriptInterface fun openSettings() {
+            val a = current ?: return
+            a.runOnUiThread {
+                a.startActivity(Intent(a, MainActivity::class.java).putExtra(Notifier.EXTRA_SCREEN, Screen.LOOK.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                a.finish()
+            }
+        }
         /** Görev testi: Orbit'in test ekranında açılır */
         @JavascriptInterface fun openTest(runId: String) {
             val a = current ?: return

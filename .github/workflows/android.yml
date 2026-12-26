@@ -42,6 +42,13 @@ jobs:
       - id: surum
         run: echo "code=$((100 + ${{ github.run_number }}))" >> "$GITHUB_OUTPUT"
 
+      - name: Yazi tipi (Nunito, OFL)
+        continue-on-error: true
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          curl -fsSL -o app/src/main/assets/fonts/nunito.ttf "https://github.com/google/fonts/raw/main/ofl/nunito/Nunito%5Bwght%5D.ttf" || rm -f app/src/main/assets/fonts/nunito.ttf
+          ls -la app/src/main/assets/fonts || true
+
       - name: Testler ve derleme
         shell: bash
         env:

@@ -186,3 +186,6 @@ html:has(.lx), body:has(.lx) { height: 100%; overflow: hidden; overscroll-behavi
 .lx-navbtn.tasks { --c1: #FFC857; --c2: #F29A2E; }
 .lx-navbtn.gear { --c1: #B79BFF; --c2: #7B5CFF; }
 .lx-nav.icons a:active .lx-navbtn, .lx-nav.icons button:active .lx-navbtn { transform: scale(0.93); }
+
+/* iPhone ana ekrana eklenmiş uygulama: görünür alan durum çubuğu kadar kısa ölçülüyor; alttaki boşluğu kapat */
+@media (display-mode: standalone) { .lx { bottom: auto; height: calc(100% + env(safe-area-inset-top)); } }

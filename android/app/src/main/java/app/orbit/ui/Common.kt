@@ -57,7 +57,7 @@ object C {
     val line = Color(0xFF2E3552)
     val text = Color(0xFFF2F4FA)
     val muted = Color(0xFFA3AAC2)
-    val accent = Color(0xFF8C6BFF)
+    val accent: Color get() = Look.accentColor
     val blue = Color(0xFF6E9BFF)
     val good = Color(0xFF5FCB7A)
     val warn = Color(0xFFFFC857)
@@ -66,22 +66,33 @@ object C {
     val teal = Color(0xFF46C2B4)
 }
 
-/** Canlı uzay arka planı (Dersler modülüyle aynı) */
-fun Modifier.orbitBg(): Modifier = this.drawBehind {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF1A1640), Color(0xFF121A3A), Color(0xFF0F2233))))
-    drawRect(Brush.radialGradient(listOf(Color(0xAA3A2D7A), Color(0x003A2D7A)), center = Offset(size.width * 0.85f, size.height * 0.35f), radius = size.width * 0.75f))
-    drawRect(Brush.radialGradient(listOf(Color(0x991E4E6B), Color(0x001E4E6B)), center = Offset(size.width * 0.1f, size.height * 0.85f), radius = size.width * 0.8f))
-}
+/** Çocuğun seçtiği arka plan (Görünüm ayarı) */
+fun Modifier.orbitBg(): Modifier = this.drawBehind { Look.drawBg(this) }
 
 @Composable
 fun OrbitTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = C.accent, onPrimary = Color.White, background = C.bg, surface = C.surface, onSurface = C.text, onBackground = C.text,
-            surfaceVariant = C.surface2, onSurfaceVariant = C.muted, outline = C.line,
-        ),
-        content = content,
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Look.init(ctx.applicationContext)
+    val base = androidx.compose.material3.Typography()
+    val f = Look.font
+    val typo = if (f == null) base else androidx.compose.material3.Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = f), displayMedium = base.displayMedium.copy(fontFamily = f), displaySmall = base.displaySmall.copy(fontFamily = f),
+        headlineLarge = base.headlineLarge.copy(fontFamily = f), headlineMedium = base.headlineMedium.copy(fontFamily = f), headlineSmall = base.headlineSmall.copy(fontFamily = f),
+        titleLarge = base.titleLarge.copy(fontFamily = f), titleMedium = base.titleMedium.copy(fontFamily = f), titleSmall = base.titleSmall.copy(fontFamily = f),
+        bodyLarge = base.bodyLarge.copy(fontFamily = f), bodyMedium = base.bodyMedium.copy(fontFamily = f), bodySmall = base.bodySmall.copy(fontFamily = f),
+        labelLarge = base.labelLarge.copy(fontFamily = f), labelMedium = base.labelMedium.copy(fontFamily = f), labelSmall = base.labelSmall.copy(fontFamily = f),
     )
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale * Look.textScale)) {
+        MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = C.accent, onPrimary = Color.White, background = C.bg, surface = C.surface, onSurface = C.text, onBackground = C.text,
+                surfaceVariant = C.surface2, onSurfaceVariant = C.muted, outline = C.line,
+            ),
+            typography = typo,
+            content = content,
+        )
+    }
 }
 
 fun minutesText(min: Long): String = when {

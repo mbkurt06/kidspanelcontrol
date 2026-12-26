@@ -9,7 +9,7 @@ import { SUBJECTS, buildLesson, subjectOf, type Card, type Deck, type Item } fro
 import { Question, SELF_FINISH, SWIPE, TEACHING, TYPE_LABEL, questionTitle, type QItem, type Result } from "./Questions";
 
 /* ================= ayarlar ================= */
-type Settings = { last?: string; theme: "system" | "light" | "dark"; path: "list" | "yol"; scale: number; bg: "plain" | "space" | "ocean" | "forest" | "photo"; accent: string; sound: boolean; reduce: boolean; child: string | null };
+type Settings = { last?: string; theme: "system" | "light" | "dark"; path: "list" | "yol"; scale: number; bg: "plain" | "space" | "ocean" | "forest" | "sunset" | "candy" | "photo"; accent: string; sound: boolean; reduce: boolean; child: string | null };
 const DEF: Settings = { theme: "dark", path: "yol", scale: 1, bg: "space", accent: "#6E9BFF", sound: true, reduce: false, child: null };
 const KEY = "orbit.learn.settings";
 const PHOTO = "orbit.learn.photo";
@@ -25,6 +25,8 @@ const BGS: Record<string, { dark: string; light: string; name: string }> = {
   space: { dark: "radial-gradient(circle at 85% 40%, #3A2D7A 0, rgba(58,45,122,0) 38%), radial-gradient(circle at 10% 80%, #1E4E6B 0, rgba(30,78,107,0) 40%), linear-gradient(180deg, #1A1640 0%, #121A3A 55%, #0F2233 100%)", light: "linear-gradient(180deg, #ECE8FF 0%, #E2ECFF 100%)", name: "Uzay" },
   ocean: { dark: "linear-gradient(180deg, #164B63 0%, #0E2233 100%)", light: "linear-gradient(180deg, #DDF2F8 0%, #C9E7F0 100%)", name: "Okyanus" },
   forest: { dark: "linear-gradient(180deg, #1F4A33 0%, #0F2219 100%)", light: "linear-gradient(180deg, #E4F5E7 0%, #CFE9D5 100%)", name: "Orman" },
+  sunset: { dark: "radial-gradient(circle at 85% 10%, rgba(255,154,90,0.6) 0, rgba(255,154,90,0) 45%), radial-gradient(circle at 10% 60%, rgba(242,85,122,0.4) 0, rgba(242,85,122,0) 45%), linear-gradient(180deg, #6A2A5A 0%, #3A1F55 55%, #1A1438 100%)", light: "linear-gradient(180deg, #FFE4D6 0%, #FFD6E4 100%)", name: "Gün batımı" },
+  candy: { dark: "radial-gradient(circle at 90% 25%, rgba(255,143,177,0.6) 0, rgba(255,143,177,0) 45%), radial-gradient(circle at 10% 85%, rgba(70,194,180,0.4) 0, rgba(70,194,180,0) 45%), linear-gradient(180deg, #5A2A7A 0%, #3A2470 55%, #221A4F 100%)", light: "linear-gradient(180deg, #FBE4FF 0%, #E4E8FF 100%)", name: "Şeker" },
 };
 const HERO: Record<string, string> = {
   fr: "radial-gradient(circle at 92% 0%, rgba(255,200,87,0.55) 0, rgba(255,200,87,0) 45%), linear-gradient(135deg, #C93C36 0%, #A8335A 55%, #6E2A7A 100%)",
@@ -83,6 +85,15 @@ function LearnRoot({ src }: { src: Src }) {
   const sysDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const dark = s.theme === "dark" || (s.theme === "system" && !!sysDark);
 
+  // Orbit (telefon) görünüm ayarları: renk, arka plan, yazı boyutu Orbit'ten gelir
+  useEffect(() => {
+    const apply = (j: string) => { try { const o = JSON.parse(j); setS((x) => ({ ...x, theme: "dark", accent: o.accent ?? x.accent, bg: o.bg ?? x.bg, scale: typeof o.scale === "number" ? o.scale : x.scale })); if (o.photo) setPhotoState(o.photo); } catch { /* yoksay */ } };
+    const w = window as unknown as { lxLook?: (j: string) => void };
+    if (!src.device) return;
+    w.lxLook = apply;
+    const b = bridge(); if (b?.look) apply(b.look());
+    return () => { delete w.lxLook; };
+  }, [src.device]);
   const childId = src.childId;
   const [decks, setDecks] = useState<Deck[]>([]);
   const [stars, setStars] = useState<Record<string, number>>({});
@@ -146,7 +157,9 @@ function Nav({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
       <Link to="/learn" aria-label="Ana sayfa" className={on === "home" ? "on" : ""}><span className="lx-navbtn home"><I d={IC.house} size={26} sw={2.4} /></span></Link>
       <button aria-label="Çalış" className={on === "study" ? "on" : ""} onClick={() => nav(`/learn/s/${study}`)}><span className="lx-navbtn play"><I d={IC.play} size={26} fill="currentColor" /></span></button>
       <Link to="/learn/tasks" aria-label="Görevler" className={on === "tasks" ? "on" : ""}><span className="lx-navbtn tasks"><I d={IC.tasks} size={26} sw={2.4} /></span></Link>
-      <Link to="/learn/settings" aria-label="Ayarlar" className={on === "settings" ? "on" : ""}><span className="lx-navbtn gear"><I d={IC.cog} size={26} sw={2.2} /></span></Link>
+      {src.device && bridge()?.openSettings
+        ? <button aria-label="Ayarlar" onClick={() => bridge()!.openSettings!()}><span className="lx-navbtn gear"><I d={IC.cog} size={26} sw={2.2} /></span></button>
+        : <Link to="/learn/settings" aria-label="Ayarlar" className={on === "settings" ? "on" : ""}><span className="lx-navbtn gear"><I d={IC.cog} size={26} sw={2.2} /></span></Link>}
     </nav>
   );
 }
@@ -616,8 +629,8 @@ function SettingsScreen() {
             <span style={{ fontWeight: 800 }}>Renk teması</span>
             <div style={{ display: "flex", gap: 12 }}>{ACCENTS.map((c) => <button key={c} className={"lx-swatch" + (s.accent === c ? " on" : "")} style={{ background: c }} aria-label={"Renk " + c} onClick={() => set({ accent: c })} />)}</div>
             <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}><span style={{ fontWeight: 800 }}>Arka plan</span><span className="lx-small lx-muted">veya kendi fotoğrafın</span></span>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
-              {(["plain", "space", "ocean", "forest"] as const).map((k) => <button key={k} className={"lx-bgopt" + (s.bg === k ? " on" : "")} aria-label={BGS[k].name} title={BGS[k].name} style={{ background: k === "plain" ? "var(--bg)" : BGS[k].dark, border: k === "plain" ? "2px solid var(--line)" : 0 }} onClick={() => set({ bg: k })} />)}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+              {(["plain", "space", "ocean", "forest", "sunset", "candy"] as const).map((k) => <button key={k} className={"lx-bgopt" + (s.bg === k ? " on" : "")} aria-label={BGS[k].name} title={BGS[k].name} style={{ background: k === "plain" ? "var(--bg)" : BGS[k].dark, border: k === "plain" ? "2px solid var(--line)" : 0 }} onClick={() => set({ bg: k })} />)}
               <button className={"lx-bgopt" + (s.bg === "photo" ? " on" : "")} aria-label="Kendi fotoğrafın" style={{ backgroundImage: photo ? `url(${photo})` : undefined, border: photo ? 0 : "2px dashed var(--line)", background: photo ? undefined : "transparent", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)" }} onClick={() => file.current?.click()}>{!photo && <I d={IC.camera} size={22} />}</button>
             </div>
             <input ref={file} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => pickPhoto(e.target.files?.[0])} />

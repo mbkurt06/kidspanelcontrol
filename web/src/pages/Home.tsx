@@ -649,14 +649,16 @@ function ChildCard({ child }: { child: Child }) {
   function applyDial() {
     const d = dial;
     // alloc: her satırın değişimi (+ artır / − azalt)
-    const rowsNow = { ...alloc };
+    let rowsNow: Record<string, number> = { ...alloc };
     if (!d && !Object.values(rowsNow).some(Boolean)) return;
     setDial(0);
     setAlloc({}); setDialApps([GEN]); setExtraApps([]);
-    if (dialScope === "kiosk") {
+    const kmSel = Object.fromEntries(Object.entries(rowsNow).filter(([k, v]) => k !== GEN && v !== 0));
+    // "Kilitliyken" seçili ama hiçbir uygulama işaretli değil: süre kaybolmasın, genel süre olarak verilir
+    if (dialScope === "kiosk" && !Object.keys(kmSel).length) rowsNow = d ? { [GEN]: d } : {};
+    if (dialScope === "kiosk" && Object.keys(kmSel).length) {
       // Kilitliyken geçerli süre: sadece seçilen uygulamalar; telefon açıkken kullanılmaz
-      const km = Object.fromEntries(Object.entries(rowsNow).filter(([k, v]) => k !== GEN && v !== 0));
-      if (!Object.keys(km).length) return;
+      const km = kmSel;
       run("give", async () => {
         await applyAppTimeMap(child.id, fam.familyId!, at.day, km, at.totalsK, at.usedK, "kiosk");
         await at.reload();

@@ -133,7 +133,7 @@ function Flip({ q, api }: P) {
   const decide = (known: boolean) => {
     if (out) return;
     setOut(known ? 1 : -1);
-    setTimeout(() => api.finish({ f: known ? 1 : 0, right: back }), 260);
+    setTimeout(() => api.finish({ f: known ? 1 : 0, right: back, given: known ? "biliyordu" : "bilmiyordu" }), 260);
   };
   const x = out ? out * 640 : dx;
   const yes = Math.max(0, Math.min(1, x / 110));
@@ -193,7 +193,7 @@ function Choice({ q, math, done, api }: P) {
   const why = A(d.why).map(S);
   const ans = Number(d.answer);
   const [sel, setSel] = useState<number | null>(null);
-  useEffect(() => { api.setCheck(sel === null ? null : () => ({ f: sel === ans ? 1 : 0, right: opts[ans] })); }, [sel]);
+  useEffect(() => { api.setCheck(sel === null ? null : () => ({ f: sel === ans ? 1 : 0, right: opts[ans], given: opts[sel] })); }, [sel]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <Img d={d} />
@@ -223,7 +223,7 @@ function Multi({ q, math, done, api }: P) {
   useEffect(() => {
     api.setCheck(sel.size === 0 ? null : () => {
       let ok = 0; opts.forEach((_, i) => { if (sel.has(i) === ans.has(i)) ok++; });
-      return { f: ok === opts.length ? 1 : ok / opts.length > 0.5 ? 0.5 : 0, right: [...ans].map((i) => opts[i]).join(" · ") };
+      return { f: ok === opts.length ? 1 : ok / opts.length > 0.5 ? 0.5 : 0, right: [...ans].map((i) => opts[i]).join(" · "), given: [...sel].map((i) => opts[i]).join(" · ") };
     });
   }, [sel]);
   return (
@@ -244,7 +244,7 @@ function Multi({ q, math, done, api }: P) {
 function TrueFalse({ q, done, api }: P) {
   const ans = q.data.answer === true;
   const [sel, setSel] = useState<boolean | null>(null);
-  const pick = (v: boolean) => { setSel(v); api.finish({ f: v === ans ? 1 : 0, right: ans ? "Richtig" : "Falsch" }); };
+  const pick = (v: boolean) => { setSel(v); api.finish({ f: v === ans ? 1 : 0, right: ans ? "Richtig" : "Falsch", given: v ? "Richtig" : "Falsch" }); };
   const cls = (v: boolean) => (done ? (v === ans ? "ok" : v === sel ? "no" : "") : "");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -268,7 +268,7 @@ function Gaps({ q, done, api }: P) {
   useEffect(() => {
     api.setCheck(fill.some((x) => x === null) ? null : () => {
       const ok = fill.filter((x, i) => gaps[i].some((g) => norm(g) === norm(x ?? ""))).length;
-      return { f: ok / gaps.length, right: gaps.map((g) => g[0]).join(" · ") };
+      return { f: ok / gaps.length, right: gaps.map((g) => g[0]).join(" · "), given: fill.join(" · ") };
     });
   }, [fill]);
   const put = (w: string) => { const i = fill.indexOf(null); if (i < 0) return; const n = fill.slice(); n[i] = w; setFill(n); };
@@ -301,7 +301,7 @@ function Order({ q, done, api, kind }: P & { kind: "reihe" | "order" }) {
     api.setCheck(seq.length < target.length ? null : () => {
       const got = seq.map((i) => pool.find((p) => p.i === i)!.t);
       const ok = kind === "order" ? norm(got.join(" ")) === norm(target.join(" ")) : got.every((g, k) => g === target[k]);
-      return { f: ok ? 1 : 0, right: kind === "order" ? S(d.answer) || target.join(" ") : target.join(" → ") };
+      return { f: ok ? 1 : 0, right: kind === "order" ? S(d.answer) || target.join(" ") : target.join(" → "), given: got.join(kind === "order" ? " " : " → ") };
     });
   }, [seq]);
   return (
@@ -374,7 +374,7 @@ function Label({ q, done, api }: P) {
 function Calc({ q, math, done, api }: P) {
   const d = q.data;
   const [v, setV] = useState("");
-  useEffect(() => { api.setCheck(!v.trim() ? null : () => ({ f: mathEqual(v, S(d.answer), S(d.var) || "x") ? 1 : 0, right: S(d.answer) + (S(d.unit) ? " " + S(d.unit) : "") })); }, [v]);
+  useEffect(() => { api.setCheck(!v.trim() ? null : () => ({ f: mathEqual(v, S(d.answer), S(d.var) || "x") ? 1 : 0, right: S(d.answer) + (S(d.unit) ? " " + S(d.unit) : ""), given: v })); }, [v]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <Img d={d} />
@@ -398,7 +398,7 @@ function ErrorLine({ q, done, api }: P) {
   const steps = A(d.steps).map(S);
   const ans = Number(d.answer);
   const [sel, setSel] = useState<number | null>(null);
-  useEffect(() => { api.setCheck(sel === null ? null : () => ({ f: sel === ans ? 1 : 0, right: `${ans + 1}. satır` })); }, [sel]);
+  useEffect(() => { api.setCheck(sel === null ? null : () => ({ f: sel === ans ? 1 : 0, right: `${ans + 1}. satır`, given: `${sel + 1}. satır` })); }, [sel]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {steps.map((s, i) => <button key={i} className={"lx-opt " + (done ? (i === ans ? "ok" : i === sel ? "no" : "") : i === sel ? "sel" : "")} disabled={!!done} onClick={() => setSel(i)}>
@@ -414,7 +414,7 @@ function Blank({ q, done, api }: P) {
   const [v, setV] = useState("");
   const conj = q.type === "conj";
   const [before, after] = conj ? S(d.sentence).split("___") : [S(d.before), S(d.after)];
-  useEffect(() => { api.setCheck(!v.trim() ? null : () => ({ f: textEqual(v, S(d.answer)) ? 1 : 0, right: S(d.answer) })); }, [v]);
+  useEffect(() => { api.setCheck(!v.trim() ? null : () => ({ f: textEqual(v, S(d.answer)) ? 1 : 0, right: S(d.answer), given: v })); }, [v]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="lx-card" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -437,7 +437,7 @@ function AdjTable({ q, done, api }: P) {
   const labels = ["eril tekil", "dişil tekil", "eril çoğul", "dişil çoğul"];
   const [v, setV] = useState<string[]>(["", "", "", ""]);
   useEffect(() => {
-    api.setCheck(v.some((x) => !x.trim()) ? null : () => ({ f: v.filter((x, i) => textEqual(x, forms[i])).length / 4, right: forms.join(" · ") }));
+    api.setCheck(v.some((x) => !x.trim()) ? null : () => ({ f: v.filter((x, i) => textEqual(x, forms[i])).length / 4, right: forms.join(" · "), given: v.join(" · ") }));
   }, [v]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

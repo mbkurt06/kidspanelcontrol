@@ -87,7 +87,7 @@ export function TestRunner({ api, color, onBack, setBack }: { api: TestApi; colo
   };
   const qapi: QApi = useMemo(() => ({
     setCheck: (fn) => { checkRef.current = fn; setReady(!!fn); },
-    finish: (r) => { const next = record(r); if (q && SWIPE.has(q.q.type)) go(next); else setRes(r); },
+    finish: (r) => { const next = record(r, r.given ?? null); if (q && SWIPE.has(q.q.type)) go(next); else setRes(r); },
   }), [idx, qs, answers]);
   const go = (next: Ans[] = answers) => { if (idx + 1 >= qs.length) finish(next); else setIdx(idx + 1); };
   const doCheck = () => { const fn = checkRef.current; if (!fn) return; const r = fn(); const next = record(r, r.given ?? null); if (school) go(next); else setRes(r); };

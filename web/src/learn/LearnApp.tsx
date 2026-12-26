@@ -8,7 +8,7 @@ import { SUBJECTS, buildLesson, loadCards, loadDecks, loadItems, loadStars, subj
 import { Question, SELF_FINISH, SWIPE, TEACHING, TYPE_LABEL, questionTitle, type QItem, type Result } from "./Questions";
 
 /* ================= ayarlar ================= */
-type Settings = { theme: "system" | "light" | "dark"; path: "list" | "yol"; scale: number; bg: "plain" | "space" | "ocean" | "forest" | "photo"; accent: string; sound: boolean; reduce: boolean; child: string | null };
+type Settings = { last?: string; theme: "system" | "light" | "dark"; path: "list" | "yol"; scale: number; bg: "plain" | "space" | "ocean" | "forest" | "photo"; accent: string; sound: boolean; reduce: boolean; child: string | null };
 const DEF: Settings = { theme: "dark", path: "yol", scale: 1, bg: "space", accent: "#6E9BFF", sound: true, reduce: false, child: null };
 const KEY = "orbit.learn.settings";
 const PHOTO = "orbit.learn.photo";
@@ -97,12 +97,15 @@ function Background({ on = true }: { on?: boolean }) {
   return <div className="lx-bgimg" style={{ background: dark ? b.dark : b.light }} />;
 }
 
-function Nav({ on }: { on: "home" | "tasks" | "settings" }) {
+function Nav({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
   const nav = useNavigate();
+  const { s } = useS();
+  const { decks } = useData();
+  const study = s.last && decks.some((d) => d.subject === s.last) ? s.last : (SUBJECTS.find((x) => decks.some((d) => d.subject === x.code))?.code ?? "fr");
   return (
     <nav className="lx-nav" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-      <button onClick={() => nav("/")}><span className="lx-nav-pill"><I d={IC.house} /></span>Ana sayfa</button>
-      <Link to="/learn" className={on === "home" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.book} /></span>Dersler</Link>
+      <Link to="/learn" className={on === "home" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.house} /></span>Ana sayfa</Link>
+      <button className={on === "study" ? "on" : ""} onClick={() => nav(`/learn/s/${study}`)}><span className="lx-nav-pill"><I d={IC.book} /></span>Dersler</button>
       <Link to="/learn/tasks" className={on === "tasks" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</Link>
       <Link to="/learn/settings" className={on === "settings" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.gear} /></span>Ayarlar</Link>
     </nav>
@@ -170,9 +173,9 @@ function Home() {
       <Background />
       <div className="lx-scroll">
         <div className="lx-top">
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span className="lx-muted" style={{ fontWeight: 700 }}>Merhaba{child ? " " + (child.profile_nickname || child.name) : ""}</span>
-            <h1 className="lx-h1">Dersler</h1>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            <button className="lx-round" aria-label="Panele dön" style={{ background: "var(--surface2)", color: "var(--text)" }} onClick={() => nav("/")}><I d={IC.back} size={20} sw={2.4} /></button>
+            <h1 className="lx-h1" style={{ fontSize: "1.5em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Merhaba{child ? " " + (child.profile_nickname || child.name) : ""}</h1>
           </div>
           {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}
         </div>
@@ -181,7 +184,7 @@ function Home() {
             <button className="lx-today" style={{ width: "100%", border: 0, textAlign: "left", color: "var(--text)" }} onClick={() => nav(`/learn/run/${next.d.id}`)}>
               <span className="lx-today-ic" style={{ background: next.sub.color }}><I d={IC.play} fill="#10131F" size={16} /></span>
               <span style={{ minWidth: 0, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 800 }}>
-                <span style={{ color: "var(--on-primary-c)", fontSize: "0.8125em" }}>Bugün: </span>{next.sub.name} · {shortName(next.d)}
+{next.sub.name} · {shortName(next.d)}
               </span>
               <I d={IC.arrow} size={18} sw={2.4} color="var(--on-primary-c)" />
             </button>
@@ -218,7 +221,8 @@ const unitName = (code: string, n: number | null) => (n == null ? "Diğer" : cod
 
 function SubjectScreen() {
   const { code = "" } = useParams();
-  const { s } = useS();
+  const { s, set } = useS();
+  useEffect(() => { if (code && s.last !== code) set({ last: code }); }, [code]);
   const { decks, stars } = useData();
   const nav = useNavigate();
   const sub = subjectOf(code);
@@ -271,7 +275,7 @@ function SubjectScreen() {
           <div className="lx-card" style={{ lineHeight: 1.5 }}>Testler görev olarak gelir ve Görevler'den çözülür. Konuların tüm sorularını Konular sekmesinden çalışabilirsin.</div>
         </div>}
       </div>
-      <Nav on="home" />
+      <Nav on="study" />
     </>
   );
 }

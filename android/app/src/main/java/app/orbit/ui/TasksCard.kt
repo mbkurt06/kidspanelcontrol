@@ -7,6 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,13 +117,19 @@ private fun GroupHeader(t: TaskItem, members: List<TaskItem>, open: Boolean, onT
     val approved = members.count { it.status == "approved" }
     val total = members.count { it.status != "claimed" }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.surface2).clickable { onToggle() }.padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).clickable { onToggle() }.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("📁 " + (t.groupName ?: "Görev grubu"), color = C.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            Text("$approved/$total", color = if (total > 0 && approved == total) C.good else C.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(if (open) "  ▴" else "  ▾", color = C.muted, fontSize = 16.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge("📁", C.warn)
+            Column(Modifier.weight(1f)) {
+                Text(t.groupName ?: "Görev grubu", color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1)
+                if (!open && next != null) Text("Sıradaki: ${next.title}", color = C.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            androidx.compose.foundation.layout.Box(Modifier.clip(RoundedCornerShape(12.dp)).background(if (total > 0 && approved == total) C.good.copy(alpha = 0.2f) else C.surface2).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("$approved/$total", color = if (total > 0 && approved == total) C.good else C.text, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+            }
+            Text(if (open) "▴" else "▾", color = C.muted, fontSize = 14.sp)
         }
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(C.surface)) {
             val frac = if (total > 0) (approved.toFloat() / total).coerceIn(0f, 1f) else 0f
@@ -128,14 +137,35 @@ private fun GroupHeader(t: TaskItem, members: List<TaskItem>, open: Boolean, onT
         }
         val parts = listOfNotNull(earned.takeIf { it > 0 }?.let { "✅ $it dk" }, held.takeIf { it > 0 }?.let { "⏳ $it dk bekliyor" })
         if (parts.isNotEmpty()) Text(parts.joinToString(" · "), color = C.muted, fontSize = 13.sp)
-        if (next != null) Text("👉 Sıradaki: ${next.title}", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-        else if (members.any { it.status == "submitted" }) Text("Onay bekleniyor", color = C.muted, fontSize = 13.sp)
+        if (next == null && members.any { it.status == "submitted" }) Text("Onay bekleniyor", color = C.muted, fontSize = 12.sp)
     }
 }
 
 /** Grubun görevleri: soldaki çizgi grubun başlığına bağlar */
 private fun Modifier.groupLine(on: Boolean): Modifier = if (!on) this else this.padding(start = 12.dp).drawBehind {
-    drawRect(Color(0xFF7C5CFF), topLeft = androidx.compose.ui.geometry.Offset(-9.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
+    drawRect(C.accent.copy(alpha = 0.45f), topLeft = androidx.compose.ui.geometry.Offset(-9.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
+}
+
+private fun taskIcon(t: TaskItem): String = when {
+    t.status == "approved" -> "✓"
+    t.test != null -> "📝"
+    t.pathLessons != null -> "🚀"
+    t.vocabCards != null -> "📚"
+    t.screenRecMinutes != null -> "🎬"
+    t.needsRecording || t.recordMinutes != null -> "📹"
+    t.screenshotMin != null -> "📱"
+    t.proof != "none" -> "📷"
+    t.allowedPackages.isNotEmpty() -> "▶"
+    else -> "⭐"
+}
+private fun taskColor(t: TaskItem): Color = when {
+    t.status == "approved" -> C.good
+    t.test != null -> Color(0xFFA98BFF)
+    t.pathLessons != null -> Color(0xFF5FCB7A)
+    t.vocabCards != null -> Color(0xFFF2706B)
+    t.screenRecMinutes != null || t.needsRecording || t.recordMinutes != null -> Color(0xFFF2706B)
+    t.proof != "none" -> Color(0xFF6E9BFF)
+    else -> Color(0xFFFFC857)
 }
 
 private val CIRCLED = listOf("①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩")
@@ -292,24 +322,27 @@ fun TasksCard(tasks: List<TaskItem>) {
     if (showSummary) SummaryDialog(tasks) { showSummary = false }
     val refreshScope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
-    Card {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Title("Görevlerim")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (tasks.any { it.groupId != null || it.failMinutes != null }) Row(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(C.accent.copy(alpha = 0.22f)).clickable { showSummary = true }.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Text("📋  Neyi yaparsam ne olur?", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold) }
+            Spacer(Modifier.weight(1f))
             // Görevleri hemen sunucudan yeniden getir
-            TextButton(enabled = !refreshing, onClick = {
-                refreshing = true
-                refreshScope.launch {
-                    withContext(Dispatchers.IO) { runCatching { app.orbit.data.Sync.pullRules() } }
-                    refreshing = false
-                }
-            }) { Text(if (refreshing) "Yenileniyor…" else "🔄 Yenile", color = C.accent) }
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.surface2).clickable(enabled = !refreshing) {
+                    refreshing = true
+                    refreshScope.launch {
+                        withContext(Dispatchers.IO) { runCatching { app.orbit.data.Sync.pullRules() } }
+                        refreshing = false
+                    }
+                },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (refreshing) "…" else "↻", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
         }
-        if (tasks.any { it.groupId != null || it.failMinutes != null }) Button(
-            onClick = { showSummary = true },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = C.accent),
-        ) { Text("📋 Neyi yaparsam ne olur?", fontWeight = FontWeight.ExtraBold) }
-        if (active.isEmpty()) Muted(if (done.isEmpty()) "Bugün görev yok." else "Şu an yapılacak görev yok 🎉")
+        if (active.isEmpty()) Card { Muted(if (done.isEmpty()) "Bugün görev yok." else "Şu an yapılacak görev yok 🎉") }
+        val expanded = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
         val focus = TaskFocus.taskId
         var lastGroup: String? = null
         var lastBundle: Int? = null
@@ -332,11 +365,12 @@ fun TasksCard(tasks: List<TaskItem>) {
             lastGroup = gid
             if (gid != null && !(groupOpen[gid] ?: ordered.any { it.groupId == gid && (it.open || it.status == "submitted") })) continue
             if (gid != null && t.status == "approved") {
-                Text(
-                    "✅ ${t.title} · +${t.minutes} dk" + if (t.held) " · ⏳ bekliyor" else "",
-                    color = C.good, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.groupLine(true).fillMaxWidth().padding(vertical = 4.dp),
-                )
+                Row(Modifier.groupLine(true).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.surface).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconBadge("✓", C.good, 32.dp)
+                    Text(t.title, color = C.muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("+${t.minutes} dk" + if (t.held) " ⏳" else "", color = C.good, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
                 continue
             }
             if (t.bundlePos != null && t.bundlePos != lastBundle) BundleHeader(t)
@@ -347,9 +381,10 @@ fun TasksCard(tasks: List<TaskItem>) {
                     Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("🔒", fontSize = 18.sp, modifier = Modifier.padding(end = 10.dp))
+                    IconBadge("🔒", C.muted, 36.dp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(t.title, color = C.muted, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                        Text(t.title, color = C.muted, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
                         Muted(lockText(t, tasks), 12)
                     }
                     t.rewardMinutes?.takeIf { it > 0 }?.let { Text("+$it dk", color = C.muted, fontSize = 12.sp) }
@@ -357,14 +392,31 @@ fun TasksCard(tasks: List<TaskItem>) {
                 continue
             }
             val focused = focus != null && focus == t.taskId
+            val exp = expanded[t.runId] ?: (focused || t.status == "rejected")
             Column(
-                Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (focused) C.accent.copy(alpha = 0.18f) else C.surface2).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (focused) C.accent.copy(alpha = 0.18f) else C.surface).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.title, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (t.groupId != null) Text(if (t.mandatory) "❗ Zorunlu" else "☆ Seçmeli", color = if (t.mandatory) C.bad else C.muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                Row(Modifier.fillMaxWidth().clickable { expanded[t.runId] = !exp }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconBadge(taskIcon(t), taskColor(t))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        val sub = listOfNotNull(
+                            if (t.groupId != null) (if (t.mandatory) "Zorunlu" else "Seçmeli") else null,
+                            t.dueTime?.take(5)?.let { "$it'e kadar" },
+                            when (t.status) { "submitted" -> "Onay bekliyor"; "rejected" -> "Tekrar yap"; else -> null },
+                            if (t.test != null) "Test" else if (t.pathLessons != null) "${t.pathDone}/${t.pathLessons} ders" else if (t.vocabCards != null) "${t.vocabDone}/${t.vocabCards} kart" else null,
+                        ).joinToString(" · ")
+                        if (sub.isNotBlank()) Text(sub, color = if (t.status == "rejected") C.warn else if (t.mandatory && t.groupId != null) C.bad.copy(alpha = 0.9f) else C.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    t.rewardMinutes?.takeIf { it > 0 }?.let {
+                        androidx.compose.foundation.layout.Box(Modifier.clip(RoundedCornerShape(12.dp)).background(C.good.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text("+$it dk", color = C.good, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    Text(if (exp) "▴" else "▾", color = C.muted, fontSize = 14.sp)
                 }
+                if (exp) {
                 if (t.agendaItemId != null) Muted("📋 Ajandandan", 12)
                 t.description?.let { Muted(it, 13) }
                 rewardText(t)?.let { Text("Ödül: $it", color = C.good, fontSize = 13.sp) }
@@ -550,6 +602,7 @@ fun TasksCard(tasks: List<TaskItem>) {
                             }
                         )
                     }
+                }
                 }
             }
         }

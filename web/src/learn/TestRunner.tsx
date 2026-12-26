@@ -130,6 +130,13 @@ export function TestRunner({ api, color, onBack, setBack }: { api: TestApi; colo
   }
 
   const total = qs.length;
+  // Anlık skor: doğru / yanlış ve şu ana kadar kazanılan süre (sunucudaki hesapla aynı kural)
+  const good = answers.filter((a) => a.correct).length;
+  const maxMin = Number(t.max_minutes ?? 0);
+  const qn = Math.max(1, Number(t.questions ?? total));
+  const earnedNow = t.reward_mode === "bar"
+    ? (Math.round((good * 100) / qn) >= Number(t.pass_pct ?? 80) ? maxMin : 0)
+    : Math.floor((maxMin * good) / qn);
   const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
   const sol = S(q.q.data.sol);
   return (
@@ -142,8 +149,13 @@ export function TestRunner({ api, color, onBack, setBack }: { api: TestApi; colo
       <div ref={scroller} className="lx-scroll nonav">
         <div className="lx-q" key={q.raw.i}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span className="lx-over" style={{ color: sc }}>{t.title || t.name}{q.kind ? " · " + q.kind : ""}</span>
-            {limitMs > 0 && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: left < 60000 ? "var(--bad)" : "var(--text)" }}>{mm}:{String(ss).padStart(2, "0")}</span>}
+            <span className="lx-over" style={{ color: sc, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title || t.name}</span>
+            <span style={{ display: "flex", gap: 6, flex: "none" }}>
+              {!school && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: "var(--good)" }}>✓ {good}</span>}
+              {!school && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: "var(--bad)" }}>✗ {answers.length - good}</span>}
+              {!school && maxMin > 0 && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: "#FFC857" }}>+{earnedNow} dk</span>}
+              {limitMs > 0 && <span className="lx-chip" style={{ height: 28, padding: "0 10px", fontSize: "0.8em", color: left < 60000 ? "var(--bad)" : "var(--text)" }}>{mm}:{String(ss).padStart(2, "0")}</span>}
+            </span>
           </div>
           {q.title && <h1 className="lx-qtitle">{t.subject === "math" ? <MathPara text={q.title} /> : q.title}</h1>}
           <Question q={q.q} math={t.subject === "math"} done={res} api={qapi} />

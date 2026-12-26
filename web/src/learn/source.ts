@@ -6,7 +6,7 @@ import { deckOrder, loadCards, loadDecks, loadItems, type Card, type Deck, type 
 export type Run = { id: string; task_id: string; round: number | null; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null; daily_rounds: number | null } | null };
 export type SaveBody = { started: string; seconds: number; method: string; deckIds: string[]; answers: { card?: string; item?: string; correct: boolean; method: string }[]; source: "path" | "learn"; subject: string };
 export type TestStart = { test_run_id: string; title: string; name: string; subject: string; kind: string; items: unknown[]; answer_mode: string;
-  progress: unknown[]; time_limit_min: number; started_at: string; exits: number; max_exits: number };
+  progress: unknown[]; time_limit_min: number; started_at: string; exits: number; max_exits: number; max_minutes?: number; reward_mode?: string; pass_pct?: number; questions?: number };
 export type TestApi = {
   start: (run: string) => Promise<TestStart>;
   vocab: (ids: string[]) => Promise<{ cards: { id: string; fr: string; de: string; example?: string | null }[]; sentences: { id: string; fr: string; de: string }[] }>;

@@ -44,7 +44,7 @@ const IC = {
   back: "M15 6l-6 6 6 6", close: "M6 6l12 12M18 6L6 18", play: "M8 5l11 7-11 7z", check: "M5 12l5 5 9-10",
   lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z", book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
-  exit: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10", bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z",
+  exit: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10", house: "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10", tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2", bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z",
   trophy: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3", camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", arrow: "M5 12h14M13 6l6 6-6 6",
 };
@@ -80,6 +80,7 @@ export default function LearnApp() {
               <Route path="s/:code" element={<SubjectScreen />} />
               <Route path="run/:deck" element={<Runner />} />
               <Route path="settings" element={<SettingsScreen />} />
+              <Route path="tasks" element={<TasksScreen />} />
             </Routes>
           </div>
         </div>
@@ -96,17 +97,61 @@ function Background({ on = true }: { on?: boolean }) {
   return <div className="lx-bgimg" style={{ background: dark ? b.dark : b.light }} />;
 }
 
-function Nav({ on }: { on: "home" | "settings" }) {
+function Nav({ on }: { on: "home" | "tasks" | "settings" }) {
   const nav = useNavigate();
   return (
-    <nav className="lx-nav">
+    <nav className="lx-nav" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+      <button onClick={() => nav("/")}><span className="lx-nav-pill"><I d={IC.house} /></span>Ana sayfa</button>
       <Link to="/learn" className={on === "home" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.book} /></span>Dersler</Link>
+      <Link to="/learn/tasks" className={on === "tasks" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.tasks} /></span>Görevler</Link>
       <Link to="/learn/settings" className={on === "settings" ? "on" : ""}><span className="lx-nav-pill"><I d={IC.gear} /></span>Ayarlar</Link>
-      <button onClick={() => nav("/lessons")}><span className="lx-nav-pill"><I d={IC.exit} /></span>Panele dön</button>
     </nav>
   );
 }
 
+type Run = { id: string; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null } | null };
+function TasksScreen() {
+  const { s } = useS();
+  const nav = useNavigate();
+  const [runs, setRuns] = useState<Run[] | null>(null);
+  useEffect(() => {
+    if (!s.child) { setRuns([]); return; }
+    const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+    supabase.from("task_runs").select("id,day,status,tasks(title,path_subject,path_lessons,vocab_cards,test_id,reward_minutes)")
+      .eq("child_id", s.child).gte("day", from).order("day", { ascending: false }).limit(60)
+      .then(({ data }) => setRuns((data ?? []) as unknown as Run[]));
+  }, [s.child]);
+  const open = (runs ?? []).filter((r) => ["open", "started", "rejected"].includes(r.status));
+  const done = (runs ?? []).filter((r) => !["open", "started", "rejected"].includes(r.status));
+  const Row = ({ r }: { r: Run }) => {
+    const t = r.tasks; const lesson = t?.path_lessons ? t.path_subject ?? "fr" : null; const ok = r.status === "approved";
+    return (
+      <button className="lx-row" style={{ width: "100%", textAlign: "left", color: "var(--text)", border: 0 }} disabled={!lesson} onClick={() => lesson && nav(`/learn/s/${lesson}`)}>
+        <span className="lx-row-ic" style={{ background: ok ? "var(--good)" : lesson ? subjectOf(lesson).color : "var(--surface2)" }}><I d={ok ? IC.check : lesson ? IC.book : IC.tasks} size={20} color={ok || lesson ? "#10131F" : "currentColor"} /></span>
+        <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+          <span className="lx-row-t">{t?.title ?? "Görev"}</span>
+          <span className="lx-small lx-muted">{r.day.slice(8, 10)}.{r.day.slice(5, 7)}{t?.path_lessons ? ` · ${t.path_lessons} ders` : t?.vocab_cards ? ` · ${t.vocab_cards} kart` : ""}{t?.reward_minutes ? ` · +${t.reward_minutes} dk` : ""}{r.status === "submitted" ? " · onay bekliyor" : r.status === "rejected" ? " · tekrar yap" : ""}</span>
+        </span>
+      </button>
+    );
+  };
+  return (
+    <>
+      <Background />
+      <div className="lx-scroll">
+        <div className="lx-top"><h1 className="lx-h1">Görevler</h1></div>
+        <div className="lx-pad" style={{ display: "flex", flexDirection: "column", gap: 10, position: "relative" }}>
+          {runs === null && <span className="lx-muted">Yükleniyor…</span>}
+          {runs !== null && open.length === 0 && <div className="lx-card">Açık görev yok.</div>}
+          {open.map((r) => <Row key={r.id} r={r} />)}
+          {done.length > 0 && <span className="lx-over" style={{ marginTop: 12 }}>Tamamlananlar</span>}
+          {done.map((r) => <Row key={r.id} r={r} />)}
+        </div>
+      </div>
+      <Nav on="tasks" />
+    </>
+  );
+}
 
 /* ================= Dersler ================= */
 function Home() {

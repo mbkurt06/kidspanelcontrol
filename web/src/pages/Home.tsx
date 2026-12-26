@@ -1,5 +1,5 @@
 import { ago as locAgo, placeAt, useLastLocations } from "../lib/locations";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type TouchEvent as RTouch } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { useFamily } from "../lib/family";
@@ -39,6 +39,19 @@ function AddChips({ value, onChange, steps }: { value: string; onChange: (v: str
       )}
     </>
   );
+}
+
+/** Pencere: aşağı ya da sağa/sola kaydırınca kapanır (iç kaydırma yukarıdayken) */
+function swipeClose(close: () => void) {
+  let x0 = 0, y0 = 0, top = 0;
+  return {
+    onTouchStart: (e: RTouch<HTMLElement>) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; top = e.currentTarget.scrollTop; },
+    onTouchEnd: (e: RTouch<HTMLElement>) => {
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.3) close();
+      else if (dy > 70 && top <= 0 && dy > Math.abs(dx)) close();
+    },
+  };
 }
 
 export default function Home() {
@@ -1219,8 +1232,8 @@ function ChildCard({ child }: { child: Child }) {
       </div>
       {infoOpen && createPortal(
         <>
-          <div className="pop-backdrop sheet-like" onClick={() => setInfoOpen(false)} />
-          <div className="lock-pop sheet-pop" role="dialog" aria-label="Açıklamalar">
+          <div className="pop-backdrop sheet-like" onClick={() => setInfoOpen(false)} onTouchStart={(e) => { e.preventDefault(); setInfoOpen(false); }} />
+          <div className="lock-pop sheet-pop" role="dialog" aria-label="Açıklamalar" {...swipeClose(() => setInfoOpen(false))}>
             <b className="sheet-pop-title">{child.name}</b>
             <div className="stack-s">
               {infoLines.map((l, n) => <p key={n} className="small" style={{ margin: 0 }}>{l}</p>)}

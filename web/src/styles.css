@@ -1790,6 +1790,8 @@ summary.section-collapse-head { list-style: none; cursor: pointer; }
   position: fixed;
   inset: 0;
   z-index: 40;
+  cursor: pointer; /* iOS: boş alana dokununca click gelsin */
+  touch-action: none;
 }
 .lock-pop {
   position: absolute;

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MathPara, MathText } from "../components/MathText";
 import type { D } from "./data";
-import { mathEqual, norm, shuffle, textEqual } from "./check";
+import { gradeText, mathEqual, norm, shuffle, textEqual } from "./check";
 
-export type Result = { f: number; right?: string };
+export type Result = { f: number; right?: string; near?: string; given?: string };
 export type QItem = { id: string; type: string; data: D };
 export type QApi = {
   /** Kontrol düğmesine basılınca çalışacak işlev (null = henüz cevap yok) */
@@ -40,6 +40,17 @@ function Img({ d, marks }: { d: D; marks?: { x: number; y: number }[] }) {
 }
 
 export function Question(p: P) {
+  const expr = S(p.q.data.expr);
+  if (expr && !TEACHING.has(p.q.type)) return (
+    <>
+      <div style={{ display: "flex", justifyContent: "center", fontSize: "1.6em", fontWeight: 800, padding: "4px 0 6px" }}><MathText text={expr} /></div>
+      <QuestionBody {...p} />
+    </>
+  );
+  return <QuestionBody {...p} />;
+}
+
+function QuestionBody(p: P) {
   const t = p.q.type;
   switch (t) {
     case "lern": return <Lern {...p} />;
@@ -58,6 +69,7 @@ export function Question(p: P) {
     case "conj": case "adjagree": return <Blank {...p} />;
     case "adjtable": return <AdjTable {...p} />;
     case "reading": return <Reading {...p} />;
+    case "vwrite": return <VWrite {...p} />;
     default: return <Free {...p} />;
   }
 }
@@ -510,4 +522,31 @@ export function questionTitle(q: QItem): string {
   if (q.type === "adjtable") return "Sıfatın dört biçimini yaz.";
   if (q.type === "writing") return S(d.prompt) ? "Yazma görevi" : "";
   return S(d.q);
+}
+
+/** Kelime / cümle yazma (testte) */
+function VWrite({ q, done, api }: P) {
+  const d = q.data;
+  const [v, setV] = useState("");
+  useEffect(() => {
+    api.setCheck(!v.trim() ? null : () => {
+      const g = gradeText(v, S(d.answer));
+      return { f: g === "wrong" ? 0 : 1, right: S(d.answer), near: g === "near" ? "Küçük bir yazım/aksan farkı var" : undefined, given: v };
+    });
+  }, [v]);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div className="lx-flip" style={{ minHeight: 150, background: "linear-gradient(150deg, #7B5CFF 0%, #4F7BFF 100%)", color: "#fff" }}>
+        <span className="lx-over" style={{ color: "rgba(255,255,255,0.85)" }}>{S(d.label)}</span>
+        <span style={{ fontSize: S(d.prompt).length > 40 ? "1.2em" : "1.7em", fontWeight: 900, lineHeight: 1.3 }}>{S(d.prompt)}</span>
+      </div>
+      {d.long
+        ? <textarea className="lx-textarea" value={v} disabled={!!done} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setV(e.target.value)} placeholder="Cevabını yaz" />
+        : <input className="lx-input" value={v} disabled={!!done} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setV(e.target.value)} placeholder="Cevabını yaz"
+            style={done ? { borderColor: done.f >= 1 ? "var(--good)" : "var(--bad)" } : undefined} />}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {["é", "è", "ê", "à", "ç", "ô", "î", "û", "ë", "ä", "ö", "ü", "ß"].map((ch) => <button key={ch} className="lx-tok" style={{ minWidth: 40, height: 40, padding: "0 10px" }} disabled={!!done} onClick={() => setV(v + ch)}>{ch}</button>)}
+      </div>
+    </div>
+  );
 }

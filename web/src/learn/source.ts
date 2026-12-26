@@ -5,7 +5,17 @@ import { deckOrder, loadCards, loadDecks, loadItems, type Card, type Deck, type 
 /** Dersler modülünün veri kaynağı: panel (ebeveyn) ya da çocuğun telefonu (Orbit uygulaması içinden) */
 export type Run = { id: string; task_id: string; round: number | null; day: string; status: string; tasks: { title: string; path_subject: string | null; path_lessons: number | null; vocab_cards: number | null; test_id: string | null; reward_minutes: number | null; daily_rounds: number | null } | null };
 export type SaveBody = { started: string; seconds: number; method: string; deckIds: string[]; answers: { card?: string; item?: string; correct: boolean; method: string }[]; source: "path" | "learn"; subject: string };
+export type TestStart = { test_run_id: string; title: string; name: string; subject: string; kind: string; items: unknown[]; answer_mode: string;
+  progress: unknown[]; time_limit_min: number; started_at: string; exits: number; max_exits: number };
+export type TestApi = {
+  start: (run: string) => Promise<TestStart>;
+  vocab: (ids: string[]) => Promise<{ cards: { id: string; fr: string; de: string; example?: string | null }[]; sentences: { id: string; fr: string; de: string }[] }>;
+  progress: (testRun: string, answers: unknown[]) => void;
+  finish: (testRun: string, seconds: number, answers: unknown[]) => Promise<Record<string, unknown> | null>;
+  exit: (testRun: string) => Promise<{ ok: boolean }>;
+};
 export type Src = {
+  test: TestApi | null;
   device: boolean;
   childId: string | null;
   childName: string;
@@ -34,7 +44,7 @@ export function starsFrom(rows: StarRow[]): Record<string, number> {
 /* ---------- panel ---------- */
 export function parentSrc(familyId: string | null, childId: string | null, childName: string, exit: () => void): Src {
   return {
-    device: false, childId, childName, ready: !!familyId,
+    device: false, childId, childName, ready: !!familyId, test: null,
     decks: () => (familyId ? loadDecks(familyId) : Promise.resolve([])),
     items: loadItems,
     cards: loadCards,
@@ -96,6 +106,13 @@ export function deviceSrc(childId: string | null, childName: string): Src {
   const b = bridge();
   return {
     device: true, childId, childName, ready: true,
+    test: {
+      start: async (run) => { const { data, error } = await dev().rpc("device_test_start", { p_run: run }); if (error) throw error; return data as TestStart; },
+      vocab: async (ids) => (await call<{ cards: []; sentences: [] }>("vocab", ids).catch(() => ({ cards: [], sentences: [] }))),
+      progress: (tr, answers) => { dev().rpc("device_test_progress", { p_test_run: tr, p_answers: answers }).then(() => undefined, () => undefined); },
+      finish: async (tr, seconds, answers) => { const { data, error } = await dev().rpc("device_test_finish", { p_test_run: tr, p_seconds: seconds, p_answers: answers }); return error ? null : (data as Record<string, unknown>); },
+      exit: async (tr) => { const { data, error } = await dev().rpc("device_test_exit", { p_test_run: tr }); return error ? { ok: true } : (data as { ok: boolean }); },
+    },
     decks: async () => ((await call<Deck[]>("decks").catch(() => [])) ?? []).map((d) => ({ ...d, subject: d.subject ?? "fr" })).sort(deckOrder),
     items: async (ids) => (ids.length ? (await call<Item[]>("items", ids).catch(() => [])) ?? [] : []),
     cards: async (ids) => (ids.length ? (await call<Card[]>("cards", ids).catch(() => [])) ?? [] : []),

@@ -47,7 +47,10 @@ class LearnActivity : ComponentActivity() {
         // Her açılışta Dersler ana sayfası
         web.evaluateJavascript("if(location.hash.indexOf('#/learn')!==0||location.hash.indexOf('/run/')>0){location.hash='#/learn'}", null)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
+            // Bir üst ekrana: sayfa karar verir (testte çıkış onayı); Dersler ana sayfasında Orbit'e döner
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("window.lxBack ? window.lxBack() : 'exit'") { r -> if (r == null || !r.contains("handled")) finish() }
+            }
         })
         setContentView(web)
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)

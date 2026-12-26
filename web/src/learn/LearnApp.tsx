@@ -1,5 +1,6 @@
 import { type CSSProperties, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { TestRunner } from "./TestRunner";
 import { useFamily } from "../lib/family";
 import { bridge, deviceProfile, deviceSrc, parentSrc, type Run, type Src } from "./source";
 import { MathPara, MathSolution } from "../components/MathText";
@@ -72,6 +73,9 @@ export function DeviceLearnApp() {
 export const isDevice = () => !!bridge();
 
 function LearnRoot({ src }: { src: Src }) {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const backRef = useRef<(() => boolean) | null>(null);
   const [s, setS] = useState<Settings>(loadSettings);
   const [photo, setPhotoState] = useState<string | null>(() => { try { return localStorage.getItem(PHOTO); } catch { return null; } });
   const set = (p: Partial<Settings>) => setS((o) => { const n = { ...o, ...p }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* yoksay */ } return n; });
@@ -86,6 +90,19 @@ function LearnRoot({ src }: { src: Src }) {
   useEffect(() => { if (!src.ready) return; src.decks().then((d) => { setDecks(d); setLoading(false); }); }, [src]);
   const reloadStars = () => { src.stars(decks.map((d) => d.id)).then(setStars); };
   useEffect(reloadStars, [childId, decks.length]);
+  // Telefonun geri tuşu: bir üst ekrana (Orbit köprüsü window.lxBack çağırır)
+  useEffect(() => {
+    const w = window as unknown as { lxBack?: () => string };
+    w.lxBack = () => {
+      if (backRef.current && backRef.current()) return "handled";
+      const p = loc.pathname.replace(/\/+$/, "");
+      if (p === "/learn" || p === "") return "exit";
+      const m = p.match(/^\/learn\/run\/([^/]+)/);
+      if (m) { const d = decks.find((x) => x.id === m[1]); nav(d ? `/learn/s/${d.subject}` : "/learn"); return "handled"; }
+      nav("/learn"); return "handled";
+    };
+    return () => { delete w.lxBack; };
+  }, [loc.pathname, decks]);
 
   const style = { "--scale": String(SCALES[s.scale] ?? 1), "--primary": s.accent } as CSSProperties;
   return (
@@ -100,6 +117,7 @@ function LearnRoot({ src }: { src: Src }) {
               <Route path="run/:deck" element={<Runner />} />
               <Route path="settings" element={<SettingsScreen />} />
               <Route path="tasks" element={<TasksScreen />} />
+              <Route path="test/:run" element={src.test ? <TestRunner api={src.test} color={(c) => subjectOf(c).color} onBack={() => nav("/learn/tasks")} setBack={(fn) => { backRef.current = fn; }} /> : <Home />} />
             </Routes>
           </div>
         </div>
@@ -159,7 +177,7 @@ function TasksScreen() {
   const [showDone, setShowDone] = useState(false);
   const act = (g: G) => {
     const r = g.open; const t = g.run.tasks; if (!r || !t) return null;
-    if (t.test_id) return src.openTest ? () => src.openTest!(r.id) : null;
+    if (t.test_id) return src.test ? () => nav(`/learn/test/${r.id}`) : null;
     if (t.path_lessons) return () => nav(`/learn/s/${t.path_subject || s.last || "fr"}`);
     if (t.vocab_cards) return () => nav("/learn/s/fr");
     return null;

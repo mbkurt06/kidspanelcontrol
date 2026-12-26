@@ -49,3 +49,27 @@ export function textEqual(given: string, answer: string, alts: string[] = []): b
 }
 
 export const shuffle = <T,>(a: T[]): T[] => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+
+/** Kelime / cümle cevabı: büyük harf, noktalama, parantez önemsiz; aksan eksiği ya da 1–2 harf hata "yakın" (doğru sayılır) */
+export type Grade = "ok" | "near" | "wrong";
+const clean = (x: string) => x.toLowerCase().replace(/[’`]/g, "'").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/[^\p{L}\p{N}' ]/gu, " ").replace(/\s+/g, " ").trim();
+const noAcc = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
+function lev(a: string, b: string): number {
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return d[b.length];
+}
+export function gradeText(given: string, expected: string): Grade {
+  const a = clean(given); if (!a) return "wrong";
+  const alts = expected.split(/\s*(?:\/|;|\|)\s*/).map(clean).filter(Boolean);
+  let best: Grade = "wrong";
+  for (const e of alts.length ? alts : [clean(expected)]) {
+    if (a === e) return "ok";
+    const a2 = noAcc(a), e2 = noAcc(e);
+    if (a2 === e2 || lev(a2, e2) <= Math.max(1, Math.floor(e2.length / 20))) best = "near";
+  }
+  return best;
+}

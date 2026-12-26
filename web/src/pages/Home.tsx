@@ -907,7 +907,7 @@ function ChildCard({ child }: { child: Child }) {
           className="dial"
           role="button"
           aria-label="Süreyi çarkla ayarla"
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (st) { setDial(0); setDialThen("none"); setDialScope(kiosk ? "kiosk" : "normal"); setDialApps(kiosk ? [] : [GEN]); setExtraApps([]); setAlloc({}); setDialOpen(true); } }}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (st) { setDial(0); setDialThen("none"); setDialScope("normal"); setDialApps([GEN]); setExtraApps([]); setAlloc({}); setDialOpen(true); } }}
         >
           {st && !at.ready ? (
             <Ring value={0} max={1} color={child.color} size={80}><b className="muted">…</b></Ring>

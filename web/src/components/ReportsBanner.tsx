@@ -51,7 +51,7 @@ export function ReportsBanner({ subject }: { subject: string }) {
           <span className="small"><b>{r.label || "(soru)"}</b></span>
           <span className="tiny muted">{name(r.child_id)} · {REASON[r.reason] ?? r.reason} · {fmt(r.created_at)}</span>
           {r.note && <span className="small">“{r.note}”</span>}
-          <button className="btn ghost small" style={{ alignSelf: "flex-start" }} onClick={() => resolve(r)}>✓ Çözüldü</button>
+          <button className="btn ghost small" style={{ alignSelf: "flex-start" }} onClick={() => resolve(r)}>✓ Çözüldü olarak işaretle</button>
         </div>
       ))}
     </section>

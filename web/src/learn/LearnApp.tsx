@@ -267,30 +267,7 @@ function Home() {
           </div>
           {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}
         </div>
-        {locks.map((lk) => (
-          <div key={lk.id} className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
-            <div className="lx-card" style={{ border: "2px solid #FF9A5A", display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontSize: 26 }}>🎯</span>
-                <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-                  <span style={{ fontWeight: 900, fontSize: "1.05em" }}>Eksiklerim · {subjectOf(lk.subject).name}</span>
-                  <span className="lx-small lx-muted">{lk.status === "retest" ? "Konular tamam! Tekrar testini geçince testler açılır." : "Bu konuları çalış, sonra tekrar testi açılır."}</span>
-                </span>
-              </div>
-              {lk.topics.map((tp) => (
-                <button key={tp.id} className="lx-row" disabled={tp.done} style={{ width: "100%", textAlign: "left", color: "var(--text)", border: 0, background: "var(--surface2)" }}
-                  onClick={() => nav(`/learn/run/${tp.id}?fix=${lk.id}`)}>
-                  <span className="lx-row-ic" style={{ background: tp.done ? "var(--good)" : subjectOf(lk.subject).color }}><I d={tp.done ? IC.check : IC.play} size={18} fill={tp.done ? "none" : "#10131F"} color="#10131F" /></span>
-                  <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-                    <span className="lx-row-t">{shortName({ name: tp.name, book: tp.book } as Deck)}</span>
-                    <span className="lx-small lx-muted">{tp.done ? "Tamamlandı" : `${tp.wrong.length} hatalı soru · %80 ile bitir`}</span>
-                  </span>
-                </button>
-              ))}
-              {lk.status === "retest" && <button className="lx-btn" onClick={() => nav(`/learn/test/lock:${lk.id}`)}>Tekrar testine başla</button>}
-            </div>
-          </div>
-        ))}
+        {locks.filter((lk) => lk.status !== "cleared").map((lk) => <div key={lk.id} className="lx-pad" style={{ paddingTop: 12, position: "relative" }}><EksikCard lk={lk} /></div>)}
         {next && (
           <div className="lx-pad" style={{ paddingTop: 12, position: "relative" }}>
             <button className="lx-today" style={{ width: "100%", border: 0, textAlign: "left", color: "var(--text)" }} onClick={() => nav(`/learn/run/${next.d.id}`)}>
@@ -328,6 +305,38 @@ function Home() {
   );
 }
 
+/* ================= Eksiklerim ================= */
+function EksikCard({ lk }: { lk: Lock }) {
+  const nav = useNavigate();
+  return (
+    <div className="lx-card" style={{ border: "2px solid #FF9A5A", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span style={{ fontSize: 26 }}>🎯</span>
+        <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+          <span style={{ fontWeight: 900, fontSize: "1.05em" }}>Eksiklerim · {subjectOf(lk.subject).name}</span>
+          <span className="lx-small lx-muted">{lk.status === "retest" ? "Konular tamam! Tekrar testini geçince testler açılır." : "Bu konuları çalış, sonra tekrar testi açılır."}</span>
+        </span>
+      </div>
+      {lk.topics.map((tp) => <TopicRow key={tp.id} lk={lk} tp={tp} />)}
+      {lk.status === "retest" && <button className="lx-btn" onClick={() => nav(`/learn/test/lock:${lk.id}`)}>Tekrar testine başla</button>}
+    </div>
+  );
+}
+function TopicRow({ lk, tp, free }: { lk: Lock; tp: Lock["topics"][number]; free?: boolean }) {
+  const nav = useNavigate();
+  const done = tp.done && !free;
+  return (
+    <button className="lx-row" disabled={done} style={{ width: "100%", textAlign: "left", color: "var(--text)", border: 0, background: "var(--surface2)" }}
+      onClick={() => nav(`/learn/run/${tp.id}?fix=${lk.id}`)}>
+      <span className="lx-row-ic" style={{ background: done ? "var(--good)" : subjectOf(lk.subject).color }}><I d={done ? IC.check : IC.play} size={18} fill={done ? "none" : "#10131F"} color="#10131F" /></span>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <span className="lx-row-t">{shortName({ name: tp.name, book: tp.book } as Deck)}</span>
+        <span className="lx-small lx-muted">{done ? "Tamamlandı" : free ? `${tp.wrong.length} hatalı soru · tekrar et` : `${tp.wrong.length} hatalı soru · %80 ile bitir`}</span>
+      </span>
+    </button>
+  );
+}
+
 /* ================= Ders içi ================= */
 const unitName = (code: string, n: number | null) => (n == null ? "Diğer" : code === "fr" || code === "en" ? `Unité ${n}` : `Kapitel ${n}`);
 
@@ -340,6 +349,16 @@ function SubjectScreen() {
   const sub = subjectOf(code);
   const list = decks.filter((d) => d.subject === code);
   const [tab, setTab] = useState<"path" | "topics" | "tests">("path");
+  const { locks } = useData();
+  const myLocks = locks.filter((l) => l.subject === code);
+  const active = myLocks.filter((l) => l.status !== "cleared");
+  // geçmiş tekrarlar: kilidi açılmış konular (her konu bir kez, en yenisi)
+  const past = (() => {
+    const seen = new Set(active.flatMap((l) => l.topics.map((t) => t.id)));
+    const out: { lk: Lock; tp: Lock["topics"][number] }[] = [];
+    for (const l of [...myLocks].filter((x) => x.status === "cleared").reverse()) for (const tp of l.topics) if (!seen.has(tp.id)) { seen.add(tp.id); out.push({ lk: l, tp }); }
+    return out;
+  })();
   const firstOpen = list.find((d) => (stars[d.id] ?? 0) === 0) ?? list[0];
   const units = useMemo(() => {
     const m = new Map<string, Deck[]>();
@@ -369,7 +388,7 @@ function SubjectScreen() {
       </div>
       <div style={{ flex: "none", position: "relative", padding: "12px 20px 4px" }}>
         <div className="lx-tabs" role="tablist" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", background: tab === "path" && s.bg !== "plain" ? "rgba(16,19,31,0.55)" : undefined }}>
-          {([["path", "Öğrenme yolu"], ["topics", "Konular"], ["tests", "Testler"]] as const).map(([k, l]) =>
+          {([["path", "Öğrenme yolu"], ["topics", "Konular"], ["tests", active.length ? "Tekrar 🎯" : "Tekrar"]] as const).map(([k, l]) =>
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
         </div>
       </div>
@@ -383,8 +402,13 @@ function SubjectScreen() {
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}><span className="lx-row-t">{shortName(d)}</span><span className="lx-small lx-muted">{unitName(code, d.unit_no)} · tüm kartlar ve sorular</span></span>
           </Link>)}
         </div>}
-        {tab === "tests" && <div className="lx-pad" style={{ paddingTop: 16 }}>
-          <div className="lx-card" style={{ lineHeight: 1.5 }}>Testler görev olarak gelir ve Görevler'den çözülür. Konuların tüm sorularını Konular sekmesinden çalışabilirsin.</div>
+        {tab === "tests" && <div className="lx-pad" style={{ paddingTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+          {active.map((lk) => <EksikCard key={lk.id} lk={lk} />)}
+          {past.length > 0 && <>
+            <span className="lx-over" style={{ marginTop: 4 }}>Daha önce tekrar ettiklerin</span>
+            {past.map(({ lk, tp }) => <TopicRow key={tp.id} lk={lk} tp={tp} free />)}
+          </>}
+          {!active.length && !past.length && <div className="lx-card" style={{ lineHeight: 1.5, textAlign: "center" }}>🎉 Şu an tekrar etmen gereken konu yok.<br /><span className="lx-small lx-muted">Testlerde zorlandığın konular burada toplanır.</span></div>}
         </div>}
       </div>
       <Nav on="study" />

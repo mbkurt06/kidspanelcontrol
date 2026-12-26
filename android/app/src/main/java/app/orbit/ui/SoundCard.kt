@@ -98,7 +98,9 @@ fun SoundCard() {
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("$icon $label${if (dndOn && ringer != AudioManager.RINGER_MODE_NORMAL) " · 🌙" else ""} ›", color = if (quiet) C.warn else C.text, fontSize = 13.sp)
+        SvgIcon(if (quiet) Ico.bellOff else Ico.volume, if (quiet) C.warn else C.text, 16.dp, 2.4f)
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        Text("$label${if (dndOn && ringer != AudioManager.RINGER_MODE_NORMAL) " · Rahatsız etme" else ""}", color = if (quiet) C.warn else C.text, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
 
     if (open) SoundSheet(onClose = { open = false }) {

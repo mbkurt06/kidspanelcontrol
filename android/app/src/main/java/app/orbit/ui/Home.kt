@@ -88,6 +88,14 @@ enum class Screen(val icon: String, val title: String) {
     ABOUT("ℹ️", "Hakkında"),
 }
 
+private fun screenIco(s: Screen): String = when (s) {
+    Screen.TODAY -> Ico.house; Screen.TASKS -> Ico.tasks; Screen.PLAN -> Ico.clipboard; Screen.AGENDA -> Ico.calendar
+    Screen.GRADES -> Ico.award; Screen.LESSONS, Screen.VOCAB -> Ico.book; Screen.MESSAGES -> Ico.chat; Screen.TIMER -> Ico.stopwatch
+    Screen.ALARMS -> Ico.alarm; Screen.MUSIC -> Ico.music; Screen.VIDEOS -> Ico.film; Screen.WALLET -> Ico.hourglass
+    Screen.ASK -> Ico.hand; Screen.PROFILE -> Ico.user; Screen.LOOK -> Ico.palette; Screen.VAULT -> Ico.key
+    Screen.WIFI -> Ico.wifi; Screen.ABOUT -> Ico.info
+}
+
 private fun screenColor(s: Screen): Color = when (s) {
     Screen.TODAY -> Color(0xFF6E9BFF); Screen.TASKS -> Color(0xFFFFC857); Screen.PLAN -> Color(0xFF46C2B4); Screen.AGENDA -> Color(0xFF4FB3E8)
     Screen.GRADES -> Color(0xFFA98BFF); Screen.LESSONS, Screen.VOCAB -> Color(0xFF5FCB7A); Screen.MESSAGES -> Color(0xFF6E9BFF); Screen.TIMER -> Color(0xFFF2706B)
@@ -176,7 +184,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconBadge(s.icon, screenColor(s), 36.dp)
+                            SvgBadge(screenIco(s), screenColor(s), 36.dp)
                             Spacer(Modifier.width(12.dp))
                             Text(s.title, color = C.text, fontSize = 16.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
                             if (s == Screen.TASKS && openTasks > 0) Badge(openTasks)
@@ -211,9 +219,14 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
         },
     ) {
         LxNav.toLessons = { StudyState.run.value = null; screen = Screen.LESSONS }
-        val showNav = !(screen == Screen.VOCAB && StudyState.run.value != null) && screen != Screen.MESSAGES
+        LearnWeb.onExit = { screen = Screen.TODAY }
+        LearnWeb.onSettings = { screen = Screen.LOOK }
+        LearnWeb.onTasks = { screen = Screen.TASKS }
+        androidx.activity.compose.BackHandler(enabled = screen == Screen.LESSONS) { LearnWeb.back() }
+        val showNav = !(screen == Screen.VOCAB && StudyState.run.value != null) && screen != Screen.MESSAGES && (screen != Screen.LESSONS || LearnWeb.navVisible)
         Box(Modifier.fillMaxSize().orbitBg()) {
         Column(Modifier.fillMaxSize().padding(bottom = if (showNav) 76.dp else 0.dp)) {
+            if (screen == Screen.LESSONS) { LearnPage(Modifier.fillMaxSize()); return@Column }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(C.surface2).clickable { scope.launch { drawer.open() } },
@@ -230,14 +243,10 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                     Text(if (screen == Screen.VOCAB) "" else screen.title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 1)
                 }
                 if (screen != Screen.MESSAGES && unreadMsgs > 0 && visible(Screen.MESSAGES)) {
-                    Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { screen = Screen.MESSAGES }.padding(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text("💬", fontSize = 16.sp); Spacer(Modifier.width(4.dp)); Badge(unreadMsgs) }
-                    }
+                    HeadPill(Ico.chat, Color(0xFF6E9BFF), unreadMsgs) { screen = Screen.MESSAGES }
                 }
                 if (screen != Screen.TASKS && openTasks > 0 && visible(Screen.TASKS)) {
-                    Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { screen = Screen.TASKS }.padding(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text("✅", fontSize = 16.sp); Spacer(Modifier.width(4.dp)); Badge(openTasks) }
-                    }
+                    HeadPill(Ico.tasks, Color(0xFFFFC857), openTasks) { screen = Screen.TASKS }
                 }
                 Box(Modifier.padding(8.dp).size(10.dp).clip(CircleShape).background(if (live.online) C.good else C.muted))
             }
@@ -283,10 +292,7 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
                     Screen.MUSIC -> MusicScreen()
                     Screen.VIDEOS -> VideosScreen()
                     Screen.VOCAB -> VocabScreen()
-                    Screen.LESSONS -> {
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        LaunchedEffect(Unit) { ctx.startActivity(android.content.Intent(ctx, LearnActivity::class.java)); screen = Screen.TODAY }
-                    }
+                    Screen.LESSONS -> Unit
                     Screen.LOOK -> LookScreen()
                     Screen.AGENDA -> Unit
                     Screen.ALARMS -> Unit
@@ -299,12 +305,23 @@ fun OrbitHome(request: Pair<Screen, Long>? = null) {
         ) {
             NavIconButton(Ico.house, Color(0xFF6E9BFF), Color(0xFF4F5BE8), screen == Screen.TODAY) { screen = Screen.TODAY }
             if (visible(Screen.LESSONS)) NavIconButton(Ico.play, Color(0xFF5FCB7A), Color(0xFF22A15B), screen == Screen.LESSONS || screen == Screen.VOCAB, fill = true, big = true) {
-                ctx.startActivity(Intent(ctx, LearnActivity::class.java))
+                if (screen == Screen.LESSONS) LearnWeb.go("") else screen = Screen.LESSONS
             }
             if (visible(Screen.TASKS)) NavIconButton(Ico.tasks, Color(0xFFFFC857), Color(0xFFF29A2E), screen == Screen.TASKS, badge = openTasks) { screen = Screen.TASKS }
             NavIconButton(Ico.cog, Color(0xFFB79BFF), Color(0xFF7B5CFF), screen == Screen.LOOK) { screen = Screen.LOOK }
         }
         }
+    }
+}
+
+@Composable
+private fun HeadPill(d: String, color: Color, n: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(18.dp)).background(color.copy(alpha = 0.18f)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SvgIcon(d, color, 18.dp, 2.4f)
+        Text("$n", color = color, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -401,7 +418,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).clickable { go(Screen.TIMER) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBadge("⏱", C.blue)
+        SvgBadge(Ico.stopwatch, Color(0xFFF2706B))
         Spacer(Modifier.width(12.dp))
         Text("Çalışma sayacı başlat", color = C.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Muted("›", 16)
@@ -428,7 +445,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBadge(next.icon ?: "⏭", C.teal)
+            SvgBadge(Ico.clipboard, C.teal)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Muted("Sıradaki · ${hm(next.start)}", 12)
@@ -443,7 +460,7 @@ private fun TodayScreen(go: (Screen) -> Unit) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.surface).clickable { go(Screen.WALLET) }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBadge("⏳", C.warn)
+            SvgBadge(Ico.hourglass, C.warn)
             Spacer(Modifier.width(12.dp))
             Text("Cüzdanında ${minutesText(s.walletGrants.sumOf { it.minutes }.toLong())} var", color = C.text, modifier = Modifier.weight(1f))
             Muted("Kullan ›", 13)
@@ -489,7 +506,14 @@ private fun NowCard(s: Snapshot) {
 
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, fontSize = 40.sp)
+            val (ico, col) = when {
+                s.locked -> Ico.moon to Color(0xFF8C9BFF)
+                s.freeName != null -> Ico.check to C.good
+                mode != null -> Ico.star to C.warn
+                sec != null && !s.sectionClosed -> Ico.sun to Color(0xFFFFC857)
+                else -> Ico.moon to Color(0xFF8C9BFF)
+            }
+            SvgBadge(ico, col, 56.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)

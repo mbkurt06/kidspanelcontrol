@@ -146,6 +146,12 @@ private fun Modifier.groupLine(on: Boolean): Modifier = if (!on) this else this.
     drawRect(C.accent.copy(alpha = 0.45f), topLeft = androidx.compose.ui.geometry.Offset(-9.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
 }
 
+private fun openLessons(ctx: android.content.Context) {
+    ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java)
+        .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.LESSONS.name)
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 private fun taskIcon(t: TaskItem): String = when {
     t.status == "approved" -> "✓"
     t.test != null -> "📝"
@@ -397,26 +403,40 @@ fun TasksCard(tasks: List<TaskItem>) {
                 Modifier.groupLine(gid != null).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (focused) C.accent.copy(alpha = 0.18f) else C.surface).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.fillMaxWidth().clickable { expanded[t.runId] = !exp }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val rm = Regex(" · ♾️ (\\d+)/(\\d+)\\. tur$").find(t.title)
+                val shown = rm?.let { t.title.removeRange(it.range) } ?: t.title
+                val roundTxt = rm?.let { "🔁 ${(it.groupValues[1].toIntOrNull() ?: 1) - 1}/${it.groupValues[2]}" }
+                // Ders görevleri tek dokunuşla açılır (test, öğrenme yolu, kelime); başka kanıt istenmiyorsa
+                val extra = t.needsProof || t.needsRecording || t.screenshotMin != null || t.screenRecMinutes != null
+                val direct: (() -> Unit)? = if (!t.open || t.locked || extra) null else when {
+                    t.test != null && (t.test.left > 0 || t.test.pending) -> ({ LearnWeb.go("test/${t.runId}"); openLessons(ctx) })
+                    t.pathLessons != null -> ({ LearnWeb.go("s/" + (t.pathSubject ?: "bio")); openLessons(ctx) })
+                    t.vocabCards != null -> ({ LearnWeb.go("s/fr"); openLessons(ctx) })
+                    else -> null
+                }
+                Row(Modifier.fillMaxWidth().clickable { if (direct != null) direct() else expanded[t.runId] = !exp }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     IconBadge(taskIcon(t), taskColor(t))
                     Column(Modifier.weight(1f)) {
-                        Text(t.title, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(shown, color = C.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         val sub = listOfNotNull(
                             if (t.groupId != null) (if (t.mandatory) "Zorunlu" else "Seçmeli") else null,
                             t.dueTime?.take(5)?.let { "$it'e kadar" },
                             when (t.status) { "submitted" -> "Onay bekliyor"; "rejected" -> "Tekrar yap"; else -> null },
                             if (t.test != null) "Test" else if (t.pathLessons != null) "${t.pathDone}/${t.pathLessons} ders" else if (t.vocabCards != null) "${t.vocabDone}/${t.vocabCards} kart" else null,
+                            roundTxt,
+                            t.test?.let { tt -> if (tt.attempts > 1) "hak ${tt.left}/${tt.attempts}" else null },
                         ).joinToString(" · ")
                         if (sub.isNotBlank()) Text(sub, color = if (t.status == "rejected") C.warn else if (t.mandatory && t.groupId != null) C.bad.copy(alpha = 0.9f) else C.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     t.rewardMinutes?.takeIf { it > 0 }?.let {
-                        androidx.compose.foundation.layout.Box(Modifier.clip(RoundedCornerShape(12.dp)).background(C.good.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                            Text("+$it dk", color = C.good, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        androidx.compose.foundation.layout.Box(Modifier.clip(RoundedCornerShape(10.dp)).background(C.good.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                            Text("+$it dk", color = C.good, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
-                    Text(if (exp) "▴" else "▾", color = C.muted, fontSize = 14.sp)
+                    if (direct != null) SvgIcon(Ico.play, C.text, 18.dp, fill = true)
+                    else Text(if (exp) "▴" else "▾", color = C.muted, fontSize = 14.sp)
                 }
-                if (exp) {
+                if (exp && direct == null) {
                 if (t.agendaItemId != null) Muted("📋 Ajandandan", 12)
                 t.description?.let { Muted(it, 13) }
                 rewardText(t)?.let { Text("Ödül: $it", color = C.good, fontSize = 13.sp) }
@@ -443,10 +463,9 @@ fun TasksCard(tasks: List<TaskItem>) {
                     }
                     if (t.open && (tt.left > 0 || tt.pending)) androidx.compose.material3.Button(
                         onClick = {
-                            if (tt.subject == "fr" || tt.subject == "en") app.orbit.data.Vocab.switchLang(tt.subject)
-                            app.orbit.data.Vocab.openRun.value = t.runId
+                            LearnWeb.go("test/${t.runId}")
                             tctx.startActivity(android.content.Intent(tctx, MainActivity::class.java)
-                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.VOCAB.name)
+                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.LESSONS.name)
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),
@@ -457,9 +476,9 @@ fun TasksCard(tasks: List<TaskItem>) {
                     Text("🚀 Bugün ${t.pathDone} / ${t.pathLessons} ders · tamamlanınca kendiliğinden onaylanır", color = C.muted, fontSize = 13.sp)
                     androidx.compose.material3.Button(
                         onClick = {
-                            app.orbit.data.Vocab.openPage.value = "path:" + (t.pathSubject ?: "bio")
+                            LearnWeb.go("s/" + (t.pathSubject ?: "bio"))
                             pctx.startActivity(android.content.Intent(pctx, MainActivity::class.java)
-                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.VOCAB.name)
+                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.LESSONS.name)
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),
@@ -474,8 +493,9 @@ fun TasksCard(tasks: List<TaskItem>) {
                     )
                     androidx.compose.material3.Button(
                         onClick = {
+                            LearnWeb.go("s/fr")
                             vctx.startActivity(android.content.Intent(vctx, MainActivity::class.java)
-                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.VOCAB.name)
+                                .putExtra(app.orbit.data.Notifier.EXTRA_SCREEN, Screen.LESSONS.name)
                                 .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = C.accent),

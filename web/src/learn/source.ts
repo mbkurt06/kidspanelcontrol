@@ -73,7 +73,9 @@ export function parentSrc(familyId: string | null, childId: string | null, child
 }
 
 /* ---------- çocuğun telefonu ---------- */
-type Bridge = { token: () => string; close: () => void; openTest?: (runId: string) => void; look?: () => string; openSettings?: () => void };
+type Bridge = { token: () => string; close: () => void; openTest?: (runId: string) => void; look?: () => string; openSettings?: () => void; openTasks?: () => void; nav?: (visible: boolean) => void; embedded?: () => boolean };
+/** Orbit uygulamasının içinde bir sayfa (alt menü Orbit'in) */
+export const embedded = (): boolean => { try { return !!bridge()?.embedded?.(); } catch { return false; } };
 export const bridge = (): Bridge | null => ((window as unknown as { OrbitDevice?: Bridge }).OrbitDevice ?? null);
 
 let devClient: typeof supabase | null = null;

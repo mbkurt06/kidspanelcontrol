@@ -2,7 +2,7 @@ import { type CSSProperties, createContext, useContext, useEffect, useMemo, useR
 import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TestRunner } from "./TestRunner";
 import { useFamily } from "../lib/family";
-import { bridge, deviceProfile, deviceSrc, parentSrc, type Run, type Src } from "./source";
+import { bridge, deviceProfile, deviceSrc, embedded, parentSrc, type Run, type Src } from "./source";
 import { MathPara, MathSolution } from "../components/MathText";
 import "./learn.css";
 import { SUBJECTS, buildLesson, subjectOf, type Card, type Deck, type Item } from "./data";
@@ -101,6 +101,8 @@ function LearnRoot({ src }: { src: Src }) {
   useEffect(() => { if (!src.ready) return; src.decks().then((d) => { setDecks(d); setLoading(false); }); }, [src]);
   const reloadStars = () => { src.stars(decks.map((d) => d.id)).then(setStars); };
   useEffect(reloadStars, [childId, decks.length]);
+  // Orbit alt menüsü: ders ve test sırasında gizli
+  useEffect(() => { if (embedded()) bridge()?.nav?.(!/\/(run|test)\//.test(loc.pathname)); }, [loc.pathname]);
   // Telefonun geri tuşu: bir üst ekrana (Orbit köprüsü window.lxBack çağırır)
   useEffect(() => {
     const w = window as unknown as { lxBack?: () => string };
@@ -120,7 +122,7 @@ function LearnRoot({ src }: { src: Src }) {
     <SrcCtx.Provider value={src}>
     <Ctx.Provider value={{ s: { ...s, child: childId }, set, photo, setPhoto, dark }}>
       <DataCtx.Provider value={{ decks, stars, loading, reloadStars }}>
-        <div className={"lx" + (dark ? "" : " light") + (s.reduce ? " nomotion" : "")} style={style}>
+        <div className={"lx" + (dark ? "" : " light") + (s.reduce ? " nomotion" : "") + (embedded() ? " embedded" : "")} style={style}>
           <div className="lx-app">
             <Routes>
               <Route index element={<Home />} />
@@ -128,7 +130,7 @@ function LearnRoot({ src }: { src: Src }) {
               <Route path="run/:deck" element={<Runner />} />
               <Route path="settings" element={<SettingsScreen />} />
               <Route path="tasks" element={<TasksScreen />} />
-              <Route path="test/:run" element={src.test ? <TestRunner api={src.test} color={(c) => subjectOf(c).color} onBack={() => nav("/learn/tasks")} setBack={(fn) => { backRef.current = fn; }} /> : <Home />} />
+              <Route path="test/:run" element={src.test ? <TestRunner api={src.test} color={(c) => subjectOf(c).color} onBack={() => { const b = bridge(); if (embedded() && b?.openTasks) { nav("/learn"); b.openTasks(); } else nav("/learn/tasks"); }} setBack={(fn) => { backRef.current = fn; }} /> : <Home />} />
             </Routes>
           </div>
         </div>
@@ -147,6 +149,10 @@ function Background({ on = true }: { on?: boolean }) {
 }
 
 function Nav({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
+  if (embedded()) return null;
+  return <NavBar on={on} />;
+}
+function NavBar({ on }: { on: "home" | "study" | "tasks" | "settings" }) {
   const nav = useNavigate();
   const { s } = useS();
   const { decks } = useData();
@@ -254,7 +260,7 @@ function Home() {
       <div className="lx-scroll">
         <div className="lx-top">
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            <button className="lx-round" aria-label="Çık" style={{ background: "var(--surface2)", color: "var(--text)" }} onClick={src.exit}><I d={IC.back} size={20} sw={2.4} /></button>
+            {!embedded() && <button className="lx-round" aria-label="Çık" style={{ background: "var(--surface2)", color: "var(--text)" }} onClick={src.exit}><I d={IC.back} size={20} sw={2.4} /></button>}
             <h1 className="lx-h1" style={{ fontSize: "1.5em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Merhaba{child ? " " + (child.profile_nickname || child.name) : ""}</h1>
           </div>
           {child && <span className="lx-chip" style={{ color: "#FFC857" }}>{Object.values(stars).filter((n) => n > 0).length} konu ✓</span>}

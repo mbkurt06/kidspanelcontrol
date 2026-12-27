@@ -38,6 +38,7 @@ function Section({ title, items, open, toggle }: { title: string; items: Item[];
 /** Bugün verilen süreler: her biri telefona ulaştı mı, ne kadarı kullanıldı, kalan, neden yansımadı */
 export function GrantLedger({ childId, phoneAt, used, remaining }: { childId: string; phoneAt: string | null; used: Record<string, number> | null; remaining: number | null }) {
   const [rows, setRows] = useState<G[] | null>(null);
+  const [reds, setReds] = useState<{ id: string; minutes: number; from_grants: number; to_phone: number; created_at: string }[]>([]);
   const [openManual, setOpenManual] = useState(true);
   const [openTask, setOpenTask] = useState(false);
   useEffect(() => {
@@ -48,13 +49,16 @@ export function GrantLedger({ childId, phoneAt, used, remaining }: { childId: st
       .eq("child_id", childId).or(`valid_on.eq.${today},and(vault.eq.true,created_at.gte.${today}T00:00:00+01:00)`)
       .order("created_at")
       .then(({ data }) => { if (live) setRows((data ?? []) as G[]); });
+    supabase.from("time_reductions").select("id,minutes,from_grants,to_phone,created_at")
+      .eq("child_id", childId).gte("created_at", `${today}T00:00:00+01:00`).order("created_at")
+      .then(({ data }) => { if (live) setReds((data ?? []) as typeof reds); });
     return () => { live = false; };
   }, [childId, phoneAt]);
   if (!rows) return <span className="muted tiny">Süreler yükleniyor…</span>;
   // gece yarısından sonraki devam parçaları (05:00'e kadar) ayrı satır olmasın
   const carry = new Set(rows.map((r) => r.carry_to).filter(Boolean));
   const list = rows.filter((r) => !carry.has(r.id) && !(r.minutes === 0 && !r.note?.startsWith("Geçici açma")));
-  if (!list.length) return <span className="muted tiny">Bugün süre verilmedi.</span>;
+  if (!list.length && !reds.length) return <span className="muted tiny">Bugün süre verilmedi.</span>;
   const nowM = nowBerlin().minute;
   let sumLeft = 0;
   const items = list.map((r) => {
@@ -81,11 +85,17 @@ export function GrantLedger({ childId, phoneAt, used, remaining }: { childId: st
     }
     const task = r.source === "task" || r.vault || !!r.note?.startsWith("Kullanılmayan süre");
     return { id: r.id, time: at(r.created_at), what, state, cls, task, sort: r.created_at };
-  }).sort((a, b) => (a.sort < b.sort ? 1 : -1));
+  });
+  // Eksi verilen süreler (çarktan düşülen)
+  for (const r of reds) {
+    const parts = [r.from_grants > 0 ? `${minutesText(r.from_grants)} verilen sürelerden geri alındı` : "", r.to_phone > 0 ? `${minutesText(r.to_phone)} telefondaki süreden düşüldü` : ""].filter(Boolean);
+    items.push({ id: `red-${r.id}`, time: at(r.created_at), what: `➖ −${minutesText(r.minutes)} · elle düşüldü`, state: parts.join(" · ") || "düşüldü", cls: "bad-text", task: false, sort: r.created_at });
+  }
+  items.sort((a, b) => (a.sort < b.sort ? 1 : -1));
   return (
     <div className="stack-s">
       <b className="small">⏱ Bugün verilen süreler</b>
-      <Section title="✋ Elle verdiklerim" items={items.filter((x) => !x.task)} open={openManual} toggle={() => setOpenManual((v) => !v)} />
+      <Section title="✋ Elle verdiklerim / düştüklerim" items={items.filter((x) => !x.task)} open={openManual} toggle={() => setOpenManual((v) => !v)} />
       <Section title="⭐ Görevlerden kazandıkları" items={items.filter((x) => x.task)} open={openTask} toggle={() => setOpenTask((v) => !v)} />
       <span className="tiny muted">
         Verilen sürelerden kalan: {minutesText(sumLeft)}{remaining != null ? ` · telefonun bildirdiği kalan: ${minutesText(remaining)}` : ""}

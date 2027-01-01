@@ -329,7 +329,7 @@ function Groups({ q, done, api }: P) {
   useEffect(() => {
     api.setCheck(Object.keys(pick).length < items.length ? null : () => {
       const ok = items.filter((it, k) => pick[k] === it.g).length;
-      return { f: ok / items.length };
+      return { f: ok / items.length, right: items.map((it) => `${it.t} → ${groups[it.g]}`).join(" · "), given: items.map((it, k) => `${it.t} → ${groups[pick[k]] ?? "?"}`).join(" · ") };
     });
   }, [pick]);
   return (
@@ -354,7 +354,7 @@ function Label({ q, done, api }: P) {
   const opts = useMemo(() => shuffle([...marks.map((m) => m.a), ...A(d.extra).map(S)]), [q.id]);
   const [sel, setSel] = useState<Record<number, string>>({});
   useEffect(() => {
-    api.setCheck(Object.keys(sel).length < marks.length ? null : () => ({ f: marks.filter((m, k) => sel[k] === m.a).length / marks.length, right: marks.map((m, k) => `${k + 1}: ${m.a}`).join(" · ") }));
+    api.setCheck(Object.keys(sel).length < marks.length ? null : () => ({ f: marks.filter((m, k) => sel[k] === m.a).length / marks.length, right: marks.map((m, k) => `${k + 1}: ${m.a}`).join(" · "), given: marks.map((_, k) => `${k + 1}: ${sel[k] ?? "?"}`).join(" · ") }));
   }, [sel]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -468,7 +468,7 @@ function Reading({ q, done, api }: P) {
         const kw = x.keywords ?? [];
         return kw.length ? kw.every((k) => norm(a).includes(norm(k))) : textEqual(a, S(x.answer));
       }).length;
-      return { f: ok / qs.length };
+      return { f: ok / qs.length, right: qs.map((x) => S(x.answer)).join(" · "), given: qs.map((_, i) => ans[i] ?? "").join(" · ") };
     });
   }, [ans]);
   return (
@@ -506,8 +506,8 @@ function Free({ q, math, done, api }: P) {
         {checks.length > 0 && <><span className="lx-over">Kontrol listesi</span>{checks.map((c, i) => <span key={i}>☐ {c}</span>)}</>}
       </div>}
       {shown && !done && <div className="lx-btns">
-        <button className="lx-btn bad" onClick={() => api.finish({ f: 0 })}>Eksik kaldı</button>
-        <button className="lx-btn good" onClick={() => api.finish({ f: 1 })}>Ben de böyle yazdım</button>
+        <button className="lx-btn bad" onClick={() => api.finish({ f: 0, given: "eksik kaldı" })}>Eksik kaldı</button>
+        <button className="lx-btn good" onClick={() => api.finish({ f: 1, given: "böyle yazdım" })}>Ben de böyle yazdım</button>
       </div>}
     </div>
   );

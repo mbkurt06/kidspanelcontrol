@@ -53,6 +53,9 @@ export const shuffle = <T,>(a: T[]): T[] => { const r = a.slice(); for (let i = 
 /** Kelime / cümle cevabı: büyük harf, noktalama, parantez önemsiz; aksan eksiği ya da 1–2 harf hata "yakın" (doğru sayılır) */
 export type Grade = "ok" | "near" | "wrong";
 const clean = (x: string) => x.toLowerCase().replace(/[’`]/g, "'").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/[^\p{L}\p{N}' ]/gu, " ").replace(/\s+/g, " ").trim();
+// Baştaki artikel önemsiz: "ein Parkour" = "Parkour", "la table" = "une table" = "table"
+const ART = /^(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|le|la|les|un|une|des|du|the|an|a) (?=\S)|^l'(?=\S)/;
+const noArt = (x: string) => x.replace(ART, "").trim();
 const noAcc = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
 function lev(a: string, b: string): number {
   const d = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -67,8 +70,8 @@ export function gradeText(given: string, expected: string): Grade {
   const alts = expected.split(/\s*(?:\/|;|\|)\s*/).map(clean).filter(Boolean);
   let best: Grade = "wrong";
   for (const e of alts.length ? alts : [clean(expected)]) {
-    if (a === e) return "ok";
-    const a2 = noAcc(a), e2 = noAcc(e);
+    if (a === e || noArt(a) === noArt(e)) return "ok";
+    const a2 = noAcc(noArt(a)), e2 = noAcc(noArt(e));
     if (a2 === e2 || lev(a2, e2) <= Math.max(1, Math.floor(e2.length / 20))) best = "near";
   }
   return best;

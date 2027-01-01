@@ -376,6 +376,19 @@ function Label({ q, done, api }: P) {
 function Calc({ q, math, done, api }: P) {
   const d = q.data;
   const [v, setV] = useState("");
+  const inp = useRef<HTMLInputElement>(null);
+  const keys = q.type === "term" ? ["x", "/", "+", "−", "·", "(", ")", "²", "^", ","] : ["/", "+", "−", "·", ":", "(", ")", "²", "^", ","];
+  const put = (k: string) => {
+    const el = inp.current; const a = el?.selectionStart ?? v.length, b = el?.selectionEnd ?? v.length;
+    const n = v.slice(0, a) + k + v.slice(b); setV(n);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + k.length, a + k.length); });
+  };
+  const back = () => {
+    const el = inp.current; const a = el?.selectionStart ?? v.length, b = el?.selectionEnd ?? v.length;
+    const from = a === b ? Math.max(0, a - 1) : a;
+    setV(v.slice(0, from) + v.slice(b));
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(from, from); });
+  };
   useEffect(() => { api.setCheck(!v.trim() ? null : () => ({ f: mathEqual(v, S(d.answer), S(d.var) || "x") ? 1 : 0, right: S(d.answer) + (S(d.unit) ? " " + S(d.unit) : ""), given: v })); }, [v]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -386,10 +399,16 @@ function Calc({ q, math, done, api }: P) {
         {!!d.formula && <span><b>Formül:</b> <MathText text={S(d.formula)} /></span>}
       </div>}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <input className="lx-input" inputMode={q.type === "term" ? "text" : "decimal"} placeholder={q.type === "term" ? "Terimi yaz, ör. 3x + 2" : "Sonuç"} value={v} disabled={!!done} onChange={(e) => setV(e.target.value)}
+        <input ref={inp} className="lx-input" inputMode={q.type === "term" ? "text" : "decimal"} placeholder={q.type === "term" ? "Terimi yaz, ör. 3x + 2" : "Sonuç"} value={v} disabled={!!done} onChange={(e) => setV(e.target.value)}
           style={done ? { borderColor: done.f >= 1 ? "var(--good)" : "var(--bad)" } : undefined} />
         {S(d.unit) && <span style={{ fontWeight: 800 }}>{S(d.unit)}</span>}
       </div>
+      {!done && (
+        <div className="lx-mathkeys">
+          {keys.map((k) => <button key={k} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => put(k)}>{k}</button>)}
+          <button type="button" className="del" aria-label="Sil" onPointerDown={(e) => e.preventDefault()} onClick={back}>⌫</button>
+        </div>
+      )}
       {math && v.trim() && !done && <span className="lx-muted lx-small">Görünüm: <MathText text={v} /></span>}
     </div>
   );

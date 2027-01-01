@@ -195,3 +195,9 @@ html:has(.lx), body:has(.lx) { height: var(--app-h, 100%); overflow: hidden; ove
 
 /* Uzun tanım: kart içinde kaydırılır, etiket/ipucuyla çakışmaz */
 .lx-face-body { max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; hyphens: auto; }
+
+/* Matematik tuşları (cevap kutusunun altında) */
+.lx-mathkeys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.lx-mathkeys button { height: 46px; border: 0; border-radius: 14px; background: var(--surface2); color: var(--text); font: inherit; font-size: 1.25em; font-weight: 800; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); }
+.lx-mathkeys button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.lx-mathkeys button.del { background: rgba(242, 112, 107, 0.25); }

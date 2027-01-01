@@ -5,7 +5,7 @@ export const norm = (s: string) =>
 
 /** Basit ve güvenli matematik ifadesi hesaplama (yalnızca sayılar, + − · : / ^ ( ) ve tek değişken) */
 export function evalExpr(src: string, vars: Record<string, number> = {}): number | null {
-  let s = src.replace(/[−–]/g, "-").replace(/[·×]/g, "*").replace(/:/g, "/").replace(/,/g, ".").replace(/\s+/g, "");
+  let s = src.replace(/[−–]/g, "-").replace(/[·×]/g, "*").replace(/÷/g, "/").replace(/:/g, "/").replace(/,/g, ".").replace(/\s+/g, "");
   s = s.replace(/²/g, "^2").replace(/³/g, "^3");
   if (!/^[0-9a-z.+\-*/^()]*$/i.test(s) || !s) return null;
   // örtük çarpma: 2x, 2(, )(, x(, )x

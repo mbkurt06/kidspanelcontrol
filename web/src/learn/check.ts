@@ -67,7 +67,12 @@ function lev(a: string, b: string): number {
 }
 export function gradeText(given: string, expected: string): Grade {
   const a = clean(given); if (!a) return "wrong";
-  const alts = expected.split(/\s*(?:\/|;|\|)\s*/).map(clean).filter(Boolean);
+  const SPLIT = /\s*(?:\/|;|\|)\s*/;
+  const alts = expected.split(SPLIT).map(clean).filter(Boolean);
+  // Cevabın tamamı aynen yazıldıysa ("un ami/une amie") ya da her parçası bir seçenekse doğru
+  if (a === clean(expected)) return "ok";
+  const parts = given.split(SPLIT).map(clean).filter(Boolean);
+  if (parts.length > 1 && parts.every((p) => alts.some((e) => p === e || noArt(p) === noArt(e)))) return "ok";
   let best: Grade = "wrong";
   for (const e of alts.length ? alts : [clean(expected)]) {
     if (a === e || noArt(a) === noArt(e)) return "ok";

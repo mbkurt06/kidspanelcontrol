@@ -377,6 +377,14 @@ function Calc({ q, math, done, api }: P) {
   const d = q.data;
   const [v, setV] = useState("");
   const inp = useRef<HTMLInputElement>(null);
+  const kbar = useRef<HTMLDivElement>(null);
+  // Klavye açılınca tuş sırası da görünür alana kaysın (yazma yeri gibi)
+  const showKeys = () => { for (const ms of [120, 350, 700]) setTimeout(() => kbar.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), ms); };
+  useEffect(() => {
+    const vv = window.visualViewport; if (!vv) return;
+    const on = () => { if (document.activeElement === inp.current) showKeys(); };
+    vv.addEventListener("resize", on); return () => vv.removeEventListener("resize", on);
+  }, []);
   const keys = q.type === "term" ? ["x", "/", "+", "−", "·", "(", ")", "²", "^", ","] : ["/", "+", "−", "·", ":", "(", ")", "²", "^", ","];
   const put = (k: string) => {
     const el = inp.current; const a = el?.selectionStart ?? v.length, b = el?.selectionEnd ?? v.length;
@@ -399,12 +407,12 @@ function Calc({ q, math, done, api }: P) {
         {!!d.formula && <span><b>Formül:</b> <MathText text={S(d.formula)} /></span>}
       </div>}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <input ref={inp} className="lx-input" inputMode={q.type === "term" ? "text" : "decimal"} placeholder={q.type === "term" ? "Terimi yaz, ör. 3x + 2" : "Sonuç"} value={v} disabled={!!done} onChange={(e) => setV(e.target.value)}
+        <input ref={inp} onFocus={showKeys} className="lx-input" inputMode={q.type === "term" ? "text" : "decimal"} placeholder={q.type === "term" ? "Terimi yaz, ör. 3x + 2" : "Sonuç"} value={v} disabled={!!done} onChange={(e) => setV(e.target.value)}
           style={done ? { borderColor: done.f >= 1 ? "var(--good)" : "var(--bad)" } : undefined} />
         {S(d.unit) && <span style={{ fontWeight: 800 }}>{S(d.unit)}</span>}
       </div>
       {!done && (
-        <div className="lx-mathkeys">
+        <div className="lx-mathkeys" ref={kbar} style={{ scrollMarginBottom: 16 }}>
           {keys.map((k) => <button key={k} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => put(k)}>{k}</button>)}
           <button type="button" className="del" aria-label="Sil" onPointerDown={(e) => e.preventDefault()} onClick={back}>⌫</button>
         </div>

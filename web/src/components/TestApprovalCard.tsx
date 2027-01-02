@@ -3,7 +3,7 @@ import { supabase } from "../lib/supabase";
 import { useFamily } from "../lib/family";
 
 const Hourglass = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M6 3h12M6 21h12" strokeWidth="2.4" />
     <path d="M7.5 3.5v2.2c0 1.6 1 3 2.6 4.4L12 12l1.9-1.9c1.6-1.4 2.6-2.8 2.6-4.4V3.5M7.5 20.5v-2.2c0-1.6 1-3 2.6-4.4L12 12l1.9 1.9c1.6 1.4 2.6 2.8 2.6 4.4v2.2" />
     <path d="M9.6 7.2h4.8L12 9.6z" fill="currentColor" stroke="none" />
@@ -12,7 +12,7 @@ const Hourglass = () => (
   </svg>
 );
 const Bolt = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
     <path d="M13.2 2.5 5.6 13.1h5.2l-1.6 8.4 7.9-10.9h-5.3z" />
   </svg>
 );

@@ -2699,3 +2699,9 @@ input, select, textarea { border-radius: 14px; border-color: rgba(255, 255, 255,
 .tabbar a.tb-gear { --c1: #B79BFF; --c2: #7B5CFF; }
 .tabbar .badge { top: -2px; right: calc(50% - 26px); }
 @media (max-width: 380px) { .tabbar a > svg { padding: 9px 8px; } }
+
+/* İki seçenekli anahtar (Onayımla | Otomatik) */
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+.seg button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.seg button.on { background: var(--accent); color: #fff; }
+.seg button:disabled { opacity: 0.6; }

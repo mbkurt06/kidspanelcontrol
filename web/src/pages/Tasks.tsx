@@ -1,4 +1,5 @@
 import { useTestInfo } from "../lib/testInfo";
+import TestApprovalCard from "../components/TestApprovalCard";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { DateField } from "../components/DateTime";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -372,6 +373,8 @@ export default function Tasks() {
         </div>
       </header>
       {err && <p className="error">{err}</p>}
+
+      {!selected && <TestApprovalCard onChanged={load} />}
 
       {pending.length > 0 && (
         <section className="stack" id="onay">

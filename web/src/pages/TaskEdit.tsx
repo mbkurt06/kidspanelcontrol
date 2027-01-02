@@ -722,12 +722,7 @@ export default function TaskEdit() {
                   <span className="muted small">kazanabilir</span>
                 </div>
               )}
-              {st && (
-                <label className="row small" style={{ gap: 8, alignItems: "center" }}>
-                  <input type="checkbox" checked={f.test_approval} onChange={(e) => setF((x) => ({ ...x, test_approval: e.target.checked }))} />
-                  <span>Kazanılan süre <b>benim onayımdan sonra</b> kullanılabilsin</span>
-                </label>
-              )}
+              {st && <span className="muted tiny">Kazanılan sürenin onaya düşüp düşmeyeceği Görevler sayfasındaki <b>🧪 Test süreleri</b> ayarından, çocuk bazında seçilir.</span>}
               {st && !school && <span className="small">{st.reward_mode === "bar"
                 ? `Örnek: %${st.pass_pct} ve üstü → ${Number(f.reward_minutes) || 0} dk, altı → 0 dk`
                 : q > 0 ? `Örnek: ${q} soruda ${Math.round(q * 0.75)} doğru → ${Math.floor(((Number(f.reward_minutes) || 0) * Math.round(q * 0.75)) / q)} dk, hepsi doğru → ${Number(f.reward_minutes) || 0} dk`

@@ -698,7 +698,8 @@ function RunProofs({ run, task }: { run: TaskRun; task?: Task }) {
 function ReviewCard({ run, task, group, childName, color, onDone }: { run: TaskRun; task?: Task; group?: TaskGroup; childName: string; color: string; onDone: () => void }) {
   const [proofs, setProofs] = useState<(TaskProof & { url?: string; thumb?: string })[]>([]);
   const [showProofs, setShowProofs] = useState(false);
-  const [minutes, setMinutes] = useState(String(task?.reward_minutes ?? ""));
+  // Testten kazanılan (onay bekleyen) süre varsa o gelir
+  const [minutes, setMinutes] = useState(String(run.granted_minutes ?? task?.reward_minutes ?? ""));
   const [validity, setValidity] = useState<RewardValidity>(task?.reward_validity ?? "today");
   const [date, setDate] = useState(todayISO("Europe/Berlin", 1));
   const fam = useFamily();

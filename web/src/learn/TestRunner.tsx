@@ -137,6 +137,7 @@ export function TestRunner({ api, color, onBack, setBack }: { api: TestApi; colo
           {retest && <span className="lx-muted">{good ? "Testlere yeniden devam edebilirsin." : "Eksik konuları bir kez daha çalış, sonra tekrar testini çöz."}</span>}
           {!retest && !!o.study_lock && <span className="lx-card" style={{ textAlign: "left", lineHeight: 1.45 }}>🎯 Bu derste bugün 2 test %50'nin altında kaldı. Önce <b>Eksiklerim</b>'deki konuları çalış; tekrar testini geçince testler açılır.</span>}
           {!!o.needs_review && <span className="lx-small lx-muted">Yazma soruları ebeveyn onayını bekliyor.</span>}
+          {o.outcome === "approval" && <span className="lx-small" style={{ fontWeight: 800 }}>⏳ Kazandığın {String(o.earned)} dk ebeveyn onaylayınca eklenecek.</span>}
           {o.outcome === "retry" && <span className="lx-small lx-muted">Kalan deneme: {String(o.attempts_left)}</span>}
           <button className="lx-btn" style={{ width: "100%", marginTop: 8 }} onClick={() => { if (retest || o.study_lock) location.hash = "#/learn"; else onBack(); }}>{retest || o.study_lock ? "Derslere dön" : "Görevlere dön"}</button>
         </>}

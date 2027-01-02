@@ -46,6 +46,8 @@ type Form = {
   path_lessons: string;
   path_subject: string;
   test_id: string;
+  /** Testten kazanılan süre ebeveyn onayından sonra verilir */
+  test_approval: boolean;
   reward_text: string;
   reward_validity: RewardValidity;
   reward_date: string;
@@ -197,6 +199,7 @@ const empty = (childIds: string[], defaults?: { task_before_photo_min?: number; 
   path_lessons: "2",
   path_subject: "",
   test_id: "",
+  test_approval: true,
   reward_text: "",
   reward_validity: "today",
   reward_date: todayISO("Europe/Berlin", 1),
@@ -389,6 +392,7 @@ export default function TaskEdit() {
             proof_before_max: String(t.proof_before_max ?? 4),
             proof_after_min: String(t.proof_after_min ?? 1),
             proof_after_max: String(t.proof_after_max ?? 4),
+            test_approval: (t as { test_approval?: boolean }).test_approval ?? false,
             reward_minutes: t.reward_minutes != null ? String(Math.abs(t.reward_minutes)) : "15",
             reward_on: (t.reward_minutes ?? 0) > 0,
             fail_on: (t.fail_minutes ?? 0) > 0 || (t.reward_minutes ?? 0) < 0,
@@ -434,6 +438,7 @@ export default function TaskEdit() {
               proof_before_max: String(data.proof_before_max ?? 4),
               proof_after_min: String(data.proof_after_min ?? 1),
               proof_after_max: String(data.proof_after_max ?? 4),
+              test_approval: (data as { test_approval?: boolean }).test_approval ?? false,
               reward_minutes: data.reward_minutes != null ? String(Math.abs(data.reward_minutes)) : "15",
               reward_on: (data.reward_minutes ?? 0) > 0,
               fail_on: (data.fail_minutes ?? 0) > 0,
@@ -503,6 +508,7 @@ export default function TaskEdit() {
       proof_after_min: f.proof === "none" ? 1 : Math.min(4, Math.max(1, Number(f.proof_after_min) || 1)),
       proof_after_max: f.proof === "none" ? 4 : Math.max(Number(f.proof_after_max) || 4, Number(f.proof_after_min) || 1),
       reward_minutes: rewardMinutes,
+      test_approval: f.kind === "test" && f.test_approval,
       fail_minutes: failMinutes,
       fail_target: f.fail_target,
       vocab_cards: f.kind !== "test" && f.vocab_on && Number(f.vocab_cards) > 0 ? Math.min(500, Number(f.vocab_cards)) : null,
@@ -715,6 +721,12 @@ export default function TaskEdit() {
                   <MinuteStepper value={Number(f.reward_minutes) || 1} onChange={(v) => setF((x) => ({ ...x, reward_on: true, reward_minutes: String(v) }))} min={1} max={600} unit="dk" label="En fazla süre" />
                   <span className="muted small">kazanabilir</span>
                 </div>
+              )}
+              {st && (
+                <label className="row small" style={{ gap: 8, alignItems: "center" }}>
+                  <input type="checkbox" checked={f.test_approval} onChange={(e) => setF((x) => ({ ...x, test_approval: e.target.checked }))} />
+                  <span>Kazanılan süre <b>benim onayımdan sonra</b> kullanılabilsin</span>
+                </label>
               )}
               {st && !school && <span className="small">{st.reward_mode === "bar"
                 ? `Örnek: %${st.pass_pct} ve üstü → ${Number(f.reward_minutes) || 0} dk, altı → 0 dk`

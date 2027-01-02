@@ -2705,3 +2705,14 @@ input, select, textarea { border-radius: 14px; border-color: rgba(255, 255, 255,
 .seg button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .seg button.on { background: var(--accent); color: #fff; }
 .seg button:disabled { opacity: 0.6; }
+
+/* Test süresi onayı çipleri */
+.tap-card { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; border-radius: 20px; background: var(--surface-2, rgba(255,255,255,0.06)); }
+.tap-chip { flex: 1 1 140px; display: flex; align-items: center; justify-content: center; gap: 10px; height: 46px; border: 0; border-radius: 23px; color: #fff; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; transition: background .15s, transform .1s; }
+.tap-chip:active { transform: scale(0.97); }
+.tap-chip:disabled { opacity: 0.7; }
+.tap-chip .tap-ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; transition: background .15s; }
+.tap-chip.man { background: #5a4420; }
+.tap-chip.man .tap-ic { background: #f5b543; color: #3d2a05; }
+.tap-chip.auto { background: #1f5a4a; }
+.tap-chip.auto .tap-ic { background: #2fbf8f; color: #063a2c; }
